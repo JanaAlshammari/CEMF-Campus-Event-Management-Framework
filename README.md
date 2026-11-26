@@ -18,7 +18,8 @@ The backend uses a **Service-Oriented Architecture (SOA)** made of **six indepen
 5. [Running the System & Testing](#5-running-the-system--testing)
 6. [GitHub Workflow (Push, Pull & Collaboration)](#6-github-workflow-push-pull--collaboration)
 7. [Coding Standards](#7-coding-standards)
-8. [Implementation Status](#8-implementation-status)
+8. [API Reference](#8-api-reference)
+9. [Implementation Status](#9-implementation-status)
 
 ---
 
@@ -64,6 +65,28 @@ CEMF puts the whole lifecycle of a club event in one place:
 - Links between entities owned by different services (for example `Registration.event_id` → `Event`) are **logical references**. They are validated with REST calls, not with database foreign keys.
 - Every protected endpoint checks the JWT (`Authorization: Bearer <token>`, 8-hour expiry) and the caller's role, club and ownership.
 - The browser never connects to PostgreSQL directly. Only the backend services do.
+
+**How roles are checked (RBAC):**
+
+| Level | Roles | Where it lives | How a service checks it |
+|---|---|---|---|
+| Global | `student`, `admin` | `User.role` (Club service), copied into the JWT | Any service reads it from the verified token (`require_roles(...)` in `shared/auth.py`) |
+| Club-scoped | `member`, `committee_leader`, `president` | `Membership.club_role` for **accepted** members of one club | Resolved live by the Club service. Other services call `GET /api/v1/clubs/{club_id}/access`, forwarding the user's token |
+
+Club roles are deliberately **not** stored in the JWT. A token lives for 8 hours, and a president can promote or demote a committee leader at any moment, so club roles are always looked up live. The `/access` response returns both levels together:
+
+```json
+{ "club_id": 1, "user_id": 3, "global_role": "student",
+  "membership_status": "accepted", "club_role": "committee_leader",
+  "can_manage_events": true, "can_manage_club": false }
+```
+
+| Permission (for one club) | Admin | President | Committee Leader | Member |
+|---|---|---|---|---|
+| `can_manage_events`: create/edit events, bookings, check-in, surveys, reports | ✅ | ✅ | ✅ | ❌ |
+| `can_manage_club`: edit profile, review applications, members, leaders | ✅ | ✅ | ❌ | ❌ |
+
+**Internal (service-to-service) endpoints** live under `/api/v1/internal/...`. They require the `X-Service-Key` header to match `INTERNAL_SERVICE_KEY`; a user's JWT is **not** accepted there. They are read-only or narrowly scoped, compared in constant time, and automatically **locked (403)** while the key is still the `CHANGE_ME` placeholder. Use them only for background work where no user token exists, such as generating a certificate. Never call them from the browser.
 
 **Required inter-service calls:**
 
@@ -326,10 +349,11 @@ Open `.env` and replace every `CHANGE_ME` value:
 | `TEST_DATABASE_URL` | Same, but ending in `/cemf_test` |
 | `JWT_SECRET_KEY` | A long random string (see the command below) |
 | `JWT_EXPIRE_MINUTES` | `480` (8 hours, as required by the SRS) |
-| `INTERNAL_SERVICE_KEY` | Another long random string, used for service-to-service calls |
+| `INTERNAL_SERVICE_KEY` | Another long random string. Services send it in the `X-Service-Key` header when calling `/api/v1/internal/...` endpoints. While it is a `CHANGE_ME` placeholder, internal endpoints refuse every request. **Every team member's services must use the same value.** |
 | `*_SERVICE_URL` | Keep the defaults (`http://localhost:8001` … `8006`) for local development |
 | `CORS_ORIGINS` | Keep the default (`http://localhost:5500,...`) unless you serve the frontend elsewhere |
 | `SEED_DEFAULT_PASSWORD` | The password the demo accounts will use |
+| `BCRYPT_ROUNDS` *(optional)* | Password-hashing cost, default `12`. Tests use `4` automatically |
 
 Generate random secrets:
 
@@ -350,12 +374,15 @@ python -m scripts.seed        # creates demo accounts and sample data
 
 Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD`:
 
-| Role | Email |
-|---|---|
-| System Administrator | `admin@cemf.test` |
-| Club President | `president@cemf.test` |
-| Club Committee Leader | `leader@cemf.test` |
-| Student | `student@cemf.test` |
+| Role | Email | Demo data |
+|---|---|---|
+| System Administrator | `admin@example.edu` | Global admin |
+| Club President | `president@example.edu` | President of *Computer Science Club* |
+| Club Committee Leader | `leader@example.edu` | Committee Leader of *Computer Science Club* |
+| Student | `student@example.edu` | Has a **pending** application to *Computer Science Club* |
+| Student (member) | `member@example.edu` | Ordinary member of *Computer Science Club* (can be promoted) |
+
+Three clubs are also created: *Computer Science Club*, *Photography Club* and *Debate Club*.
 
 To start over with an empty database:
 
@@ -431,7 +458,7 @@ The same token works on all six services.
 
 ### 5.4 Automated Tests (pytest)
 
-Tests use the separate `cemf_test` database (`TEST_DATABASE_URL`). Calls to other services are mocked, so you don't need the other services running.
+Tests use the separate `cemf_test` database (`TEST_DATABASE_URL`). Each service's tests create their schema at the start and drop it at the end, so your development data in `cemf` is never touched. Calls to other services are mocked, so you don't need the other services running.
 
 ```bash
 pytest                                   # all tests
@@ -594,16 +621,58 @@ git push origin v0.1-sprint1
 
 ---
 
-## 8. Implementation Status
+## 8. API Reference
+
+The full, interactive reference for each service is its Swagger UI (`/docs`). Summary of implemented endpoints:
+
+### 8.1 Club & Membership Service — `http://localhost:8001/api/v1`
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `POST /auth/register` | Public | Register a **Student** account |
+| `POST /auth/login` | Public | Log in → JWT (8 h). Failures always return `401 Invalid email or password` |
+| `GET /auth/me` | Logged in | Current user + all memberships and club roles |
+| `GET /users` | Admin | Search/list users (`q`, `role`, `is_active`, `limit`, `offset`) |
+| `POST /users` | Admin | Create a user with any global role |
+| `GET /users/{id}` | Admin / self | View a user |
+| `PATCH /users/{id}` | Admin | Update, change role, reset password, deactivate (`is_active: false`) |
+| `GET /clubs` | Logged in | Browse/search active clubs (`q`, `limit`, `offset`; admins: `include_inactive`) |
+| `POST /clubs` | Admin | Create a club (optional `president_user_id`) |
+| `GET /clubs/{id}` | Logged in | Club profile (inactive clubs: admins only) |
+| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities (`is_active`: admin only) |
+| `PUT /clubs/{id}/logo` | President / Admin | Upload logo (multipart `file`, PNG/JPEG, max 2 MB) |
+| `GET /clubs/{id}/logo` | Public | Logo image (public so `<img>` tags can load it) |
+| `PUT /clubs/{id}/president` | Admin | Assign president (previous president becomes a member) |
+| `GET /clubs/{id}/access` | Logged in | Caller's global + club role and permissions for this club |
+| `POST /clubs/{id}/applications` | Student | Apply to join (max 1 pending per club, otherwise `409`) |
+| `GET /memberships/me` | Logged in | Own applications: Pending / Accepted / Rejected |
+| `GET /clubs/{id}/applications` | President / Admin | List applications (`status_filter`, default `pending`) |
+| `PATCH /clubs/{id}/applications/{application_id}` | President / Admin | `{"decision": "accepted"}` or `{"decision": "rejected"}` |
+| `GET /clubs/{id}/members` | President / Admin | Member list with club roles |
+| `PUT /clubs/{id}/members/{user_id}/role` | President / Admin | `{"club_role": "committee_leader"}` or `{"club_role": "member"}` |
+| `GET /internal/users/{id}` | Services (`X-Service-Key`) | Basic user info |
+| `GET /internal/clubs/{id}/access/{user_id}` | Services (`X-Service-Key`) | A user's club access (background jobs) |
+
+### 8.2 Frontend Pages
+
+| Page | Purpose |
+|---|---|
+| `/index.html` | Logged in: browse and search clubs, apply to join, see your application statuses. Visitors see a log-in prompt |
+| `/pages/login.html` | Log in |
+| `/pages/register.html` | Create a student account |
+
+---
+
+## 9. Implementation Status
 
 | Sprint | Scope | Status |
 |---|---|---|
 | 0 | Repository foundation: structure, configuration, README | ✅ Done |
-| 1 | Shared core (config, DB, JWT, RBAC) + **Club & Membership** service + `init_db` / `seed` scripts + auth pages | ⏳ Next |
-| 2 | **Resource & Equipment** (atomic booking) + **Event Management** | ⬜ Planned |
+| 1 | Shared core (config, DB, JWT, RBAC) + **Club & Membership** service + `init_db` / `seed` scripts + auth pages | ✅ Done |
+| 2 | **Resource & Equipment** (atomic booking) + **Event Management** | ⏳ Next |
 | 3 | **Registration & Ticketing** (capacity, QR tickets) | ⬜ Planned |
 | 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ⬜ Planned |
 | 5 | **Feedback & Evaluation** (surveys, rating reports) | ⬜ Planned |
 | 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⬜ Planned |
 
-Commands in this README that depend on later sprints, such as the `scripts/` helpers, the Postman files and the service `main.py` files, start working once those sprints are complete.
+Services that are not implemented yet are skipped by `run_all` and get an empty schema from `init_db`. The Postman collection arrives in Sprint 6.

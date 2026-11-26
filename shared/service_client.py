@@ -1,0 +1,107 @@
+"""HTTP client for REST calls between services.
+
+Services must talk to each other only through these REST calls, never by
+reading another service's tables. Timeouts are short (``SERVICE_TIMEOUT_SECONDS``)
+so a slow dependency still yields a failure response in under 3 seconds.
+"""
+
+from typing import Any
+
+import httpx
+
+from shared.auth import SERVICE_KEY_HEADER
+from shared.config import get_settings
+from shared.errors import (
+    AppError,
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnauthorizedError,
+)
+
+_STATUS_TO_ERROR: dict[int, type[AppError]] = {
+    400: BadRequestError,
+    401: UnauthorizedError,
+    403: ForbiddenError,
+    404: NotFoundError,
+    409: ConflictError,
+}
+
+
+class ServiceClient:
+    """Small synchronous JSON client for one downstream service."""
+
+    def __init__(
+        self,
+        base_url: str,
+        service_name: str,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        """Create a client for `base_url`; `transport` lets tests inject a mock."""
+        self.base_url = base_url.rstrip("/")
+        self.service_name = service_name
+        self._transport = transport
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        token: str | None = None,
+        internal: bool = False,
+        json: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        """Send a request and return the decoded JSON body.
+
+        Pass `token` to forward the caller's JWT, or `internal=True` to
+        authenticate with the internal service key. Downstream 4xx errors are
+        re-raised as the matching AppError; network problems and 5xx errors
+        become ServiceUnavailableError.
+        """
+        settings = get_settings()
+        headers: dict[str, str] = {}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        if internal:
+            headers[SERVICE_KEY_HEADER] = settings.internal_service_key
+
+        try:
+            with httpx.Client(
+                base_url=self.base_url,
+                timeout=settings.service_timeout_seconds,
+                transport=self._transport,
+            ) as client:
+                response = client.request(method, path, headers=headers, json=json, params=params)
+        except httpx.HTTPError as exc:
+            raise ServiceUnavailableError(
+                f"{self.service_name} service is unavailable, please try again"
+            ) from exc
+
+        if response.status_code >= 500:
+            raise ServiceUnavailableError(f"{self.service_name} service returned an error")
+        if response.status_code >= 400:
+            error_cls = _STATUS_TO_ERROR.get(response.status_code, BadRequestError)
+            raise error_cls(_extract_detail(response))
+        if response.status_code == 204 or not response.content:
+            return None
+        return response.json()
+
+    def get(self, path: str, **kwargs: Any) -> Any:
+        """Send a GET request (see `request`)."""
+        return self.request("GET", path, **kwargs)
+
+    def post(self, path: str, **kwargs: Any) -> Any:
+        """Send a POST request (see `request`)."""
+        return self.request("POST", path, **kwargs)
+
+
+def _extract_detail(response: httpx.Response) -> str:
+    """Return the `detail` message from a JSON error response, if any."""
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        detail = None
+    return str(detail) if detail else f"Request failed with status {response.status_code}"
