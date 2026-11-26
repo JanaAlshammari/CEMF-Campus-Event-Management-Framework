@@ -42,12 +42,19 @@
       </div>
     </section>
 
+    <!-- Post-event feedback (students who attended) -->
+    <section id="feedback" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 class="font-semibold">Your feedback</h2>
+      <div id="feedback-body" class="mt-3"></div>
+    </section>
+
     <!-- Organiser tools: only shown to the club's President / Committee Leaders and admins -->
     <section id="organiser" class="mt-6 hidden space-y-6">
       <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 class="font-semibold">Organiser actions</h2>
         <div class="mt-4 flex flex-wrap gap-2">
           <a id="edit-link" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Edit event</a>
+          <a id="feedback-link" class="hidden rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Feedback &amp; report</a>
           <a id="checkin-link" class="hidden rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Run check-in</a>
           <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700">Publish</button>
           <button id="show-cancel-btn" class="hidden rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel event…</button>
@@ -125,6 +132,9 @@
         const edit = document.getElementById("edit-link");
         edit.href = `/pages/manage-events.html?club_id=${event.club_id}&edit=${event.id}`;
         edit.classList.toggle("hidden", !isOpen());
+        const feedbackLink = document.getElementById("feedback-link");
+        feedbackLink.href = `/pages/feedback.html?event_id=${event.id}`;
+        feedbackLink.classList.toggle("hidden", event.status !== "published");
         const checkin = document.getElementById("checkin-link");
         checkin.href = `/pages/check-in.html?event_id=${event.id}`;
         checkin.classList.toggle("hidden", !(event.status === "published" && !event.has_ended));
@@ -221,6 +231,103 @@
         }
       }
 
+      // ---------------- feedback (students)
+      const FEEDBACK_MESSAGES = {
+        event_not_ended: "Feedback opens after the event ends.",
+        not_attended: "Only students who checked in at this event can give feedback.",
+        survey_closed: "Feedback for this event is closed.",
+      };
+
+      function starInput(name, label, required) {
+        return `
+          <fieldset class="mt-3" data-stars>
+            <legend class="text-sm font-medium">${escapeHtml(label)}${required ? "" : ' <span class="font-normal text-slate-500">(optional)</span>'}</legend>
+            <div class="mt-1 flex gap-1">
+              ${[1, 2, 3, 4, 5].map((n) => `
+                <label class="cursor-pointer">
+                  <input type="radio" name="${name}" value="${n}" class="peer sr-only" ${required ? "required" : ""} />
+                  <span data-star="${n}" class="block rounded-md px-1 text-3xl text-slate-300 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400" title="${n} star${n > 1 ? "s" : ""}">★</span>
+                  <span class="sr-only">${n} star${n > 1 ? "s" : ""}</span>
+                </label>`).join("")}
+            </div>
+          </fieldset>`;
+      }
+
+      // Colour every star up to the chosen one.
+      document.addEventListener("change", (e) => {
+        const group = e.target.closest("[data-stars]");
+        if (!group || e.target.type !== "radio") return;
+        const chosen = Number(e.target.value);
+        group.querySelectorAll("[data-star]").forEach((star) => {
+          const on = Number(star.dataset.star) <= chosen;
+          star.classList.toggle("text-amber-500", on);
+          star.classList.toggle("text-slate-300", !on);
+        });
+      });
+
+      async function loadFeedback() {
+        const panel = document.getElementById("feedback");
+        const body = document.getElementById("feedback-body");
+        if (cemfAuth.getUser()?.role !== "student" || event.status === "draft") return;
+        try {
+          const status = await api.get("feedback", `/events/${eventId}/survey/eligibility`);
+          if (!status.survey_exists || status.reason === "event_cancelled") return panel.classList.add("hidden");
+          panel.classList.remove("hidden");
+          if (status.reason === "already_submitted") {
+            body.innerHTML = `<p class="text-sm text-green-800">Thank you! You rated this event ${status.response.rating} / 5.</p>`;
+            return;
+          }
+          if (!status.can_submit) {
+            body.innerHTML = `<p class="text-sm text-slate-600">${FEEDBACK_MESSAGES[status.reason] ?? "Feedback isn't available."}</p>`;
+            return;
+          }
+          const survey = await api.get("feedback", `/events/${eventId}/survey`);
+          body.innerHTML = `
+            <form id="feedback-form" novalidate>
+              <p class="font-medium">${escapeHtml(survey.title)}</p>
+              ${survey.description ? `<p class="text-sm text-slate-600">${escapeHtml(survey.description)}</p>` : ""}
+              ${starInput("rating", "Overall rating", true)}
+              ${survey.questions.map((q) => q.type === "rating"
+                ? starInput(q.id, q.text, q.required)
+                : `<div class="mt-3"><label for="ans-${q.id}" class="block text-sm font-medium">${escapeHtml(q.text)}${q.required ? "" : ' <span class="font-normal text-slate-500">(optional)</span>'}</label>
+                     <textarea id="ans-${q.id}" data-text-q="${q.id}" rows="2" maxlength="2000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea></div>`).join("")}
+              <div class="mt-3">
+                <label for="fb-comment" class="block text-sm font-medium">Comment <span class="font-normal text-slate-500">(optional, shared anonymously)</span></label>
+                <textarea id="fb-comment" rows="3" maxlength="2000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+              </div>
+              <button class="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Submit feedback</button>
+              <p class="mt-2 text-xs text-slate-500">You can submit feedback once.</p>
+            </form>`;
+          document.getElementById("feedback-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const rating = Number(form.querySelector('input[name="rating"]:checked')?.value);
+            if (!rating) return showAlert(alertBox, "Please choose an overall rating.");
+            const answers = {};
+            for (const q of survey.questions) {
+              if (q.type === "rating") {
+                const v = form.querySelector(`input[name="${q.id}"]:checked`)?.value;
+                if (v) answers[q.id] = Number(v);
+              } else {
+                const v = form.querySelector(`[data-text-q="${q.id}"]`).value.trim();
+                if (v) answers[q.id] = v;
+              }
+            }
+            try {
+              await api.post("feedback", `/events/${eventId}/survey/responses`, {
+                rating, answers, comment: document.getElementById("fb-comment").value.trim() || null,
+              });
+              showAlert(alertBox, "Thank you for your feedback!", "success");
+              await loadFeedback();
+            } catch (err) {
+              showAlert(alertBox, err.message);
+            }
+          });
+        } catch (err) {
+          panel.classList.add("hidden");  // feedback service unavailable: don't block the page
+        }
+      }
+
       async function loadAttendees() {
         const rows = document.getElementById("attendee-rows");
         const showCancelled = document.getElementById("show-cancelled").checked;
@@ -311,7 +418,9 @@
             .then((club) => (document.getElementById("club-name").textContent = club.name))
             .catch(() => {});
           await loadRegistration();
+          loadFeedback();
           if (cemfAuth.canOrganise(event.club_id)) await refreshOrganiserData();
+          if (location.hash === "#feedback") document.getElementById("feedback").scrollIntoView();
         } catch (err) {
           showAlert(alertBox, err.status === 404 ? "This event doesn't exist or isn't published yet." : err.message);
         }

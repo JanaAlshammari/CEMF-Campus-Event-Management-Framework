@@ -120,6 +120,8 @@ Event Management         ──► Registration & Ticketing   cancel an event's 
 Registration & Ticketing ──► Club & Membership          organiser check for attendee lists; attendee names (batch)
 Attendance & Certification ──► Event Management        event details, status and times for check-in rules
 Attendance & Certification ──► Club & Membership       organiser check; student and club names for the scanner and certificates
+Feedback & Evaluation   ──► Event Management           event status and end time; visibility of drafts
+Feedback & Evaluation   ──► Club & Membership          organiser check and club name for surveys and reports
 ```
 
 **Key business rules (invariants):**
@@ -133,7 +135,7 @@ Attendance & Certification ──► Club & Membership       organiser check; st
 | QR tickets | Every registration gets a random, human-friendly code (e.g. `K7QX-9MPA-3TRZ`, no look-alike characters). The QR code encodes **only** this code; only the ticket's owner can open it |
 | Max 1 check-in per ticket (`QR` or `manual`) | Organisers **open check-in** (from `CHECKIN_OPENS_MINUTES_BEFORE` before the start until the event ends). The Registration service validates the ticket and marks it used in **one atomic UPDATE** (`WHERE checked_in_at IS NULL`), so simultaneous scans of the same ticket can't both succeed; the Attendance table's unique constraints are a second guard. Rejections return `404`/`409` with `{"detail": "...", "reason": "..."}`: `not_found`, `wrong_event`, `cancelled`, `already_checked_in`, `check_in_closed`, `event_cancelled` |
 | Certificate | **Attendance threshold:** the student checked in no later than `CERTIFICATE_MAX_LATE_MINUTES` (default 30) after the event's start. Then a certificate with a unique id (e.g. `CEMF-2026-7KQ2-M9XA`) is created with the check-in, and its PDF (ReportLab) is rendered in a **background task after the scanner already got its response**, so check-ins are never delayed. If rendering fails, the PDF is produced on the owner's next download. **Only the owner** can list or download it (`404` for everyone else, including organisers) |
-| Feedback | Only after the event ends, only by attendees, once per student per survey; reports show average rating, count and distribution |
+| Feedback | One survey per event, created by the club's organisers: a required overall rating (1–5), an optional comment and up to 10 extra `rating`/`text` questions. A student can submit **only after the event ends** (`400 event_not_ended`), **only if they checked in**, verified live with the Attendance service (`403 not_attended`), and **only once** (`409 already_submitted`, also a unique constraint so simultaneous double-submits can't both be saved). Questions are locked after the first response; the survey can still be closed/reopened. Reports show **average rating, response count and 1–5 distribution** (counts and %), response rate vs. attendees, per-question results, and **anonymous** comments. Admins get a system-wide report |
 | Resource booking | Overlap check and save happen atomically in PostgreSQL: the resource row is locked (`SELECT … FOR UPDATE`) while checking and saving, and an **exclusion constraint** (`btree_gist`) rejects any overlapping confirmed booking at the database level. Simultaneous requests can never double-book. Overlap → `409 Conflict`. Back-to-back slots (10:00–12:00 then 12:00–14:00) are allowed |
 | Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
@@ -436,6 +438,7 @@ Also created:
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
 - **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
+- **A finished event:** *Data Science Bootcamp* (3 days ago). Both students attended and have a certificate (the PDF is created on first download). It has a survey: `member` already answered, and **`student` can still give feedback**, so the feedback form, the event report and the admin **Reports** page can be demoed straight away. This event is written directly by the seed; through the API, events can't be created in the past
 
 > **`btree_gist`:** the Resource service needs this PostgreSQL extension for its no-double-booking constraint. `init_db` creates it automatically. It is a *trusted* extension, so this works as long as `cemf_user` **owns** the database, as in step 4.1. If you see `permission denied to create extension`, run as the `postgres` user: `psql -U postgres -d cemf -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"`
 
@@ -783,18 +786,34 @@ Clubs never call the booking endpoints directly. They book through the Event ser
 
 Registration service addition (internal): `POST /internal/tickets/check-in` with `{"ticket_code", "event_id"}` → always `200` with `result`: `accepted`, `already_checked_in`, `wrong_event`, `cancelled` or `not_found`.
 
-### 8.6 Frontend Pages
+### 8.6 Feedback & Evaluation Service — `http://localhost:8005/api/v1`
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `POST /surveys` | Organisers / Admin | `{"event_id", "title", "description", "questions": [{"text", "type": "rating" \| "text", "required"}]}`: one survey per event (`409 survey_exists`) |
+| `GET /events/{event_id}/survey` | Logged in | The survey (`404` with `reason: no_survey` if none) |
+| `PATCH /events/{event_id}/survey` | Organisers / Admin | Edit text/questions (before the first response, else `409 has_responses`) or `{"is_open": false}` |
+| `GET /events/{event_id}/survey/eligibility` | Logged in | `can_submit` plus `reason`: `no_survey`, `not_a_student`, `event_cancelled`, `already_submitted`, `survey_closed`, `event_not_ended`, `not_attended` (and your response, if any) |
+| `POST /events/{event_id}/survey/responses` | Students who attended | `{"rating": 1-5, "comment": "...", "answers": {"q1": 4, "q2": "text"}}`, once, after the event |
+| `GET /events/{event_id}/survey/report` | Organisers / Admin | Average, count, distribution (+%), response rate, per-question results, anonymous comments |
+| `GET /reports/feedback` | Admin | System-wide: totals, overall distribution, average and response count per event |
+
+Attendance service addition (internal): `GET /internal/events/{event_id}/attendance/{user_id}` → `{"attended": true/false, "checked_in_at": ...}`.
+
+### 8.7 Frontend Pages
 
 | Page | Who | Purpose |
 |---|---|---|
 | `/index.html` | Logged in | Browse/search clubs, apply to join, see application statuses, jump to a club's events. Visitors see a log-in prompt |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
-| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. Organisers also get publish/cancel actions, **Run check-in**, resource booking with live availability, and the registration list |
-| `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event; **My certificates** with PDF download |
+| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. After an event, attendees get a star-rating feedback form. Organisers also get publish/cancel actions, **Run check-in**, **Feedback & report**, resource booking with live availability, and the registration list |
+| `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event; **Give feedback** for events you attended; **My certificates** with PDF download |
 | `/pages/check-in.html?event_id=…` | Organisers / Admin | Open/close check-in, scan QR codes with the device camera or type codes, instant green/red result with reason (plus sound/vibration), live count vs. registrations, recent check-ins |
 | `/pages/manage-events.html` | Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events |
 | `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
+| `/pages/feedback.html?event_id=…` | Organisers / Admin | Create the survey (with a question builder), open/close it, and see the report: average with stars, response count and rate, distribution bars, per-question results, anonymous comments |
+| `/pages/admin-reports.html` | Admin | System-wide feedback: overall average, distribution, and every event's response count and average (filter by club) |
 
 ---
 
@@ -807,7 +826,7 @@ Registration service addition (internal): `POST /internal/tickets/check-in` with
 | 2 | **Resource & Equipment** (atomic booking) + **Event Management** + event/resource pages | ✅ Done |
 | 3 | **Registration & Ticketing** (capacity, QR tickets) + cancellation cascade and capacity checks | ✅ Done |
 | 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ✅ Done |
-| 5 | **Feedback & Evaluation** (surveys, rating reports) | ⏳ Next |
-| 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⬜ Planned |
+| 5 | **Feedback & Evaluation** (surveys, rating reports) | ✅ Done |
+| 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⏳ Next |
 
 Services that are not implemented yet are skipped by `run_all` and get an empty schema from `init_db`. The Postman collection arrives in Sprint 6.

@@ -165,7 +165,9 @@ function renderHeader() {
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }
-    if (cemfAuth.isAdmin()) links.push(["Resources", "/pages/admin-resources.html"]);
+    if (cemfAuth.isAdmin()) {
+      links.push(["Resources", "/pages/admin-resources.html"], ["Reports", "/pages/admin-reports.html"]);
+    }
   }
   const current = location.pathname === "/" ? "/index.html" : location.pathname;
   const nav = links

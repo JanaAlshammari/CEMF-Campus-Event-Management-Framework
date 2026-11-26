@@ -148,3 +148,18 @@ def test_summary_and_list(client):
     attendees = client.get(f"/api/v1/events/{RUNNING}/check-ins", headers=LEADER).json()
     assert [a["student_name"] for a in attendees] == ["Student 31", "Student 30"]
     assert client.get(f"/api/v1/events/{RUNNING}/check-ins", headers=STUDENT).status_code == 403
+
+
+def test_internal_attendance_check(client):
+    from shared.testing import SERVICE_KEY_HEADERS
+
+    open_check_in(client)
+    scan(client, "AAAA-AAAA-AAAA")
+    url = f"/api/v1/internal/events/{RUNNING}/attendance/{STUDENT_ID}"
+    assert client.get(url).status_code == 403
+    attended = client.get(url, headers=SERVICE_KEY_HEADERS).json()
+    assert attended["attended"] is True and attended["checked_in_at"] is not None
+    absent = client.get(
+        f"/api/v1/internal/events/{RUNNING}/attendance/999", headers=SERVICE_KEY_HEADERS
+    )
+    assert absent.json()["attended"] is False

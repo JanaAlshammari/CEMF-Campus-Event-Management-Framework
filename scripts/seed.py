@@ -159,6 +159,7 @@ def main() -> int:
     events = seed_events(cs_club_id, organiser_id)
     seed_bookings(events, resources, cs_club_id, organiser_id)
     seed_registrations(events["Intro to Python Workshop"], cs_club_id, attendee_ids)
+    seed_past_event(cs_club_id, organiser_id, attendee_ids)
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
@@ -324,6 +325,140 @@ def seed_registrations(event_id: int, club_id: int, attendees: dict[str, int]) -
             label = f"{email} -> Intro to Python Workshop"
             print(f"[{'new' if exists is None else 'ok '}] registration  {label}")
         db.commit()
+
+
+PAST_EVENT_TITLE = "Data Science Bootcamp"
+
+
+def seed_past_event(club_id: int, organiser_id: int, attendees: dict[str, int]) -> None:
+    """A finished event with attendance, certificates and a survey, for demos.
+
+    Normally an event can't be created in the past; the seed writes it directly so
+    reports and feedback can be shown without waiting for an event to end.
+    `member` has already given feedback; `student` can still do it.
+    """
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import (
+        Attendance,
+        Certificate,
+        CertificateStatus,
+        CheckInMethod,
+    )
+    from services.attendance_service.services.certificates import new_certificate_uid
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event, EventStatus
+    from services.feedback_service.database import db as feedback_db
+    from services.feedback_service.models import Survey, SurveyResponse
+    from services.registration_service.database import db as registration_db
+    from services.registration_service.models import Registration, RegistrationStatus, Ticket
+    from services.registration_service.services.tickets import new_ticket_code
+
+    start = _days_ahead(-3, 13)
+    end = start + timedelta(hours=3)
+    with event_db.session() as db:
+        event = db.scalar(
+            select(Event).where(Event.club_id == club_id, Event.title == PAST_EVENT_TITLE)
+        )
+        if event is not None:
+            print(f"[ok ] past event  {PAST_EVENT_TITLE} (attendance, certificates, survey)")
+            return
+        event = Event(
+            club_id=club_id,
+            title=PAST_EVENT_TITLE,
+            description="A full-afternoon introduction to data analysis with Python and pandas.",
+            location="Computer Lab 3",
+            start_time=start,
+            end_time=end,
+            capacity=30,
+            status=EventStatus.PUBLISHED,
+            created_by_user_id=organiser_id,
+            published_at=start - timedelta(days=14),
+        )
+        db.add(event)
+        db.commit()
+        event_id, event_title = event.id, event.title
+
+    names = {"student@example.edu": "Noura Alshammari", "member@example.edu": "Fahad Aldossary"}
+    checked_in_at = start - timedelta(minutes=10)
+    with registration_db.session() as rdb, attendance_db.session() as adb:
+        for email, user_id in attendees.items():
+            registration = Registration(
+                event_id=event_id,
+                club_id=club_id,
+                user_id=user_id,
+                status=RegistrationStatus.CONFIRMED,
+            )
+            registration.ticket = Ticket(
+                ticket_code=new_ticket_code(), is_valid=True, checked_in_at=checked_in_at
+            )
+            rdb.add(registration)
+            rdb.flush()
+            attendance = Attendance(
+                event_id=event_id,
+                club_id=club_id,
+                registration_id=registration.id,
+                user_id=user_id,
+                ticket_code=registration.ticket.ticket_code,
+                method=CheckInMethod.QR,
+                checked_in_at=checked_in_at,
+                checked_in_by_user_id=organiser_id,
+            )
+            # The PDF is rendered on the student's first download.
+            attendance.certificate = Certificate(
+                certificate_uid=new_certificate_uid(),
+                event_id=event_id,
+                user_id=user_id,
+                status=CertificateStatus.PENDING,
+                student_name=names.get(email, email),
+                event_title=event_title,
+                club_name="Computer Science Club",
+                event_start=start,
+                event_end=end,
+            )
+            adb.add(attendance)
+        rdb.commit()
+        adb.commit()
+
+    with feedback_db.session() as fdb:
+        survey = Survey(
+            event_id=event_id,
+            club_id=club_id,
+            title="How was the Data Science Bootcamp?",
+            description="Your answers help us plan the next bootcamp.",
+            questions=[
+                {
+                    "id": "q1",
+                    "text": "How useful was the content?",
+                    "type": "rating",
+                    "required": True,
+                },
+                {
+                    "id": "q2",
+                    "text": "What topic should we cover next?",
+                    "type": "text",
+                    "required": False,
+                },
+            ],
+            is_open=True,
+            created_by_user_id=organiser_id,
+            event_title=event_title,
+            club_name="Computer Science Club",
+            event_end=end,
+        )
+        fdb.add(survey)
+        fdb.flush()
+        fdb.add(
+            SurveyResponse(
+                survey_id=survey.id,
+                event_id=event_id,
+                user_id=attendees["member@example.edu"],
+                rating=4,
+                comment="Great hands-on exercises, a bit fast at the end.",
+                answers={"q1": 5, "q2": "Machine learning basics"},
+            )
+        )
+        fdb.commit()
+    print(f"[new] past event  {PAST_EVENT_TITLE} (attendance, certificates, survey)")
 
 
 if __name__ == "__main__":
