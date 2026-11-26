@@ -1,0 +1,133 @@
+"""Club endpoints: browse/search, profile management, logo, president, access check."""
+
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+
+from services.club_service.database import get_db
+from services.club_service.deps import get_active_admin, get_active_user, get_optional_active_user
+from services.club_service.models import GlobalRole, User
+from services.club_service.schemas.clubs import (
+    ClubAccessOut,
+    ClubCreate,
+    ClubOut,
+    ClubUpdate,
+    PresidentAssign,
+)
+from services.club_service.schemas.common import Page
+from services.club_service.services import clubs as club_service
+from services.club_service.services.access import ClubAccess, resolve_club_access
+from shared.errors import NotFoundError
+from shared.storage import resolve_path
+
+router = APIRouter(prefix="/clubs", tags=["clubs"])
+
+
+def access_to_out(access: ClubAccess) -> ClubAccessOut:
+    """Convert a resolved ClubAccess into its response schema."""
+    return ClubAccessOut(
+        club_id=access.club_id,
+        user_id=access.user_id,
+        global_role=access.global_role,
+        membership_status=access.membership_status,
+        club_role=access.club_role,
+        can_manage_events=access.can_manage_events,
+        can_manage_club=access.can_manage_club,
+    )
+
+
+@router.get("", response_model=Page[ClubOut])
+def list_clubs(
+    q: str | None = Query(default=None, max_length=100, description="Search name/description"),
+    include_inactive: bool = Query(default=False, description="Admins only"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    viewer: User | None = Depends(get_optional_active_user),
+    db: Session = Depends(get_db),
+) -> Page[ClubOut]:
+    """Browse and search active clubs (public). Admins may include inactive clubs."""
+    show_inactive = include_inactive and viewer is not None and viewer.role == GlobalRole.ADMIN
+    items, total = club_service.list_clubs(
+        db, q=q, include_inactive=show_inactive, limit=limit, offset=offset
+    )
+    return Page[ClubOut](
+        items=club_service.to_club_out(db, items), total=total, limit=limit, offset=offset
+    )
+
+
+@router.post("", response_model=ClubOut, status_code=status.HTTP_201_CREATED)
+def create_club(
+    data: ClubCreate, _: User = Depends(get_active_admin), db: Session = Depends(get_db)
+) -> ClubOut:
+    """**Admin:** create a club, optionally assigning its president (`president_user_id`)."""
+    club = club_service.create_club(db, data)
+    return club_service.to_club_out(db, [club])[0]
+
+
+@router.get("/{club_id}", response_model=ClubOut)
+def get_club(
+    club_id: int,
+    viewer: User | None = Depends(get_optional_active_user),
+    db: Session = Depends(get_db),
+) -> ClubOut:
+    """View a club profile (public; inactive clubs are visible to admins only)."""
+    club = club_service.get_visible_club(db, club_id, viewer)
+    return club_service.to_club_out(db, [club])[0]
+
+
+@router.patch("/{club_id}", response_model=ClubOut)
+def update_club(
+    club_id: int,
+    data: ClubUpdate,
+    actor: User = Depends(get_active_user),
+    db: Session = Depends(get_db),
+) -> ClubOut:
+    """**President/Admin:** edit the club profile. Only admins may change `is_active`."""
+    club = club_service.update_club(db, club_id, data, actor)
+    return club_service.to_club_out(db, [club])[0]
+
+
+@router.put("/{club_id}/logo", response_model=ClubOut)
+def upload_logo(
+    club_id: int,
+    file: UploadFile = File(..., description="PNG or JPEG, max 2 MB"),
+    actor: User = Depends(get_active_user),
+    db: Session = Depends(get_db),
+) -> ClubOut:
+    """**President/Admin:** upload or replace the club logo (PNG/JPEG, max 2 MB)."""
+    club = club_service.set_logo(db, club_id, file, actor)
+    return club_service.to_club_out(db, [club])[0]
+
+
+@router.get("/{club_id}/logo", response_class=FileResponse)
+def get_logo(club_id: int, db: Session = Depends(get_db)) -> FileResponse:
+    """Download the club logo image (public)."""
+    club = club_service.get_visible_club(db, club_id, viewer=None)
+    if not club.logo_path:
+        raise NotFoundError("This club has no logo")
+    return FileResponse(resolve_path(club.logo_path))
+
+
+@router.put("/{club_id}/president", response_model=ClubOut)
+def assign_president(
+    club_id: int,
+    data: PresidentAssign,
+    _: User = Depends(get_active_admin),
+    db: Session = Depends(get_db),
+) -> ClubOut:
+    """**Admin:** assign the club president. The previous president becomes a regular member."""
+    club = club_service.assign_president(db, club_id, data.user_id)
+    return club_service.to_club_out(db, [club])[0]
+
+
+@router.get("/{club_id}/access", response_model=ClubAccessOut)
+def get_my_access(
+    club_id: int, user: User = Depends(get_active_user), db: Session = Depends(get_db)
+) -> ClubAccessOut:
+    """Return the caller's **global role and club role** for this club.
+
+    Other services call this (forwarding the user's token) to decide whether the
+    user may manage the club's events (`can_manage_events`) or the club itself
+    (`can_manage_club`).
+    """
+    return access_to_out(resolve_club_access(db, user, club_id))

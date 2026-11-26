@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Log in · CEMF</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main class="mx-auto flex max-w-md flex-col px-4 py-12">
+    <h1 class="text-2xl font-semibold">Welcome back</h1>
+    <p class="mt-1 text-sm text-slate-600">Log in with your CEMF account.</p>
+
+    <form id="login-form" class="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+      <div id="form-alert" role="alert" hidden></div>
+
+      <div>
+        <label for="email" class="block text-sm font-medium">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required
+               class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+
+      <div>
+        <label for="password" class="block text-sm font-medium">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required
+               class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+
+      <button id="submit-btn" type="submit"
+              class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+        Log in
+      </button>
+
+      <p class="text-center text-sm text-slate-600">
+        New to CEMF? <a href="/pages/register.html" class="font-medium text-indigo-600 hover:underline">Create an account</a>
+      </p>
+    </form>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.isLoggedIn()) window.location.replace("/index.html");
+
+    const form = document.getElementById("login-form");
+    const alertBox = document.getElementById("form-alert");
+    const submitBtn = document.getElementById("submit-btn");
+    const params = new URLSearchParams(location.search);
+
+    if (params.get("registered") === "1") {
+      showAlert(alertBox, "Account created. You can log in now.", "success");
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const email = form.email.value.trim();
+      const password = form.password.value;
+      if (!email || !password) {
+        showAlert(alertBox, "Please enter your email and password.");
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Logging in…";
+      try {
+        const result = await api.post("club", "/auth/login", { email, password }, { auth: false });
+        cemfAuth.saveSession(result);
+        // Only follow same-site relative redirects.
+        const next = params.get("next");
+        const safeNext = next && next.startsWith("/") && !next.startsWith("//");
+        window.location.href = safeNext ? next : "/index.html";
+      } catch (err) {
+        showAlert(alertBox, err.message);
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Log in";
+      }
+    });
+  </script>
+</body>
+</html>

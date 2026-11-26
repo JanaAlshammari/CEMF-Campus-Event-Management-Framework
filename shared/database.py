@@ -1,0 +1,102 @@
+"""SQLAlchemy helpers: one declarative base and session factory per service schema.
+
+Every table a service defines is created inside that service's own PostgreSQL
+schema (e.g. ``club_svc.users``), so services can never accidentally share or
+join each other's tables.
+"""
+
+from collections.abc import Iterator
+from datetime import datetime, timezone
+
+from sqlalchemy import DateTime, Engine, MetaData, create_engine, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+from shared.config import get_settings
+
+# Consistent constraint names make database errors easy to recognise in code.
+NAMING_CONVENTION: dict[str, str] = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+def utcnow() -> datetime:
+    """Return the current timezone-aware UTC time."""
+    return datetime.now(timezone.utc)
+
+
+class TimestampMixin:
+    """Adds `created_at` / `updated_at` columns maintained automatically."""
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class ServiceDatabase:
+    """Owns the declarative base, engine and sessions for one service schema."""
+
+    def __init__(self, schema: str) -> None:
+        """Create a database helper bound to `schema` (engine is created lazily)."""
+        self.schema = schema
+        schema_metadata = MetaData(schema=schema, naming_convention=NAMING_CONVENTION)
+
+        class Base(DeclarativeBase):
+            """Declarative base whose tables all live in this service's schema."""
+
+            metadata = schema_metadata
+
+        self.Base = Base
+        self._engine: Engine | None = None
+        self._session_factory: sessionmaker[Session] | None = None
+
+    @property
+    def engine(self) -> Engine:
+        """Return the SQLAlchemy engine, creating it on first use."""
+        if self._engine is None:
+            self.bind(get_settings().database_url)
+        assert self._engine is not None
+        return self._engine
+
+    def bind(self, url: str) -> None:
+        """(Re)bind this service to a database URL, e.g. the test database."""
+        if self._engine is not None:
+            self._engine.dispose()
+        self._engine = create_engine(
+            url, pool_pre_ping=True, pool_size=10, max_overflow=20, future=True
+        )
+        self._session_factory = sessionmaker(
+            bind=self._engine, autoflush=False, expire_on_commit=False
+        )
+
+    def session(self) -> Session:
+        """Open a new session (caller is responsible for closing it)."""
+        if self._session_factory is None:
+            _ = self.engine
+        assert self._session_factory is not None
+        return self._session_factory()
+
+    def get_db(self) -> Iterator[Session]:
+        """FastAPI dependency that yields a session and always closes it."""
+        db = self.session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def create_schema_and_tables(self) -> None:
+        """Create the schema and any missing tables. Safe to run repeatedly."""
+        with self.engine.begin() as conn:
+            conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"'))
+        self.Base.metadata.create_all(self.engine)
+
+    def drop_schema(self) -> None:
+        """Drop the whole schema and everything in it. Destroys data!"""
+        with self.engine.begin() as conn:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{self.schema}" CASCADE'))
