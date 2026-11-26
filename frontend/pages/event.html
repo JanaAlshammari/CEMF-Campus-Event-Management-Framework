@@ -48,6 +48,7 @@
         <h2 class="font-semibold">Organiser actions</h2>
         <div class="mt-4 flex flex-wrap gap-2">
           <a id="edit-link" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Edit event</a>
+          <a id="checkin-link" class="hidden rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Run check-in</a>
           <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700">Publish</button>
           <button id="show-cancel-btn" class="hidden rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel event…</button>
         </div>
@@ -124,6 +125,9 @@
         const edit = document.getElementById("edit-link");
         edit.href = `/pages/manage-events.html?club_id=${event.club_id}&edit=${event.id}`;
         edit.classList.toggle("hidden", !isOpen());
+        const checkin = document.getElementById("checkin-link");
+        checkin.href = `/pages/check-in.html?event_id=${event.id}`;
+        checkin.classList.toggle("hidden", !(event.status === "published" && !event.has_ended));
         document.getElementById("publish-btn").classList.toggle("hidden", !(event.status === "draft" && !event.has_ended));
         document.getElementById("show-cancel-btn").classList.toggle("hidden", !isOpen());
         document.getElementById("booking-form").classList.toggle("hidden", !isOpen());

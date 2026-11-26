@@ -22,6 +22,11 @@
       <h2 class="font-semibold">Past and cancelled</h2>
       <div id="history" class="mt-3 space-y-3"></div>
     </section>
+    <section class="mt-10">
+      <h2 class="font-semibold">My certificates</h2>
+      <p class="mt-1 text-sm text-slate-500">Issued automatically when you check in on time.</p>
+      <div id="certificates" class="mt-3 space-y-3"></div>
+    </section>
   </main>
 
   <!-- Ticket viewer -->
@@ -107,6 +112,28 @@
         }
       }
 
+      async function loadCertificates() {
+        const box = document.getElementById("certificates");
+        try {
+          const certs = await api.get("attendance", "/certificates/me");
+          box.innerHTML = certs.length
+            ? certs.map((c) => `
+                <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div class="min-w-0">
+                    <p class="font-semibold">${escapeHtml(c.event_title)}</p>
+                    <p class="text-sm text-slate-600">${escapeHtml(c.club_name)} · ${escapeHtml(formatDateTime(c.event_start))}</p>
+                    <p class="mt-1 font-mono text-xs text-slate-500">${escapeHtml(c.certificate_uid)}</p>
+                  </div>
+                  <button data-download="${escapeHtml(c.certificate_uid)}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                    ${c.status === "issued" ? "Download PDF" : "Prepare & download"}
+                  </button>
+                </article>`).join("")
+            : `<p class="text-sm text-slate-500">No certificates yet.</p>`;
+        } catch (err) {
+          box.innerHTML = `<p class="text-sm text-slate-500">Certificates are unavailable right now.</p>`;
+        }
+      }
+
       async function showTicket(registrationId) {
         try {
           const ticket = await api.get("registration", `/registrations/${registrationId}/ticket`);
@@ -127,6 +154,19 @@
       }
 
       document.querySelector("main").addEventListener("click", async (e) => {
+        const download = e.target.closest("[data-download]");
+        if (download) {
+          const uid = download.dataset.download;
+          download.disabled = true;
+          try {
+            await api.download("attendance", `/certificates/${uid}/download`, `certificate-${uid}.pdf`);
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          } finally {
+            download.disabled = false;
+          }
+          return;
+        }
         const show = e.target.closest("[data-show]");
         const cancel = e.target.closest("[data-cancel]");
         if (show) showTicket(show.dataset.show);
@@ -142,6 +182,7 @@
       });
       document.getElementById("close-ticket").addEventListener("click", () => dialog.close());
 
+      loadCertificates();
       load().then(() => {
         const show = new URLSearchParams(location.search).get("show");
         if (show) showTicket(show);

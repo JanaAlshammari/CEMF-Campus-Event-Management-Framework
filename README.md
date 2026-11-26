@@ -118,6 +118,8 @@ Additional calls the implementation makes (same REST-only rules):
 ```
 Event Management         ──► Registration & Ticketing   cancel an event's registrations; check a lower capacity
 Registration & Ticketing ──► Club & Membership          organiser check for attendee lists; attendee names (batch)
+Attendance & Certification ──► Event Management        event details, status and times for check-in rules
+Attendance & Certification ──► Club & Membership       organiser check; student and club names for the scanner and certificates
 ```
 
 **Key business rules (invariants):**
@@ -129,8 +131,8 @@ Registration & Ticketing ──► Club & Membership          organiser check fo
 | Cancelling a registration or an event | Registration/booking → `Cancelled`, ticket `is_valid = false`, seat/resource released. Students can cancel their own registration until the event starts, and may register again later |
 | Lowering event capacity | Not allowed below the number of students already registered (`409`; the old capacity is kept). The new value is saved first, then the Registration service confirms it under the same per-event lock, which closes any race with registrations in progress |
 | QR tickets | Every registration gets a random, human-friendly code (e.g. `K7QX-9MPA-3TRZ`, no look-alike characters). The QR code encodes **only** this code; only the ticket's owner can open it |
-| Max 1 check-in per ticket (`QR` or `manual`) | Invalid / cancelled / wrong-event / duplicate tickets rejected with a clear reason |
-| Certificate | Unique-ID PDF generated automatically **only** when the attendance threshold is met, in the background so other check-ins aren't delayed |
+| Max 1 check-in per ticket (`QR` or `manual`) | Organisers **open check-in** (from `CHECKIN_OPENS_MINUTES_BEFORE` before the start until the event ends). The Registration service validates the ticket and marks it used in **one atomic UPDATE** (`WHERE checked_in_at IS NULL`), so simultaneous scans of the same ticket can't both succeed; the Attendance table's unique constraints are a second guard. Rejections return `404`/`409` with `{"detail": "...", "reason": "..."}`: `not_found`, `wrong_event`, `cancelled`, `already_checked_in`, `check_in_closed`, `event_cancelled` |
+| Certificate | **Attendance threshold:** the student checked in no later than `CERTIFICATE_MAX_LATE_MINUTES` (default 30) after the event's start. Then a certificate with a unique id (e.g. `CEMF-2026-7KQ2-M9XA`) is created with the check-in, and its PDF (ReportLab) is rendered in a **background task after the scanner already got its response**, so check-ins are never delayed. If rendering fails, the PDF is produced on the owner's next download. **Only the owner** can list or download it (`404` for everyone else, including organisers) |
 | Feedback | Only after the event ends, only by attendees, once per student per survey; reports show average rating, count and distribution |
 | Resource booking | Overlap check and save happen atomically in PostgreSQL: the resource row is locked (`SELECT … FOR UPDATE`) while checking and saving, and an **exclusion constraint** (`btree_gist`) rejects any overlapping confirmed booking at the database level. Simultaneous requests can never double-book. Overlap → `409 Conflict`. Back-to-back slots (10:00–12:00 then 12:00–14:00) are allowed |
 | Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
@@ -140,15 +142,17 @@ Registration & Ticketing ──► Club & Membership          organiser check fo
 
 ### 1.5 Performance Targets
 
-| Action | Target |
-|---|---|
-| Normal page/API action | < 2.0 s |
-| Event registration | < 1.0 s |
-| QR check-in | < 500 ms |
-| Ticket generation | < 1.5 s |
-| PDF certificate (non-blocking) | < 3.0 s |
-| Failure response | < 3.0 s |
-| Capacity | ≥ 100 concurrent users, up to 50 GB storage |
+| Action | Target | Measured locally* |
+|---|---|---|
+| Normal page/API action | < 2.0 s | 20–60 ms (create event, cancel event across 3 services) |
+| Event registration | < 1.0 s | ~22 ms; slowest of 6 simultaneous: ~210 ms |
+| QR check-in | < 500 ms | first scan ~50–115 ms, then ~30 ms median (4 services involved) |
+| Ticket generation | < 1.5 s | ~35 ms (QR PNG) |
+| PDF certificate (non-blocking) | < 3.0 s | ready a few ms after the check-in response |
+| Failure response | < 3.0 s | downstream timeout 2.5 s → `503` |
+| Capacity | ≥ 100 concurrent users, up to 50 GB storage | (load testing planned for Sprint 6) |
+
+\* Windows laptop, all services and PostgreSQL on one machine, measured by the live smoke tests at the end of each sprint. Two fixes were needed to get here: service URLs use `127.0.0.1` (not `localhost`), and all HTTP clients share one TLS context (creating an `httpx` client otherwise loads the CA bundle each time, ~0.4 s on Windows).
 
 ### 1.6 Out of Scope
 
@@ -382,6 +386,8 @@ Open `.env` and replace every `CHANGE_ME` value:
 | `CORS_ORIGINS` | Keep the default (`http://localhost:5500,...`) unless you serve the frontend elsewhere |
 | `SEED_DEFAULT_PASSWORD` | The password the demo accounts will use |
 | `BCRYPT_ROUNDS` *(optional)* | Password-hashing cost, default `12`. Tests use `4` automatically |
+| `CHECKIN_OPENS_MINUTES_BEFORE` | How early organisers may open check-in (default `60` minutes before the start) |
+| `CERTIFICATE_MAX_LATE_MINUTES` | Attendance threshold for certificates (default `30` minutes after the start) |
 
 Generate random secrets:
 
@@ -489,7 +495,9 @@ python -m http.server 5500 --directory frontend
 
 Open **http://localhost:5500** in Chrome, Edge, Firefox or Safari.
 
-> **QR check-in camera:** browsers only allow camera access on `localhost` or HTTPS. Use `http://localhost:5500` (not your IP address) when testing the scanner. If the camera isn't available, use manual ticket-code entry.
+> **QR check-in camera:** browsers only allow camera access on `localhost` or HTTPS. Use `http://localhost:5500` (not your IP address) when testing the scanner. A phone on the same Wi-Fi opening `http://<your-ip>:5500` will **not** get camera access over plain HTTP; use manual ticket-code entry there, or serve the frontend over HTTPS. The scanner uses the browser's built-in `BarcodeDetector` when available (Chrome/Edge on Android) and otherwise the `jsQR` library; only the decoded ticket code is sent to the Attendance service.
+>
+> **Trying check-in with the demo data:** check-in opens at most 60 minutes before an event starts, so create an event that starts in a few minutes (Manage events), publish it, register a student, then use **Run check-in** on the event page.
 
 ### 5.3 API Documentation (Swagger UI)
 
@@ -760,15 +768,31 @@ Clubs never call the booking endpoints directly. They book through the Event ser
 | `POST /internal/events/{event_id}/registrations/cancel` | Services (`X-Service-Key`) | Cascade: cancel all registrations of a cancelled event (safe to repeat) |
 | `POST /internal/events/{event_id}/capacity-check` | Services | `{"capacity": 30}` → `409` if more students are registered |
 
-### 8.5 Frontend Pages
+### 8.5 Attendance & Certification Service — `http://localhost:8004/api/v1`
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `GET /events/{event_id}/check-in` | Organisers / Admin | Is check-in open; `opens_at` / `closes_at` |
+| `POST /events/{event_id}/check-in/open` | Organisers / Admin | Open check-in (published events, within the window; `reason`: `too_early`, `event_ended`, `not_published`) |
+| `POST /events/{event_id}/check-in/close` | Organisers / Admin | Close check-in |
+| `POST /events/{event_id}/check-ins` | Organisers / Admin | `{"ticket_code": "K7QX-9MPA-3TRZ", "method": "qr" \| "manual"}` → student name, `late`, `certificate_status`, `checked_in_count`. Rejections: `404`/`409` with `reason` |
+| `GET /events/{event_id}/check-ins` | Organisers / Admin | Everyone checked in (newest first) with names and certificate status |
+| `GET /events/{event_id}/check-ins/summary` | Organisers / Admin | Live counts: `checked_in`, `registered`, `qr_count`, `manual_count`, `last_check_in_at`, open state |
+| `GET /certificates/me` | Logged in | Your certificates (`status`: `pending` / `issued` / `failed`, `download_url`) |
+| `GET /certificates/{certificate_uid}/download` | Owner only | The PDF (`404` for anyone else) |
+
+Registration service addition (internal): `POST /internal/tickets/check-in` with `{"ticket_code", "event_id"}` → always `200` with `result`: `accepted`, `already_checked_in`, `wrong_event`, `cancelled` or `not_found`.
+
+### 8.6 Frontend Pages
 
 | Page | Who | Purpose |
 |---|---|---|
 | `/index.html` | Logged in | Browse/search clubs, apply to join, see application statuses, jump to a club's events. Visitors see a log-in prompt |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
-| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. Organisers also get publish/cancel actions, resource booking with live availability, and the registration list |
-| `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event |
+| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. Organisers also get publish/cancel actions, **Run check-in**, resource booking with live availability, and the registration list |
+| `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event; **My certificates** with PDF download |
+| `/pages/check-in.html?event_id=…` | Organisers / Admin | Open/close check-in, scan QR codes with the device camera or type codes, instant green/red result with reason (plus sound/vibration), live count vs. registrations, recent check-ins |
 | `/pages/manage-events.html` | Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events |
 | `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
 
@@ -782,8 +806,8 @@ Clubs never call the booking endpoints directly. They book through the Event ser
 | 1 | Shared core (config, DB, JWT, RBAC) + **Club & Membership** service + `init_db` / `seed` scripts + auth pages | ✅ Done |
 | 2 | **Resource & Equipment** (atomic booking) + **Event Management** + event/resource pages | ✅ Done |
 | 3 | **Registration & Ticketing** (capacity, QR tickets) + cancellation cascade and capacity checks | ✅ Done |
-| 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ⏳ Next |
-| 5 | **Feedback & Evaluation** (surveys, rating reports) | ⬜ Planned |
+| 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ✅ Done |
+| 5 | **Feedback & Evaluation** (surveys, rating reports) | ⏳ Next |
 | 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⬜ Planned |
 
 Services that are not implemented yet are skipped by `run_all` and get an empty schema from `init_db`. The Postman collection arrives in Sprint 6.

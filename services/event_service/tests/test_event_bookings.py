@@ -122,6 +122,7 @@ def test_club_gateway_forwards_user_token():
             200,
             json={
                 "club_id": CLUB_ID,
+                "club_name": "Computer Science Club",
                 "user_id": 21,
                 "global_role": "student",
                 "club_is_active": True,

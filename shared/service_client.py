@@ -5,9 +5,11 @@ reading another service's tables. Timeouts are short (``SERVICE_TIMEOUT_SECONDS`
 so a slow dependency still yields a failure response in under 3 seconds.
 """
 
+import ssl
 import threading
 from typing import Any
 
+import certifi
 import httpx
 
 from shared.auth import SERVICE_KEY_HEADER
@@ -21,6 +23,12 @@ from shared.errors import (
     ServiceUnavailableError,
     UnauthorizedError,
 )
+
+# Creating an httpx.Client normally builds a fresh TLS context and loads the CA
+# bundle, which takes ~0.3-0.5 s on Windows, even for plain-http calls. One shared
+# context is built once at import (service startup) and reused by every client, so
+# the first call to each service is as fast as the rest (matters for QR check-in).
+_SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 # One pooled client per base URL, shared by all requests (keeps TCP connections
 # open between calls instead of reconnecting every time).
@@ -37,6 +45,7 @@ def _pooled_client(base_url: str) -> httpx.Client:
                 base_url=base_url,
                 timeout=get_settings().service_timeout_seconds,
                 limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+                verify=_SSL_CONTEXT,
             )
             _POOLS[base_url] = client
         return client
@@ -95,6 +104,7 @@ class ServiceClient:
                     base_url=self.base_url,
                     timeout=settings.service_timeout_seconds,
                     transport=self._transport,
+                    verify=_SSL_CONTEXT,
                 ) as client:
                     response = client.request(
                         method, path, headers=headers, json=json, params=params

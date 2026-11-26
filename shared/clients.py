@@ -1,10 +1,14 @@
-"""REST gateways to the Club & Membership service, shared by every service that needs
-club-scoped permission checks or user names.
+"""REST gateways shared by several services.
+
+* ``ClubGateway`` - Club & Membership: club-scoped permission checks, user names.
+* ``EventGateway`` - Event Management: event details, capacity and status.
 
 Services receive these through FastAPI dependencies, so tests can swap in fakes.
 """
 
-from pydantic import BaseModel
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
 
 from shared.config import API_PREFIX, get_settings
 from shared.schemas import ClubAccessInfo
@@ -52,3 +56,38 @@ class ClubGateway:
 def get_club_gateway() -> ClubGateway:
     """FastAPI dependency providing the Club gateway."""
     return ClubGateway()
+
+
+class EventInfo(BaseModel):
+    """The parts of an Event (Event Management service) other services rely on."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: int
+    club_id: int
+    title: str
+    location: str = ""
+    status: str
+    start_time: datetime
+    end_time: datetime
+    capacity: int
+
+
+class EventGateway:
+    """Calls the Event Management service."""
+
+    def __init__(self, client: ServiceClient | None = None) -> None:
+        """Use `client`, or one pointing at EVENT_SERVICE_URL."""
+        self.client = client or ServiceClient(get_settings().event_service_url, "Event")
+
+    def get_event(self, event_id: int, token: str) -> EventInfo:
+        """Return event details as the user may see them (forwards the user's JWT, so
+        drafts are 404 for students)."""
+        return EventInfo.model_validate(
+            self.client.get(f"{API_PREFIX}/events/{event_id}", token=token)
+        )
+
+
+def get_event_gateway() -> EventGateway:
+    """FastAPI dependency providing the Event gateway."""
+    return EventGateway()

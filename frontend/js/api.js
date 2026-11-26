@@ -4,10 +4,12 @@
 // - logs the user out automatically when the token is rejected (401)
 
 class ApiError extends Error {
-  constructor(status, message, errors = []) {
+  // `reason` is the machine-readable code some endpoints add (e.g. "already_checked_in").
+  constructor(status, message, errors = [], reason = null) {
     super(message);
     this.status = status;
     this.errors = errors;
+    this.reason = reason;
   }
 }
 
@@ -46,9 +48,30 @@ const api = (() => {
       if (response.status === 401 && token) window.cemfAuth.logout({ redirect: false });
       const detail = data?.detail;
       const message = typeof detail === "string" ? detail : `Request failed (${response.status})`;
-      throw new ApiError(response.status, message, data?.errors ?? []);
+      throw new ApiError(response.status, message, data?.errors ?? [], data?.reason ?? null);
     }
     return data;
+  }
+
+  // Fetch a protected file with the user's token and save it (e.g. a certificate PDF).
+  async function download(service, path, filename) {
+    const token = window.cemfAuth.getToken();
+    let response;
+    try {
+      response = await fetch(url(service, path), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch {
+      throw new ApiError(0, "Cannot reach the server. Check that the service is running.");
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new ApiError(response.status, data?.detail ?? `Download failed (${response.status})`);
+    }
+    const blobUrl = URL.createObjectURL(await response.blob());
+    const link = Object.assign(document.createElement("a"), { href: blobUrl, download: filename });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
   }
 
   return {
@@ -60,6 +83,7 @@ const api = (() => {
     del: (service, path, opts) => request(service, path, { ...opts, method: "DELETE" }),
     upload: (service, path, formData, opts) =>
       request(service, path, { ...opts, method: "PUT", form: formData }),
+    download,
   };
 })();
 

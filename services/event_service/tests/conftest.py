@@ -60,6 +60,7 @@ class FakeClubGateway:
         role = self.roles.get((user_id, club_id))
         return ClubAccessInfo(
             club_id=club_id,
+            club_name=f"Club {club_id}",
             user_id=user_id,
             global_role=claims["role"],
             club_is_active=self.clubs[club_id],

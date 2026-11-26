@@ -15,7 +15,7 @@ The Event service lowers capacity by saving the new value first and then calling
 already committed by the time the check counts, so the check sees it.
 """
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -30,10 +30,16 @@ from services.registration_service.schemas.registrations import (
     RegistrationOut,
     SeatsOut,
     TicketBrief,
+    TicketCheckOut,
+    TicketCheckResult,
     TicketOut,
 )
 from services.registration_service.services.gateways import ClubGateway, EventGateway
-from services.registration_service.services.tickets import new_ticket_code, qr_png_data_uri
+from services.registration_service.services.tickets import (
+    new_ticket_code,
+    normalize_ticket_code,
+    qr_png_data_uri,
+)
 from shared.auth import CurrentUser, GlobalRole
 from shared.database import utcnow
 from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -322,3 +328,63 @@ def check_capacity(db: Session, event_id: int, capacity: int) -> int:
             f"lower than {registered}"
         )
     return registered
+
+
+def check_in_ticket(db: Session, ticket_code: str, event_id: int) -> TicketCheckOut:
+    """Validate a ticket for an event and mark it checked in, exactly once.
+
+    The final step is a single conditional UPDATE (``WHERE checked_in_at IS NULL
+    AND is_valid``), so if two scanners submit the same ticket at the same moment
+    only one of them is accepted; the other gets ``already_checked_in``.
+    """
+    code = normalize_ticket_code(ticket_code)
+    ticket = db.scalar(
+        select(Ticket).options(joinedload(Ticket.registration)).where(Ticket.ticket_code == code)
+    )
+    if ticket is None:
+        return TicketCheckOut(
+            result=TicketCheckResult.NOT_FOUND,
+            message="Ticket not found. Check the code and try again.",
+            ticket_code=code,
+        )
+    registration = ticket.registration
+    if registration.event_id != event_id:
+        return TicketCheckOut(
+            result=TicketCheckResult.WRONG_EVENT,
+            message="This ticket is for a different event.",
+            ticket_code=code,
+        )
+
+    def outcome(result: TicketCheckResult, message: str) -> TicketCheckOut:
+        return TicketCheckOut(
+            result=result,
+            message=message,
+            ticket_code=code,
+            registration_id=registration.id,
+            user_id=registration.user_id,
+            checked_in_at=ticket.checked_in_at,
+        )
+
+    if registration.status == RegistrationStatus.CANCELLED or not ticket.is_valid:
+        why = (
+            "the event was cancelled"
+            if registration.cancel_reason == CancelReason.EVENT_CANCELLED
+            else "the registration was cancelled"
+        )
+        return outcome(TicketCheckResult.CANCELLED, f"This ticket is no longer valid: {why}.")
+    if ticket.checked_in_at is not None:
+        return outcome(TicketCheckResult.ALREADY_CHECKED_IN, "This ticket has already been used.")
+
+    marked = db.execute(
+        update(Ticket)
+        .where(Ticket.id == ticket.id, Ticket.checked_in_at.is_(None), Ticket.is_valid.is_(True))
+        .values(checked_in_at=utcnow())
+    )
+    db.commit()
+    db.refresh(ticket)
+    db.refresh(registration)
+    if marked.rowcount == 1:
+        return outcome(TicketCheckResult.ACCEPTED, "Checked in.")
+    if ticket.checked_in_at is not None:  # another scanner was a moment faster
+        return outcome(TicketCheckResult.ALREADY_CHECKED_IN, "This ticket has already been used.")
+    return outcome(TicketCheckResult.CANCELLED, "This ticket is no longer valid.")

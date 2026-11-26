@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     max_upload_mb: int = 5
     allowed_upload_types: str = "image/png,image/jpeg,application/pdf"
 
+    # Attendance & certificates
+    checkin_opens_minutes_before: int = 60  # organisers may open check-in this early
+    certificate_max_late_minutes: int = 30  # attendance threshold for a certificate
+
     # Seed data
     seed_default_password: str = "CHANGE_ME_Seed_Password_123"
 

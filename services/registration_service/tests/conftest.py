@@ -8,9 +8,8 @@ from fastapi.testclient import TestClient
 
 from services.registration_service.database import db
 from services.registration_service.main import app
-from services.registration_service.schemas.registrations import EventInfo
 from services.registration_service.services.gateways import get_club_gateway, get_event_gateway
-from shared.clients import UserInfo
+from shared.clients import EventInfo, UserInfo
 from shared.errors import NotFoundError
 from shared.schemas import ClubAccessInfo
 from shared.security import decode_access_token
@@ -73,6 +72,7 @@ class FakeClubGateway:
         manages = is_admin or (club_id == CLUB_ID and user_id in self.organisers)
         return ClubAccessInfo(
             club_id=club_id,
+            club_name=f"Club {club_id}",
             user_id=user_id,
             global_role=claims["role"],
             club_is_active=True,

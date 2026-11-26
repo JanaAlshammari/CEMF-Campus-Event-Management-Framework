@@ -27,6 +27,7 @@ def access_to_out(access: ClubAccess) -> ClubAccessOut:
     """Convert a resolved ClubAccess into its response schema."""
     return ClubAccessOut(
         club_id=access.club_id,
+        club_name=access.club_name,
         user_id=access.user_id,
         global_role=access.global_role,
         club_is_active=access.club_is_active,

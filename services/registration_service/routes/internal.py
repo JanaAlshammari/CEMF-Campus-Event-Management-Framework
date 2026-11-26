@@ -8,6 +8,8 @@ from services.registration_service.schemas.registrations import (
     CancelResult,
     CapacityCheck,
     CapacityCheckOut,
+    TicketCheckIn,
+    TicketCheckOut,
 )
 from services.registration_service.services import registrations as registration_service
 from shared.auth import require_service_key
@@ -33,3 +35,10 @@ def capacity_check(
     """`409` if more students are registered than the proposed capacity."""
     registered = registration_service.check_capacity(db, event_id, data.capacity)
     return CapacityCheckOut(event_id=event_id, capacity=data.capacity, registered=registered)
+
+
+@router.post("/tickets/check-in", response_model=TicketCheckOut)
+def check_in_ticket(data: TicketCheckIn, db: Session = Depends(get_db)) -> TicketCheckOut:
+    """Validate a ticket for an event (exists, right event, not cancelled, not used) and
+    mark it checked in exactly once. Always 200; the outcome is in `result`."""
+    return registration_service.check_in_ticket(db, data.ticket_code, data.event_id)

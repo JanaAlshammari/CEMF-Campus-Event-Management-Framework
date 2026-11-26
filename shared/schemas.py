@@ -32,6 +32,7 @@ class ClubAccessInfo(BaseModel):
     """
 
     club_id: int
+    club_name: str
     user_id: int
     global_role: GlobalRole
     club_is_active: bool

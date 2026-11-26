@@ -33,6 +33,7 @@ class ClubAccess:
     """Resolved access of one user to one club."""
 
     club_id: int
+    club_name: str
     user_id: int
     global_role: GlobalRole
     club_is_active: bool
@@ -85,6 +86,7 @@ def resolve_club_access(db: Session, user: User, club_id: int) -> ClubAccess:
     )
     return ClubAccess(
         club_id=club_id,
+        club_name=club.name,
         user_id=user.id,
         global_role=user.role,
         club_is_active=club.is_active,

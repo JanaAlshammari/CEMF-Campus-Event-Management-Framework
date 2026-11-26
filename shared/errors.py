@@ -21,9 +21,11 @@ class AppError(Exception):
     status_code: int = status.HTTP_400_BAD_REQUEST
     default_message: str = "Bad request"
 
-    def __init__(self, message: str | None = None) -> None:
-        """Create the error with an optional human-readable message."""
+    def __init__(self, message: str | None = None, reason: str | None = None) -> None:
+        """Create the error with a human-readable message and an optional machine-readable
+        `reason` code (returned as ``{"detail": ..., "reason": ...}``)."""
         self.message = message or self.default_message
+        self.reason = reason
         super().__init__(self.message)
 
 
@@ -72,9 +74,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
-        return JSONResponse(
-            status_code=exc.status_code, content={"detail": exc.message}, headers=headers
-        )
+        content = {"detail": exc.message}
+        if exc.reason:
+            content["reason"] = exc.reason
+        return JSONResponse(status_code=exc.status_code, content=content, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

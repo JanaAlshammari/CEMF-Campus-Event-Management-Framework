@@ -24,6 +24,7 @@ bcrypt>=4.0.1,<4.1               # pinned: newer bcrypt releases break passlib 1
 
 # --- Inter-service REST calls ---
 httpx>=0.27,<1.0
+certifi>=2024.2.2                # CA bundle, loaded once and shared by all HTTP clients
 
 # --- Tickets & certificates ---
 qrcode[pil]>=7.4,<9.0            # ticket QR codes

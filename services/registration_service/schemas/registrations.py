@@ -1,8 +1,9 @@
 """Registration, ticket and seat-availability schemas."""
 
 from datetime import datetime
+from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from services.registration_service.models import CancelReason, RegistrationStatus
 
@@ -81,15 +82,33 @@ class CancelResult(BaseModel):
     cancelled: int
 
 
-class EventInfo(BaseModel):
-    """The parts of an Event (Event Management service) this service relies on."""
+class TicketCheckIn(BaseModel):
+    """Internal: the Attendance service asks to check a ticket in for an event."""
 
-    model_config = ConfigDict(extra="ignore")
+    ticket_code: str = Field(min_length=1, max_length=40)
+    event_id: int
 
-    id: int
-    club_id: int
-    title: str
-    status: str
-    start_time: datetime
-    end_time: datetime
-    capacity: int
+
+class TicketCheckResult(StrEnum):
+    """Outcome of a check-in attempt (machine-readable reason)."""
+
+    ACCEPTED = "accepted"
+    ALREADY_CHECKED_IN = "already_checked_in"
+    WRONG_EVENT = "wrong_event"
+    CANCELLED = "cancelled"
+    NOT_FOUND = "not_found"
+
+
+class TicketCheckOut(BaseModel):
+    """Internal: result of a check-in attempt.
+
+    Always returned with HTTP 200 so the caller gets the reason as data.
+    Student details are only included when the ticket belongs to this event.
+    """
+
+    result: TicketCheckResult
+    message: str
+    ticket_code: str
+    registration_id: int | None = None
+    user_id: int | None = None
+    checked_in_at: datetime | None = None
