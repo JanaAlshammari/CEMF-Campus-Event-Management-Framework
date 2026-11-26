@@ -2,9 +2,10 @@
 
 from services.registration_service.models.registration import (
     CancelReason,
+    EventSeats,
     Registration,
     RegistrationStatus,
     Ticket,
 )
 
-__all__ = ["CancelReason", "Registration", "RegistrationStatus", "Ticket"]
+__all__ = ["CancelReason", "EventSeats", "Registration", "RegistrationStatus", "Ticket"]

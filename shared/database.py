@@ -5,7 +5,7 @@ schema (e.g. ``club_svc.users``), so services can never accidentally share or
 join each other's tables.
 """
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, Engine, MetaData, create_engine, text
@@ -73,8 +73,15 @@ class ServiceDatabase:
         """(Re)bind this service to a database URL, e.g. the test database."""
         if self._engine is not None:
             self._engine.dispose()
+        settings = get_settings()
         self._engine = create_engine(
-            url, pool_pre_ping=True, pool_size=10, max_overflow=20, future=True
+            url,
+            pool_pre_ping=True,
+            # Keep pool_size + max_overflow >= FastAPI's 40 worker threads, so a request
+            # never waits for a connection while a thread is free.
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            future=True,
         )
         self._session_factory = sessionmaker(
             bind=self._engine, autoflush=False, expire_on_commit=False
@@ -87,8 +94,16 @@ class ServiceDatabase:
         assert self._session_factory is not None
         return self._session_factory()
 
-    def get_db(self) -> Iterator[Session]:
-        """FastAPI dependency that yields a session and always closes it."""
+    async def get_db(self) -> AsyncIterator[Session]:
+        """FastAPI dependency that yields a session and always closes it.
+
+        It is deliberately *async*: FastAPI runs the clean-up of a sync dependency on a
+        worker thread. Under a burst every worker thread can be busy waiting for a
+        database connection, so finished requests could not return theirs - a
+        deadlock that ended only at the 30 s pool timeout (found by the 100-user load
+        test). An async dependency cleans up on the event loop, which is always free.
+        The endpoints themselves still run in worker threads as before.
+        """
         db = self.session()
         try:
             yield db

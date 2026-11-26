@@ -31,7 +31,7 @@ def test_lowering_capacity_is_checked(client, make_event, registration_gw):
     ok = client.patch(f"{EVENTS}/{event.id}", headers=LEADER, json={"capacity": 30})
     assert ok.status_code == 200
     assert ok.json()["capacity"] == 30
-    assert ("check_capacity", event.id, 30) in registration_gw.calls
+    assert ("set_capacity", event.id, 30) in registration_gw.calls
 
 
 def test_capacity_below_registrations_is_rejected_and_restored(client, make_event, registration_gw):
@@ -47,11 +47,17 @@ def test_capacity_below_registrations_is_rejected_and_restored(client, make_even
     assert current["title"] == "Intro to AI"  # nothing else changed either
 
 
-def test_raising_capacity_needs_no_check(client, make_event, registration_gw):
+def test_raising_capacity_is_synced_to_registration(client, make_event, registration_gw):
     event = make_event()
     response = client.patch(f"{EVENTS}/{event.id}", headers=LEADER, json={"capacity": 80})
     assert response.status_code == 200
-    assert not [c for c in registration_gw.calls if c[0] == "check_capacity"]
+    assert ("set_capacity", event.id, 80) in registration_gw.calls
+
+
+def test_unchanged_capacity_is_not_sent(client, make_event, registration_gw):
+    event = make_event()
+    client.patch(f"{EVENTS}/{event.id}", headers=LEADER, json={"title": "Renamed", "capacity": 50})
+    assert not [c for c in registration_gw.calls if c[0] == "set_capacity"]
 
 
 def test_failed_reschedule_restores_lowered_capacity(
@@ -71,3 +77,6 @@ def test_failed_reschedule_restores_lowered_capacity(
     )
     assert response.status_code == 409
     assert client.get(f"{EVENTS}/{event.id}", headers=LEADER).json()["capacity"] == 50
+    # the seat limit already sent to the Registration service is put back
+    capacity_calls = [c for c in registration_gw.calls if c[0] == "set_capacity"]
+    assert capacity_calls == [("set_capacity", event.id, 10), ("set_capacity", event.id, 50)]
