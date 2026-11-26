@@ -1,0 +1,46 @@
+# --- Secrets / environment ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Virtual environments ---
+venv/
+.venv/
+env/
+
+# --- Testing / tooling caches ---
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- Runtime file storage (keep folder structure only) ---
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/certificates/*
+!storage/certificates/.gitkeep
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Editors / OS ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Node (only if the Tailwind CLI is added later) ---
+node_modules/
