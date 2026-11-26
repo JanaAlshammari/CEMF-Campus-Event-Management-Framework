@@ -113,13 +113,22 @@ Attendance & Certification ──► Registration & Ticketing   validate ticket 
 Feedback & Evaluation   ──► Attendance & Certification   verify that the student attended the event
 ```
 
+Additional calls the implementation makes (same REST-only rules):
+
+```
+Event Management         ──► Registration & Ticketing   cancel an event's registrations; check a lower capacity
+Registration & Ticketing ──► Club & Membership          organiser check for attendee lists; attendee names (batch)
+```
+
 **Key business rules (invariants):**
 
 | Rule | Enforcement |
 |---|---|
 | Max 1 pending membership application per student per club | `409 Conflict` |
-| Event capacity and max 1 registration per student per event | `400` when full, `409` on duplicate |
-| Cancelling a registration or an event | Registration/booking → `Cancelled`, ticket `is_valid = false`, seat/resource released |
+| Event capacity and max 1 registration per student per event | `400` when full, `409` on duplicate. Each registration runs in one transaction holding a per-event PostgreSQL **advisory lock**: the event's capacity/status is read from the Event service *inside* the lock, seats are counted, then the registration is saved, so simultaneous students can never overfill an event. A partial unique index also guarantees one confirmed registration per student per event. Registration closes when the event starts |
+| Cancelling a registration or an event | Registration/booking → `Cancelled`, ticket `is_valid = false`, seat/resource released. Students can cancel their own registration until the event starts, and may register again later |
+| Lowering event capacity | Not allowed below the number of students already registered (`409`; the old capacity is kept). The new value is saved first, then the Registration service confirms it under the same per-event lock, which closes any race with registrations in progress |
+| QR tickets | Every registration gets a random, human-friendly code (e.g. `K7QX-9MPA-3TRZ`, no look-alike characters). The QR code encodes **only** this code; only the ticket's owner can open it |
 | Max 1 check-in per ticket (`QR` or `manual`) | Invalid / cancelled / wrong-event / duplicate tickets rejected with a clear reason |
 | Certificate | Unique-ID PDF generated automatically **only** when the attendance threshold is met, in the background so other check-ins aren't delayed |
 | Feedback | Only after the event ends, only by attendees, once per student per survey; reports show average rating, count and distribution |
@@ -127,7 +136,7 @@ Feedback & Evaluation   ──► Attendance & Certification   verify that the s
 | Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
 | Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
-| Event cancellation | Releases all of the event's resource bookings first, then marks the event `cancelled`. If the Resource service is unreachable, nothing changes (`503`) and the request can be retried. *(Registrations are added to this cascade in Sprint 3.)* |
+| Event cancellation | 1) releases all resource bookings, 2) cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
 
 ### 1.5 Performance Targets
 
@@ -420,6 +429,7 @@ Also created:
 - **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
+- **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
 
 > **`btree_gist`:** the Resource service needs this PostgreSQL extension for its no-double-booking constraint. `init_db` creates it automatically. It is a *trusted* extension, so this works as long as `cemf_user` **owns** the database, as in step 4.1. If you see `permission denied to create extension`, run as the `postgres` user: `psql -U postgres -d cemf -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"`
 
@@ -459,7 +469,7 @@ uvicorn services.resource_service.main:app     --reload --port 8006
 bash scripts/run_all.sh
 ```
 
-> **Start order:** the Event service calls the Club service (role checks) and the Resource service (bookings), so keep those running while you use events.
+> **Dependencies:** the Event service calls the Club, Resource and Registration services; the Registration service calls the Event and Club services. Keep all of them running while you use events and registrations. `run_all` starts everything.
 
 Quick health check:
 
@@ -706,9 +716,9 @@ Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `202
 | `GET /events?include_unpublished=true&club_id={id}` | Organisers of that club / Admin | Also show drafts and cancelled events (admins may omit `club_id`) |
 | `POST /events` | President / Committee Leader / Admin | Create a **draft** event (`club_id`, `title`, `description`, `location`, `start_time`, `end_time`, `capacity`) |
 | `GET /events/{id}` | Logged in | Event details (drafts: organisers/admin only, otherwise `404`) |
-| `PATCH /events/{id}` | Organisers / Admin | Edit; a time change reschedules all bookings (`409` on conflict) |
+| `PATCH /events/{id}` | Organisers / Admin | Edit; a time change reschedules all bookings (`409` on conflict); capacity can't go below current registrations (`409`) |
 | `POST /events/{id}/publish` | Organisers / Admin | Draft → published |
-| `POST /events/{id}/cancel` | Organisers / Admin | `{"reason": "..."}`: cancel and release all resources |
+| `POST /events/{id}/cancel` | Organisers / Admin | `{"reason": "..."}`: release all resources, cancel all registrations (tickets invalid), then cancel the event |
 | `GET /events/{id}/bookings` | Organisers / Admin | Resources booked for the event |
 | `POST /events/{id}/bookings` | Organisers / Admin | `{"resource_id": 1, "notes": "..."}`: book for the event's time window (`409` if taken) |
 | `POST /events/{id}/bookings/{booking_id}/cancel` | Organisers / Admin | Release one resource |
@@ -736,14 +746,29 @@ Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `202
 
 Clubs never call the booking endpoints directly. They book through the Event service, which checks their club role first.
 
-### 8.4 Frontend Pages
+### 8.4 Registration & Ticketing Service — `http://localhost:8003/api/v1`
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `POST /registrations` | Student | `{"event_id": 1}`: take a seat and get a ticket. `400` full / cancelled / started, `404` unknown or unpublished, `409` already registered |
+| `GET /registrations/me` | Logged in | Your registrations (`event_id`, `status_filter`: `confirmed`/`cancelled`) |
+| `GET /registrations/{id}` | Owner / Admin | One registration |
+| `POST /registrations/{id}/cancel` | Owner | Cancel before the event starts: seat released, ticket invalid |
+| `GET /registrations/{id}/ticket` | Owner / Admin | Ticket with `qr_png_data_uri` (PNG data URI, usable directly in `<img src>`) |
+| `GET /events/{event_id}/seats` | Logged in | `capacity`, `registered`, `seats_left`, `is_full` |
+| `GET /events/{event_id}/registrations` | Organisers / Admin | Registrations with student name, email and university ID (`status_filter`) |
+| `POST /internal/events/{event_id}/registrations/cancel` | Services (`X-Service-Key`) | Cascade: cancel all registrations of a cancelled event (safe to repeat) |
+| `POST /internal/events/{event_id}/capacity-check` | Services | `{"capacity": 30}` → `409` if more students are registered |
+
+### 8.5 Frontend Pages
 
 | Page | Who | Purpose |
 |---|---|---|
 | `/index.html` | Logged in | Browse/search clubs, apply to join, see application statuses, jump to a club's events. Visitors see a log-in prompt |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
-| `/pages/event.html?id=…` | Logged in | Event details. Organisers also get publish/cancel actions and resource booking with live availability |
+| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. Organisers also get publish/cancel actions, resource booking with live availability, and the registration list |
+| `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event |
 | `/pages/manage-events.html` | Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events |
 | `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
 
@@ -756,8 +781,8 @@ Clubs never call the booking endpoints directly. They book through the Event ser
 | 0 | Repository foundation: structure, configuration, README | ✅ Done |
 | 1 | Shared core (config, DB, JWT, RBAC) + **Club & Membership** service + `init_db` / `seed` scripts + auth pages | ✅ Done |
 | 2 | **Resource & Equipment** (atomic booking) + **Event Management** + event/resource pages | ✅ Done |
-| 3 | **Registration & Ticketing** (capacity, QR tickets) | ⏳ Next |
-| 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ⬜ Planned |
+| 3 | **Registration & Ticketing** (capacity, QR tickets) + cancellation cascade and capacity checks | ✅ Done |
+| 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ⏳ Next |
 | 5 | **Feedback & Evaluation** (surveys, rating reports) | ⬜ Planned |
 | 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⬜ Planned |
 

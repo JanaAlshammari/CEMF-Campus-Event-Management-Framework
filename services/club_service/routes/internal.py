@@ -8,9 +8,12 @@ token is available to forward).
 """
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from services.club_service.database import get_db
+from services.club_service.models import User
 from services.club_service.routes.clubs import access_to_out
 from services.club_service.schemas.clubs import ClubAccessOut
 from services.club_service.schemas.users import InternalUserOut
@@ -29,6 +32,21 @@ router = APIRouter(
 def internal_get_user(user_id: int, db: Session = Depends(get_db)) -> InternalUserOut:
     """Return basic account information for another service."""
     return InternalUserOut.model_validate(get_user(db, user_id))
+
+
+class UserLookup(BaseModel):
+    """Ids of the users to look up (at most 500 per call)."""
+
+    ids: list[int] = Field(max_length=500)
+
+
+@router.post("/users/lookup", response_model=list[InternalUserOut])
+def internal_lookup_users(data: UserLookup, db: Session = Depends(get_db)) -> list[InternalUserOut]:
+    """Return basic info for many users at once (unknown ids are skipped)."""
+    if not data.ids:
+        return []
+    users = db.scalars(select(User).where(User.id.in_(data.ids)).order_by(User.id)).all()
+    return [InternalUserOut.model_validate(u) for u in users]
 
 
 @router.get("/clubs/{club_id}/access/{user_id}", response_model=ClubAccessOut)

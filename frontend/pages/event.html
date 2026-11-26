@@ -28,6 +28,20 @@
       <p id="description" class="mt-5 whitespace-pre-line text-slate-700"></p>
     </article>
 
+    <!-- Seats + the student's own registration -->
+    <section id="registration-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-semibold">Seats</h2>
+          <p id="seats-text" class="mt-1 text-sm text-slate-600"></p>
+          <div class="mt-2 h-2 w-56 max-w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+            <div id="seats-bar" class="h-full rounded-full bg-indigo-500" style="width:0%"></div>
+          </div>
+        </div>
+        <div id="registration-actions" class="flex flex-wrap items-center gap-2"></div>
+      </div>
+    </section>
+
     <!-- Organiser tools: only shown to the club's President / Committee Leaders and admins -->
     <section id="organiser" class="mt-6 hidden space-y-6">
       <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -59,6 +73,23 @@
           <input id="booking-notes" maxlength="500" placeholder="Notes (optional)" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 sm:mt-0 sm:flex-1" />
           <button class="mt-2 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 sm:mt-0 sm:w-auto">Book</button>
         </form>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-semibold">Registrations</h2>
+          <label class="flex items-center gap-2 text-sm text-slate-600">
+            <input id="show-cancelled" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Show cancelled
+          </label>
+        </div>
+        <div class="mt-4 overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="text-left text-slate-500">
+              <tr><th class="py-2 pr-4 font-medium">Student</th><th class="py-2 pr-4 font-medium">University ID</th><th class="py-2 pr-4 font-medium">Registered</th><th class="py-2 pr-4 font-medium">Ticket</th><th class="py-2 font-medium">Status</th></tr>
+            </thead>
+            <tbody id="attendee-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
@@ -138,8 +169,75 @@
 
       async function refreshOrganiserData() {
         renderOrganiser();
-        await loadBookings();
+        await Promise.all([loadBookings(), loadAttendees()]);
         if (isOpen()) await loadAvailableResources();
+      }
+
+      // ---------------- seats and the student's own registration
+      const registrationOpen = () => event.status === "published" && new Date(event.start_time) > new Date();
+
+      async function loadRegistration() {
+        if (event.status === "draft") return;  // drafts have no registrations
+        const panel = document.getElementById("registration-panel");
+        try {
+          const user = cemfAuth.getUser();
+          const [seats, mine] = await Promise.all([
+            api.get("registration", `/events/${eventId}/seats`),
+            user.role === "student"
+              ? api.get("registration", `/registrations/me?event_id=${eventId}&status_filter=confirmed`)
+              : Promise.resolve([]),
+          ]);
+          panel.classList.remove("hidden");
+          document.getElementById("seats-text").textContent =
+            `${seats.registered} of ${seats.capacity} seats taken · ${seats.seats_left} left`;
+          document.getElementById("seats-bar").style.width =
+            `${Math.min(100, Math.round((seats.registered / seats.capacity) * 100))}%`;
+
+          const actions = document.getElementById("registration-actions");
+          const registration = mine[0];
+          if (user.role !== "student") {
+            actions.innerHTML = "";
+          } else if (registration) {
+            actions.innerHTML = `
+              <span class="rounded-full bg-green-50 px-3 py-1 text-sm font-medium text-green-800 ring-1 ring-green-200">You're registered</span>
+              <a href="/pages/my-tickets.html?show=${registration.id}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">View ticket</a>
+              ${new Date(event.start_time) > new Date()
+                ? `<button data-cancel-registration="${registration.id}" class="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel registration</button>`
+                : ""}`;
+          } else if (!registrationOpen()) {
+            const why = event.status === "cancelled" ? "This event was cancelled." : "Registration is closed.";
+            actions.innerHTML = `<span class="text-sm text-slate-500">${why}</span>`;
+          } else if (seats.is_full) {
+            actions.innerHTML = `<span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-600">Event full</span>`;
+          } else {
+            actions.innerHTML = `<button id="register-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">Register</button>`;
+          }
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function loadAttendees() {
+        const rows = document.getElementById("attendee-rows");
+        const showCancelled = document.getElementById("show-cancelled").checked;
+        const query = showCancelled ? "" : "?status_filter=confirmed";
+        try {
+          const attendees = await api.get("registration", `/events/${eventId}/registrations${query}`);
+          rows.innerHTML = attendees.length
+            ? attendees.map((a) => `
+                <tr>
+                  <td class="py-2 pr-4"><div class="font-medium">${escapeHtml(a.student_name ?? "Unknown student")}</div>
+                    <div class="text-xs text-slate-500">${escapeHtml(a.student_email ?? "")}</div></td>
+                  <td class="py-2 pr-4">${escapeHtml(a.university_id ?? "—")}</td>
+                  <td class="whitespace-nowrap py-2 pr-4 text-slate-600">${escapeHtml(formatDateTime(a.created_at))}</td>
+                  <td class="py-2 pr-4 font-mono text-xs">${escapeHtml(a.ticket.ticket_code)}</td>
+                  <td class="py-2">${statusBadge(a.status)}</td>
+                </tr>`).join("")
+            : `<tr><td colspan="5" class="py-3 text-slate-500">No registrations yet.</td></tr>`;
+        } catch (err) {
+          rows.innerHTML = "";
+          showAlert(alertBox, err.message);
+        }
       }
 
       async function act(fn, successMessage) {
@@ -148,9 +246,11 @@
           showAlert(alertBox, successMessage, "success");
           event = await api.get("event", `/events/${eventId}`);
           renderEvent();
-          await refreshOrganiserData();
+          await loadRegistration();
+          if (cemfAuth.canOrganise(event.club_id)) await refreshOrganiserData();
         } catch (err) {
           showAlert(alertBox, err.message);
+          await loadRegistration();  // e.g. the event filled up meanwhile: show the current state
         }
       }
 
@@ -164,7 +264,8 @@
         e.preventDefault();
         const reason = document.getElementById("cancel-reason-input").value.trim() || null;
         document.getElementById("cancel-form").classList.add("hidden");
-        act(() => api.post("event", `/events/${eventId}/cancel`, { reason }), "Event cancelled and its resources released.");
+        act(() => api.post("event", `/events/${eventId}/cancel`, { reason }),
+          "Event cancelled. Its resources were released and all registrations cancelled.");
       });
       document.getElementById("booking-form").addEventListener("submit", (e) => {
         e.preventDefault();
@@ -179,6 +280,20 @@
         act(() => api.post("event", `/events/${eventId}/bookings/${btn.dataset.cancelBooking}/cancel`), "Resource released.");
       });
 
+      document.getElementById("registration-actions").addEventListener("click", (e) => {
+        if (e.target.closest("#register-btn")) {
+          e.target.disabled = true;
+          act(() => api.post("registration", "/registrations", { event_id: eventId }),
+            "You're registered! Your QR ticket is ready under My tickets.");
+        }
+        const cancel = e.target.closest("[data-cancel-registration]");
+        if (cancel && confirm("Cancel your registration? Your ticket will stop working.")) {
+          act(() => api.post("registration", `/registrations/${cancel.dataset.cancelRegistration}/cancel`),
+            "Registration cancelled. Your seat has been released.");
+        }
+      });
+      document.getElementById("show-cancelled").addEventListener("change", loadAttendees);
+
       (async () => {
         if (!eventId) {
           showAlert(alertBox, "No event selected.");
@@ -191,6 +306,7 @@
           api.get("club", `/clubs/${event.club_id}`)
             .then((club) => (document.getElementById("club-name").textContent = club.name))
             .catch(() => {});
+          await loadRegistration();
           if (cemfAuth.canOrganise(event.club_id)) await refreshOrganiserData();
         } catch (err) {
           showAlert(alertBox, err.status === 404 ? "This event doesn't exist or isn't published yet." : err.message);

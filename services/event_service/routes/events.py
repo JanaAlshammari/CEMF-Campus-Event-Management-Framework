@@ -17,8 +17,10 @@ from services.event_service.schemas.events import (
 from services.event_service.services import events as event_service
 from services.event_service.services.gateways import (
     ClubGateway,
+    RegistrationGateway,
     ResourceGateway,
     get_club_gateway,
+    get_registration_gateway,
     get_resource_gateway,
 )
 from shared.auth import CurrentUser, get_current_user
@@ -106,11 +108,18 @@ def update_event(
     user: CurrentUser = Depends(get_current_user),
     club_gw: ClubGateway = Depends(get_club_gateway),
     resource_gw: ResourceGateway = Depends(get_resource_gateway),
+    registration_gw: RegistrationGateway = Depends(get_registration_gateway),
     db: Session = Depends(get_db),
 ) -> EventOut:
-    """**Organisers:** edit an event. Changing its time moves its resource bookings too
-    (`409` if a booked resource isn't free at the new time)."""
-    event = event_service.update_event(db, club_gw, resource_gw, user, event_id, data)
+    """**Organisers:** edit an event.
+
+    Changing its time moves its resource bookings too (`409` if a booked resource
+    isn't free at the new time). Capacity can't go below the number of students
+    already registered (`409`).
+    """
+    event = event_service.update_event(
+        db, club_gw, resource_gw, registration_gw, user, event_id, data
+    )
     return event_service.to_event_out(event)
 
 
@@ -132,10 +141,14 @@ def cancel_event(
     user: CurrentUser = Depends(get_current_user),
     club_gw: ClubGateway = Depends(get_club_gateway),
     resource_gw: ResourceGateway = Depends(get_resource_gateway),
+    registration_gw: RegistrationGateway = Depends(get_registration_gateway),
     db: Session = Depends(get_db),
 ) -> EventOut:
-    """**Organisers / Admin:** cancel an event and release all of its booked resources."""
-    event = event_service.cancel_event(db, club_gw, resource_gw, user, event_id, data.reason)
+    """**Organisers / Admin:** cancel an event: release its resources, cancel all
+    registrations (tickets become invalid), then mark it cancelled."""
+    event = event_service.cancel_event(
+        db, club_gw, resource_gw, registration_gw, user, event_id, data.reason
+    )
     return event_service.to_event_out(event)
 
 

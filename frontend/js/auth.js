@@ -129,8 +129,8 @@ const STATUS_BADGES = {
   ended: "bg-slate-100 text-slate-500 ring-slate-200",
 };
 
-function statusBadge(status) {
-  const label = status.charAt(0).toUpperCase() + status.slice(1);
+// Coloured pill for a status; `label` overrides the default text.
+function statusBadge(status, label = status.charAt(0).toUpperCase() + status.slice(1)) {
   return `<span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${STATUS_BADGES[status] ?? STATUS_BADGES.draft}">${escapeHtml(label)}</span>`;
 }
 
@@ -161,6 +161,7 @@ function renderHeader() {
   const links = [];
   if (user) {
     links.push(["Clubs", "/index.html"], ["Events", "/pages/events.html"]);
+    if (user.role === "student") links.push(["My tickets", "/pages/my-tickets.html"]);
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }

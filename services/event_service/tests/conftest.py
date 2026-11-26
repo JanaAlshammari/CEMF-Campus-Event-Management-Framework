@@ -15,10 +15,14 @@ from services.event_service.database import db
 from services.event_service.main import app
 from services.event_service.models import Event, EventStatus
 from services.event_service.schemas.events import BookingInfo
-from services.event_service.services.gateways import get_club_gateway, get_resource_gateway
+from services.event_service.services.gateways import (
+    get_club_gateway,
+    get_registration_gateway,
+    get_resource_gateway,
+)
 from shared.auth import ClubRole
 from shared.database import utcnow
-from shared.errors import AppError, NotFoundError
+from shared.errors import AppError, ConflictError, NotFoundError
 from shared.schemas import ClubAccessInfo
 from shared.security import decode_access_token
 from shared.testing import bearer, prepare_schema, truncate_all
@@ -117,6 +121,26 @@ class FakeResourceGateway:
         self._maybe_fail()
 
 
+class FakeRegistrationGateway:
+    """Simulates the Registration service: a fixed number of registered students."""
+
+    def __init__(self, log: list[tuple]) -> None:
+        self.calls = log  # shared with the resource fake to check call order
+        self.registered = 0
+        self.fail_with: AppError | None = None
+
+    def cancel_all(self, event_id: int) -> int:
+        self.calls.append(("registrations_cancel_all", event_id))
+        if self.fail_with is not None:
+            raise self.fail_with
+        return self.registered
+
+    def check_capacity(self, event_id: int, capacity: int) -> None:
+        self.calls.append(("check_capacity", event_id, capacity))
+        if self.registered > capacity:
+            raise ConflictError(f"{self.registered} students are already registered")
+
+
 @pytest.fixture(scope="session", autouse=True)
 def event_schema() -> Iterator[None]:
     """Create a fresh event_svc schema for the session."""
@@ -143,10 +167,21 @@ def resource_gw() -> FakeResourceGateway:
 
 
 @pytest.fixture
-def client(club_gw: FakeClubGateway, resource_gw: FakeResourceGateway) -> Iterator[TestClient]:
+def registration_gw(resource_gw: FakeResourceGateway) -> FakeRegistrationGateway:
+    """Fake Registration service (logs into the same call list as the resource fake)."""
+    return FakeRegistrationGateway(resource_gw.calls)
+
+
+@pytest.fixture
+def client(
+    club_gw: FakeClubGateway,
+    resource_gw: FakeResourceGateway,
+    registration_gw: FakeRegistrationGateway,
+) -> Iterator[TestClient]:
     """HTTP client for the Event service with fake gateways installed."""
     app.dependency_overrides[get_club_gateway] = lambda: club_gw
     app.dependency_overrides[get_resource_gateway] = lambda: resource_gw
+    app.dependency_overrides[get_registration_gateway] = lambda: registration_gw
     yield TestClient(app)
     app.dependency_overrides.clear()
 

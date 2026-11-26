@@ -1,9 +1,11 @@
 """REST gateways from the Event service to other services.
 
 * Club & Membership: is this user a President / Committee Leader of the club?
-  (forwards the user's own JWT, so the Club service applies its own checks)
+  (``shared.clients.ClubGateway``; forwards the user's own JWT)
 * Resource & Equipment: book, list, cancel and reschedule an event's resources
   (internal endpoints, authenticated with ``X-Service-Key``)
+* Registration & Ticketing: cancel an event's registrations and check that a
+  lower capacity still fits everyone registered (internal endpoints)
 
 Routes receive gateways through FastAPI dependencies, so tests can swap in fakes.
 """
@@ -12,22 +14,9 @@ from datetime import datetime
 
 from services.event_service.models import Event
 from services.event_service.schemas.events import BookingInfo
+from shared.clients import ClubGateway, get_club_gateway
 from shared.config import API_PREFIX, get_settings
-from shared.schemas import ClubAccessInfo
 from shared.service_client import ServiceClient
-
-
-class ClubGateway:
-    """Calls the Club & Membership service."""
-
-    def __init__(self, client: ServiceClient | None = None) -> None:
-        """Use `client`, or one pointing at CLUB_SERVICE_URL."""
-        self.client = client or ServiceClient(get_settings().club_service_url, "Club & Membership")
-
-    def get_access(self, club_id: int, token: str) -> ClubAccessInfo:
-        """Return the user's global and club role for `club_id` (404 if the club doesn't exist)."""
-        data = self.client.get(f"{API_PREFIX}/clubs/{club_id}/access", token=token)
-        return ClubAccessInfo.model_validate(data)
 
 
 class ResourceGateway:
@@ -82,11 +71,46 @@ class ResourceGateway:
         )
 
 
-def get_club_gateway() -> ClubGateway:
-    """FastAPI dependency providing the Club gateway."""
-    return ClubGateway()
+class RegistrationGateway:
+    """Calls the Registration & Ticketing service's internal endpoints."""
+
+    def __init__(self, client: ServiceClient | None = None) -> None:
+        """Use `client`, or one pointing at REGISTRATION_SERVICE_URL."""
+        self.client = client or ServiceClient(
+            get_settings().registration_service_url, "Registration"
+        )
+
+    def cancel_all(self, event_id: int) -> int:
+        """Cancel every registration of an event and invalidate the tickets."""
+        data = self.client.post(
+            f"{API_PREFIX}/internal/events/{event_id}/registrations/cancel", internal=True
+        )
+        return int(data["cancelled"])
+
+    def check_capacity(self, event_id: int, capacity: int) -> None:
+        """409 if more students are registered than `capacity`."""
+        self.client.post(
+            f"{API_PREFIX}/internal/events/{event_id}/capacity-check",
+            internal=True,
+            json={"capacity": capacity},
+        )
+
+
+def get_registration_gateway() -> RegistrationGateway:
+    """FastAPI dependency providing the Registration gateway."""
+    return RegistrationGateway()
 
 
 def get_resource_gateway() -> ResourceGateway:
     """FastAPI dependency providing the Resource gateway."""
     return ResourceGateway()
+
+
+__all__ = [
+    "ClubGateway",
+    "RegistrationGateway",
+    "ResourceGateway",
+    "get_club_gateway",
+    "get_registration_gateway",
+    "get_resource_gateway",
+]

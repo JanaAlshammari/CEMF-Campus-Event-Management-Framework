@@ -61,6 +61,15 @@ def test_internal_endpoints_require_service_key(client, make_user):
     assert "password_hash" not in response.json()
 
 
+def test_internal_user_lookup(client, make_user):
+    a, b = make_user(full_name="Ali"), make_user(full_name="Basma")
+    url = "/api/v1/internal/users/lookup"
+    assert client.post(url, json={"ids": [a.id]}).status_code == 403
+    response = client.post(url, headers=SERVICE_HEADERS, json={"ids": [b.id, a.id, 999]})
+    assert response.status_code == 200
+    assert [u["full_name"] for u in response.json()] == ["Ali", "Basma"]
+
+
 def test_internal_club_access(client, make_user, make_club, add_member):
     leader = make_user()
     club = make_club()

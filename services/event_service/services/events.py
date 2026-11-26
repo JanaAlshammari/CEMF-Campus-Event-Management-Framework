@@ -17,7 +17,11 @@ from services.event_service.schemas.events import (
     EventOut,
     EventUpdate,
 )
-from services.event_service.services.gateways import ClubGateway, ResourceGateway
+from services.event_service.services.gateways import (
+    ClubGateway,
+    RegistrationGateway,
+    ResourceGateway,
+)
 from shared.auth import CurrentUser
 from shared.database import utcnow
 from shared.errors import (
@@ -167,16 +171,42 @@ def create_event(db: Session, club_gw: ClubGateway, user: CurrentUser, data: Eve
     return event
 
 
+def _lower_capacity(
+    db: Session, registration_gw: RegistrationGateway, event: Event, capacity: int
+) -> None:
+    """Lower an event's capacity only if everyone already registered still fits.
+
+    The new value is saved *first*, so registrations made from now on already
+    respect it; then the Registration service counts the confirmed seats under
+    its per-event lock. If they don't fit, the old capacity is restored (409).
+    """
+    old_capacity = event.capacity
+    event.capacity = capacity
+    db.commit()
+    try:
+        registration_gw.check_capacity(event.id, capacity)
+    except AppError:
+        event.capacity = old_capacity
+        db.commit()
+        raise
+
+
 def update_event(
     db: Session,
     club_gw: ClubGateway,
     resource_gw: ResourceGateway,
+    registration_gw: RegistrationGateway,
     user: CurrentUser,
     event_id: int,
     data: EventUpdate,
 ) -> Event:
-    """Edit an event. If its time changes, all its resource bookings move with it
-    (all-or-nothing, 409 if a resource is taken at the new time)."""
+    """Edit an event.
+
+    * Lowering the capacity below the number of registered students -> 409.
+    * A time change moves all resource bookings with it (all-or-nothing, 409 if a
+      resource is taken at the new time).
+    If any step fails, the event is left exactly as it was.
+    """
     event = get_event(db, event_id)
     require_organiser(club_gw, user, event.club_id)
     _ensure_editable(event)
@@ -190,27 +220,35 @@ def update_event(
     if time_changed:
         _ensure_future(new_start)
 
-    for field in ("title", "description", "location", "capacity"):
-        value = getattr(data, field)
-        if value is not None:
-            setattr(event, field, value)
-    event.start_time, event.end_time = new_start, new_end
+    old_capacity = event.capacity
+    capacity_lowered = data.capacity is not None and data.capacity < old_capacity
+    if capacity_lowered:
+        _lower_capacity(db, registration_gw, event, data.capacity)
 
-    if time_changed:
-        try:
-            resource_gw.reschedule(event.id, new_start, new_end)
-        except AppError:
-            db.rollback()
-            raise
     try:
-        db.commit()
+        for field in ("title", "description", "location", "capacity"):
+            value = getattr(data, field)
+            if value is not None:
+                setattr(event, field, value)
+        event.start_time, event.end_time = new_start, new_end
+        if time_changed:
+            resource_gw.reschedule(event.id, new_start, new_end)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            if time_changed:  # compensate: put the bookings back to the original time
+                try:
+                    resource_gw.reschedule(event.id, old_start, old_end)
+                except AppError:
+                    logger.exception("Could not restore bookings of event %s", event.id)
+            raise
     except Exception:
         db.rollback()
-        if time_changed:  # compensate: put the bookings back to the original time
-            try:
-                resource_gw.reschedule(event.id, old_start, old_end)
-            except AppError:
-                logger.exception("Could not restore bookings of event %s", event.id)
+        if capacity_lowered:  # undo the capacity change that was already saved
+            event = get_event(db, event_id)
+            event.capacity = old_capacity
+            db.commit()
         raise
     db.refresh(event)
     return event
@@ -234,15 +272,19 @@ def cancel_event(
     db: Session,
     club_gw: ClubGateway,
     resource_gw: ResourceGateway,
+    registration_gw: RegistrationGateway,
     user: CurrentUser,
     event_id: int,
     reason: str | None,
 ) -> Event:
     """Cancel an event (organisers of the club, or any admin).
 
-    Cascade order: first release the event's resources (an idempotent call), then
-    mark the event cancelled. If the Resource service is down, nothing is marked
-    cancelled and the request can simply be retried.
+    Cascade order:
+    1. release the event's resources (Resource service),
+    2. cancel all registrations and invalidate their tickets (Registration service),
+    3. mark the event cancelled.
+    Steps 1 and 2 are idempotent. If a service is down, the event is not marked
+    cancelled (503) and the whole request can simply be retried.
     """
     event = get_event(db, event_id)
     require_organiser(club_gw, user, event.club_id)
@@ -252,7 +294,7 @@ def cancel_event(
         raise BadRequestError("This event has already ended and can't be cancelled")
 
     resource_gw.cancel_all(event.id)
-    # Sprint 3: the Registration service will also be told to cancel registrations here.
+    registration_gw.cancel_all(event.id)
 
     event.status = EventStatus.CANCELLED
     event.cancelled_at = utcnow()

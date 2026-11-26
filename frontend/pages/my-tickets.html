@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My tickets · CEMF</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main class="mx-auto max-w-4xl px-4 py-10">
+    <h1 class="text-3xl font-semibold tracking-tight">My tickets</h1>
+    <p class="mt-1 text-slate-600">Show the QR code at the entrance, or read out the ticket code.</p>
+    <div id="page-alert" role="alert" class="mt-6" hidden></div>
+
+    <section class="mt-8">
+      <h2 class="font-semibold">Upcoming</h2>
+      <div id="upcoming" class="mt-3 space-y-3"></div>
+    </section>
+    <section class="mt-10">
+      <h2 class="font-semibold">Past and cancelled</h2>
+      <div id="history" class="mt-3 space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- Ticket viewer -->
+  <dialog id="ticket-dialog" class="w-[min(24rem,calc(100vw-2rem))] rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/50">
+    <div class="p-6 text-center">
+      <p id="ticket-event" class="font-semibold"></p>
+      <p id="ticket-when" class="mt-1 text-sm text-slate-600"></p>
+      <img id="ticket-qr" alt="Ticket QR code" class="mx-auto mt-5 h-56 w-56 rounded-lg border border-slate-200" />
+      <p class="mt-4 text-xs uppercase tracking-wide text-slate-500">Ticket code</p>
+      <p id="ticket-code" class="font-mono text-xl font-semibold tracking-wider"></p>
+      <p id="ticket-state" class="mt-3"></p>
+      <button id="close-ticket" class="mt-6 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Close</button>
+    </div>
+  </dialog>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const alertBox = document.getElementById("page-alert");
+      const dialog = document.getElementById("ticket-dialog");
+      const events = new Map();
+      let registrations = [];
+
+      function stateOf(r) {
+        const event = events.get(r.event_id);
+        if (r.status === "cancelled") {
+          return r.cancel_reason === "event_cancelled" ? ["cancelled", "Event cancelled"] : ["cancelled", "Registration cancelled"];
+        }
+        if (r.ticket.checked_in_at) return ["confirmed", "Checked in"];
+        if (event && new Date(event.end_time) <= new Date()) return ["ended", "Event ended"];
+        return ["confirmed", "Valid ticket"];
+      }
+
+      function card(r) {
+        const event = events.get(r.event_id);
+        const [badge, label] = stateOf(r);
+        const upcoming = r.status === "confirmed" && event && new Date(event.start_time) > new Date();
+        return `
+          <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="min-w-0">
+              <a href="/pages/event.html?id=${r.event_id}" class="font-semibold text-slate-900 hover:text-indigo-700">${escapeHtml(event?.title ?? `Event #${r.event_id}`)}</a>
+              <p class="text-sm text-slate-600">${event ? escapeHtml(formatRange(event.start_time, event.end_time)) + " · " + escapeHtml(event.location) : ""}</p>
+              <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                ${statusBadge(badge, label)}
+                <span class="font-mono">${escapeHtml(r.ticket.ticket_code)}</span>
+              </p>
+            </div>
+            <div class="flex gap-2">
+              ${r.status === "confirmed" ? `<button data-show="${r.id}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Show ticket</button>` : ""}
+              ${upcoming ? `<button data-cancel="${r.id}" class="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel</button>` : ""}
+            </div>
+          </article>`;
+      }
+
+      function render() {
+        const isUpcoming = (r) => {
+          const event = events.get(r.event_id);
+          return r.status === "confirmed" && event && new Date(event.end_time) > new Date();
+        };
+        const byStart = (a, b) =>
+          new Date(events.get(a.event_id)?.start_time ?? 0) - new Date(events.get(b.event_id)?.start_time ?? 0);
+        const upcoming = registrations.filter(isUpcoming).sort(byStart);
+        const history = registrations.filter((r) => !isUpcoming(r));
+        document.getElementById("upcoming").innerHTML = upcoming.length
+          ? upcoming.map(card).join("")
+          : `<p class="text-sm text-slate-500">No upcoming tickets. <a href="/pages/events.html" class="font-medium text-indigo-600 hover:underline">Browse events</a></p>`;
+        document.getElementById("history").innerHTML = history.length
+          ? history.map(card).join("")
+          : `<p class="text-sm text-slate-500">Nothing here yet.</p>`;
+      }
+
+      async function load() {
+        try {
+          registrations = await api.get("registration", "/registrations/me");
+          const ids = [...new Set(registrations.map((r) => r.event_id))].filter((id) => !events.has(id));
+          await Promise.all(ids.map((id) =>
+            api.get("event", `/events/${id}`).then((e) => events.set(id, e)).catch(() => {})));
+          render();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function showTicket(registrationId) {
+        try {
+          const ticket = await api.get("registration", `/registrations/${registrationId}/ticket`);
+          const event = events.get(ticket.event_id);
+          document.getElementById("ticket-event").textContent = event?.title ?? `Event #${ticket.event_id}`;
+          document.getElementById("ticket-when").textContent = event ? formatRange(event.start_time, event.end_time) : "";
+          document.getElementById("ticket-qr").src = ticket.qr_png_data_uri;
+          document.getElementById("ticket-code").textContent = ticket.ticket_code;
+          document.getElementById("ticket-state").innerHTML = ticket.checked_in_at
+            ? `<span class="text-sm text-slate-600">Checked in ${escapeHtml(formatDateTime(ticket.checked_in_at))}</span>`
+            : ticket.is_valid
+              ? `<span class="text-sm font-medium text-green-700">Valid ticket</span>`
+              : `<span class="text-sm font-medium text-red-700">This ticket is no longer valid</span>`;
+          dialog.showModal();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.querySelector("main").addEventListener("click", async (e) => {
+        const show = e.target.closest("[data-show]");
+        const cancel = e.target.closest("[data-cancel]");
+        if (show) showTicket(show.dataset.show);
+        if (cancel && confirm("Cancel this registration? Your ticket will stop working.")) {
+          try {
+            await api.post("registration", `/registrations/${cancel.dataset.cancel}/cancel`);
+            showAlert(alertBox, "Registration cancelled. Your seat has been released.", "success");
+            await load();
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          }
+        }
+      });
+      document.getElementById("close-ticket").addEventListener("click", () => dialog.close());
+
+      load().then(() => {
+        const show = new URLSearchParams(location.search).get("show");
+        if (show) showTicket(show);
+      });
+    }
+  </script>
+</body>
+</html>

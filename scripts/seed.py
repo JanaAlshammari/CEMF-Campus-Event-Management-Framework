@@ -153,10 +153,12 @@ def main() -> int:
         db.commit()
         cs_club_id = clubs["Computer Science Club"].id
         organiser_id = users["leader"].id
+        attendee_ids = {users[k].email: users[k].id for k in ("student", "member")}
 
     resources = seed_resources()
     events = seed_events(cs_club_id, organiser_id)
     seed_bookings(events, resources, cs_club_id, organiser_id)
+    seed_registrations(events["Intro to Python Workshop"], cs_club_id, attendee_ids)
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
@@ -293,6 +295,35 @@ def seed_bookings(
             )
         label = "Seminar Room 101 -> Intro to Python Workshop"
         print(f"[{'new' if exists is None else 'ok '}] booking  {label}")
+
+
+def seed_registrations(event_id: int, club_id: int, attendees: dict[str, int]) -> None:
+    """Register demo students for the published workshop, each with a ticket."""
+    from services.registration_service.database import db as registration_db
+    from services.registration_service.models import Registration, RegistrationStatus, Ticket
+    from services.registration_service.services.tickets import new_ticket_code
+
+    with registration_db.session() as db:
+        for email, user_id in attendees.items():
+            exists = db.scalar(
+                select(Registration.id).where(
+                    Registration.event_id == event_id,
+                    Registration.user_id == user_id,
+                    Registration.status == RegistrationStatus.CONFIRMED,
+                )
+            )
+            if exists is None:
+                registration = Registration(
+                    event_id=event_id,
+                    club_id=club_id,
+                    user_id=user_id,
+                    status=RegistrationStatus.CONFIRMED,
+                )
+                registration.ticket = Ticket(ticket_code=new_ticket_code(), is_valid=True)
+                db.add(registration)
+            label = f"{email} -> Intro to Python Workshop"
+            print(f"[{'new' if exists is None else 'ok '}] registration  {label}")
+        db.commit()
 
 
 if __name__ == "__main__":
