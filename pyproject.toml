@@ -8,6 +8,9 @@ extend-exclude = '''
 [tool.pytest.ini_options]
 testpaths = ["shared/tests", "services"]
 addopts = "-q"
+markers = [
+    "e2e: end-to-end test that needs all six services running (pytest tests_e2e)",
+]
 filterwarnings = [
     # third-party notice from the FastAPI/Starlette test client, not from CEMF code
     "ignore:Using .httpx. with .starlette.testclient. is deprecated",

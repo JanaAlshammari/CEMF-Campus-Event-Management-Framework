@@ -34,7 +34,8 @@ The backend uses a **Service-Oriented Architecture (SOA)** made of **six indepen
 6. [GitHub Workflow (Push, Pull & Collaboration)](#6-github-workflow-push-pull--collaboration)
 7. [Coding Standards](#7-coding-standards)
 8. [API Reference](#8-api-reference)
-9. [Implementation Status](#9-implementation-status)
+9. [Troubleshooting](#9-troubleshooting)
+10. [Implementation Status](#10-implementation-status)
 
 ---
 
@@ -129,9 +130,9 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Rule | Enforcement |
 |---|---|
 | Max 1 pending membership application per student per club | `409 Conflict` |
-| Event capacity and max 1 registration per student per event | `400` when full, `409` on duplicate. Each registration runs in one transaction holding a per-event PostgreSQL **advisory lock**: the event's capacity/status is read from the Event service *inside* the lock, seats are counted, then the registration is saved, so simultaneous students can never overfill an event. A partial unique index also guarantees one confirmed registration per student per event. Registration closes when the event starts |
+| Event capacity and max 1 registration per student per event | `400` when full, `409` on duplicate. The Registration service keeps a **seat row per event** (`event_seats`: capacity + closed flag). Each registration locks that row (`SELECT … FOR UPDATE`), counts the confirmed seats and inserts, all in one short transaction with **no calls to other services while locked**, so simultaneous students can never overfill an event (verified: 100 simultaneous requests for 60 seats → exactly 60). A partial unique index also guarantees one confirmed registration per student per event. Registration closes when the event starts |
 | Cancelling a registration or an event | Registration/booking → `Cancelled`, ticket `is_valid = false`, seat/resource released. Students can cancel their own registration until the event starts, and may register again later |
-| Lowering event capacity | Not allowed below the number of students already registered (`409`; the old capacity is kept). The new value is saved first, then the Registration service confirms it under the same per-event lock, which closes any race with registrations in progress |
+| Changing event capacity | Every change is sent to the Registration service **before** the event saves it, and applied there under the same seat-row lock as registrations. Lowering it below the number already registered → `409` and nothing changes. If a later step of the edit fails, the old capacity is restored |
 | QR tickets | Every registration gets a random, human-friendly code (e.g. `K7QX-9MPA-3TRZ`, no look-alike characters). The QR code encodes **only** this code; only the ticket's owner can open it |
 | Max 1 check-in per ticket (`QR` or `manual`) | Organisers **open check-in** (from `CHECKIN_OPENS_MINUTES_BEFORE` before the start until the event ends). The Registration service validates the ticket and marks it used in **one atomic UPDATE** (`WHERE checked_in_at IS NULL`), so simultaneous scans of the same ticket can't both succeed; the Attendance table's unique constraints are a second guard. Rejections return `404`/`409` with `{"detail": "...", "reason": "..."}`: `not_found`, `wrong_event`, `cancelled`, `already_checked_in`, `check_in_closed`, `event_cancelled` |
 | Certificate | **Attendance threshold:** the student checked in no later than `CERTIFICATE_MAX_LATE_MINUTES` (default 30) after the event's start. Then a certificate with a unique id (e.g. `CEMF-2026-7KQ2-M9XA`) is created with the check-in, and its PDF (ReportLab) is rendered in a **background task after the scanner already got its response**, so check-ins are never delayed. If rendering fails, the PDF is produced on the owner's next download. **Only the owner** can list or download it (`404` for everyone else, including organisers) |
@@ -140,21 +141,22 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
 | Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
-| Event cancellation | 1) releases all resource bookings, 2) cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
+| Event cancellation | 1) releases all resource bookings, 2) closes the event's seats and cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), so no registration can slip in afterwards, 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
+| Certificates with Arabic names | Names, event titles and club names in Arabic (or any non-Latin script) are drawn with the bundled **Amiri** font (SIL Open Font License) after joining the letters (`arabic-reshaper`) and right-to-left ordering (`python-bidi`); Latin text keeps Helvetica |
 
 ### 1.5 Performance Targets
 
-| Action | Target | Measured locally* |
+| Action | Target | Measured with 100 concurrent users* (p95) |
 |---|---|---|
-| Normal page/API action | < 2.0 s | 20–60 ms (create event, cancel event across 3 services) |
-| Event registration | < 1.0 s | ~22 ms; slowest of 6 simultaneous: ~210 ms |
-| QR check-in | < 500 ms | first scan ~50–115 ms, then ~30 ms median (4 services involved) |
-| Ticket generation | < 1.5 s | ~35 ms (QR PNG) |
-| PDF certificate (non-blocking) | < 3.0 s | ready a few ms after the check-in response |
+| Normal page/API action | < 2.0 s | 16–43 ms (browse clubs/events, seats, tickets, certificates, feedback) |
+| Event registration | < 1.0 s | 472 ms while all 100 users register **at the same moment** (max 504 ms); ~20 ms on its own |
+| QR check-in | < 500 ms | 283 ms with 10 scanners at once (4 services per check-in); ~30 ms on its own |
+| Ticket generation | < 1.5 s | 16 ms (QR PNG) |
+| PDF certificate (non-blocking) | < 3.0 s | rendered in the background a few ms after the check-in response |
 | Failure response | < 3.0 s | downstream timeout 2.5 s → `503` |
-| Capacity | ≥ 100 concurrent users, up to 50 GB storage | (load testing planned for Sprint 6) |
+| Capacity | ≥ 100 concurrent users, up to 50 GB storage | 100 users: **0 errors** in 4,728 requests, all targets met (`python -m scripts.load_test`); storage is plain files on disk, limited only by the disk |
 
-\* Windows laptop, all services and PostgreSQL on one machine, measured by the live smoke tests at the end of each sprint. Two fixes were needed to get here: service URLs use `127.0.0.1` (not `localhost`), and all HTTP clients share one TLS context (creating an `httpx` client otherwise loads the CA bundle each time, ~0.4 s on Windows).
+\* Windows laptop, all six services (one process each) and PostgreSQL on one machine. Getting here took four fixes found by measuring, all now in the code: service URLs use `127.0.0.1` instead of `localhost` (IPv6 fallback cost ~2 s per call); all HTTP clients share one TLS context (each new `httpx` client loaded the CA bundle, ~0.4 s); the seat lock no longer calls another service while held; and the database-session dependency is async, so a burst of requests can't deadlock the connection pool (see [Troubleshooting](#9-troubleshooting)).
 
 ### 1.6 Out of Scope
 
@@ -173,57 +175,57 @@ cemf-soa/
 ├── README.md                     ← you are here
 ├── requirements.txt              ← Python dependencies (all services)
 ├── .env.example                  ← configuration template (copy to .env)
-├── .gitignore
+├── .gitignore, .gitattributes
 ├── pyproject.toml                ← Black + pytest configuration
 ├── .flake8                       ← Flake8 configuration
+├── conftest.py                   ← points every test at the cemf_test database
 │
 ├── shared/                       ← small common library used by every service
 │   ├── config.py                 ← settings loaded from .env
-│   ├── database.py               ← SQLAlchemy engine/session per schema
-│   ├── security.py               ← JWT creation/verification, bcrypt hashing
-│   ├── deps.py                   ← FastAPI dependencies (current user, role checks)
-│   ├── errors.py                 ← standard JSON error responses
-│   ├── service_client.py         ← httpx client for inter-service REST calls
-│   ├── storage.py                ← file upload validation and disk storage
+│   ├── database.py               ← SQLAlchemy engine/session per service schema
+│   ├── security.py               ← bcrypt hashing, JWT creation/verification
+│   ├── auth.py                   ← current user, global roles, internal service key
+│   ├── errors.py                 ← standard JSON errors ({"detail", "reason"})
+│   ├── service_client.py         ← pooled httpx client for service-to-service calls
+│   ├── clients.py                ← Club and Event gateways used by several services
+│   ├── schemas.py                ← Page, club-access contract
+│   ├── storage.py                ← validated uploads, files on disk
+│   ├── app_factory.py, enums.py, query.py, testing.py
 │   └── tests/
 │
-├── services/
+├── services/                     ← one folder per independent service
 │   ├── club_service/             ← 1. Club & Membership + Auth/RBAC   (port 8001)
 │   │   ├── main.py               ← FastAPI app entry point
+│   │   ├── database.py           ← binds the service to its schema (club_svc)
 │   │   ├── models/               ← SQLAlchemy models (User, Club, Membership)
 │   │   ├── schemas/              ← Pydantic request/response schemas
-│   │   ├── services/             ← business logic
-│   │   ├── routes/               ← FastAPI routers (/api/v1/...)
+│   │   ├── services/             ← business logic (+ gateways to other services)
+│   │   ├── routes/               ← FastAPI routers (/api/v1/..., /api/v1/internal/...)
 │   │   └── tests/                ← pytest tests for this service
 │   ├── event_service/            ← 2. Event Management                (port 8002)
-│   │   └── models/ schemas/ services/ routes/ tests/ main.py
 │   ├── registration_service/     ← 3. Registration & Ticketing        (port 8003)
-│   │   └── models/ schemas/ services/ routes/ tests/ main.py
 │   ├── attendance_service/       ← 4. Attendance & Certification      (port 8004)
-│   │   └── models/ schemas/ services/ routes/ tests/ main.py
+│   │   └── assets/fonts/         ← Amiri font (Arabic) for certificates + licence
 │   ├── feedback_service/         ← 5. Feedback & Evaluation           (port 8005)
-│   │   └── models/ schemas/ services/ routes/ tests/ main.py
 │   └── resource_service/         ← 6. Resource & Equipment            (port 8006)
-│       └── models/ schemas/ services/ routes/ tests/ main.py
+│       (each: main.py, database.py, models/, schemas/, services/, routes/, tests/)
 │
 ├── frontend/                     ← responsive Tailwind CSS web UI     (port 5500)
-│   ├── index.html
-│   ├── pages/                    ← clubs, events, tickets, check-in, dashboards...
-│   ├── js/                       ← API client, auth handling, QR scanner
-│   ├── css/
-│   └── assets/
+│   ├── index.html                ← clubs (home)
+│   ├── pages/                    ← login, events, tickets, check-in, management, admin…
+│   └── js/                       ← config (service URLs), API client, auth + header
 │
 ├── scripts/
 │   ├── init_db.py                ← creates the 6 schemas and all tables
-│   ├── seed.py                   ← creates demo accounts, a club and sample data
-│   ├── run_all.ps1               ← starts all services (Windows)
-│   └── run_all.sh                ← starts all services (macOS / Linux)
+│   ├── seed.py                   ← demo accounts, clubs, resources, events, feedback
+│   ├── run_all.ps1 / run_all.sh  ← start all services + frontend
+│   ├── build_postman.py          ← generates (and --check runs) the Postman collection
+│   └── load_test.py              ← 100-concurrent-user load test
 │
+├── tests_e2e/                    ← end-to-end test across all six running services
 ├── postman/                      ← Postman collection + environment
 ├── docs/                         ← SRS, SPMP, diagrams and other project documents
-└── storage/                      ← uploaded files & generated certificates (git-ignored)
-    ├── uploads/
-    └── certificates/
+└── storage/                      ← uploaded logos & generated certificates (git-ignored)
 ```
 
 ---
@@ -301,9 +303,10 @@ This installs everything the project needs:
 | `sqlalchemy`, `psycopg2-binary` | ORM and PostgreSQL driver |
 | `PyJWT` | JWT access tokens |
 | `passlib[bcrypt]`, `bcrypt` | Password hashing |
-| `httpx` | REST calls between services |
+| `httpx`, `certifi` | REST calls between services (one shared TLS context) |
 | `qrcode[pil]` | Ticket QR codes |
 | `reportlab` | PDF certificates |
+| `arabic-reshaper`, `python-bidi` | Correct Arabic text on certificates |
 | `python-multipart` | File uploads |
 | `pytest` | Automated tests |
 | `black`, `flake8` | Code formatting and linting |
@@ -532,12 +535,53 @@ pytest -k membership -v                  # tests whose name matches "membership"
 
 ### 5.5 Postman
 
-1. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
-2. Choose the **CEMF Local** environment (top-right).
-3. Run **Auth → Login** first. It saves the token into the `{{token}}` variable automatically.
-4. Run any other request, or run the whole collection with the **Collection Runner**.
+The collection is a runnable tour of all six services: 43 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
 
-### 5.6 Code Formatting & Linting
+1. Seed the demo data and start all services.
+2. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
+3. Choose the **CEMF Local** environment (top-right) and set `demo_password` to your `SEED_DEFAULT_PASSWORD`. The file deliberately contains no real password.
+4. Run the folders in order, or the whole collection with the **Collection Runner**. It creates one demo event and cancels it at the end, so it can be run again.
+
+The collection is generated from `scripts/build_postman.py`. After changing an endpoint, update the request there and regenerate. `--check` runs the same requests from Python against the running services, so you can verify the collection without Postman:
+
+```bash
+python -m scripts.build_postman            # regenerate the JSON files
+python -m scripts.build_postman --check    # regenerate + run all 43 requests
+```
+
+### 5.6 End-to-End Test (all six services)
+
+`tests_e2e/` drives one complete lifecycle through the real services:
+- Admin creates a club → a student applies → the president accepts and promotes them to Committee Leader.
+- The leader creates an event, books a free resource and publishes.
+- Students register; capacity and duplicate checks are exercised.
+- QR and manual check-in; a duplicate scan is rejected.
+- A PDF certificate is issued (owner-only download).
+- Feedback is refused before the event ends and from a non-attendee, accepted after; the report is checked.
+- A second event is cancelled and its registrations and booking are cascaded.
+
+```bash
+# start all services first (scripts/run_all.ps1 or run_all.sh), then:
+pytest tests_e2e -v        # ~2 minutes: it waits for a short real event to end
+```
+
+It is skipped when the services aren't running, and it isn't part of the default `pytest` run. It creates uniquely named data, so it can run repeatedly.
+
+### 5.7 Load Test (100 concurrent users)
+
+```bash
+python -m scripts.load_test                         # 100 users, 60 s of browsing
+python -m scripts.load_test --users 150 --duration 120
+```
+
+The test has three phases:
+1. **Simultaneous registration:** all users register at the same moment for an event with seats for 60% of them. Exactly that many must succeed.
+2. **Concurrent check-in:** 10 scanners check in every ticket, which also queues the background certificates.
+3. **Browsing:** every user keeps browsing (clubs, events, seats, tickets, certificates, feedback) with realistic pauses.
+
+It prints p50/p95/max per action against the SRS targets and exits with code 1 if any target is missed, more than 1% of requests fail, or capacity is exceeded. Load-test accounts stay in the database; `python -m scripts.init_db --reset` followed by `python -m scripts.seed` removes them.
+
+### 5.8 Code Formatting & Linting
 
 Run these before every commit:
 
@@ -814,10 +858,36 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
 | `/pages/feedback.html?event_id=…` | Organisers / Admin | Create the survey (with a question builder), open/close it, and see the report: average with stars, response count and rate, distribution bars, per-question results, anonymous comments |
 | `/pages/admin-reports.html` | Admin | System-wide feedback: overall average, distribution, and every event's response count and average (filter by club) |
+| `/pages/manage-club.html` | Presidents / Admin | Tabs: review membership applications (accept/reject), member list with **Make / remove Committee Leader**, edit profile and logo. Admins can also assign the president and (de)activate the club |
+| `/pages/admin.html` | Admin | Administration hub with live counts, linking to all admin pages |
+| `/pages/admin-users.html` | Admin | Search users; create accounts with a role; edit, reset password, deactivate |
+| `/pages/admin-clubs.html` | Admin | All clubs incl. inactive; create a club with a president; activate/deactivate; open club management |
+
+**Accessibility:** every page has a *skip to main content* link, a visible keyboard focus outline, labelled form fields, `role="alert"` messages, keyboard-operable tabs and dialogs, table captions, and text contrast that meets WCAG AA. Layouts were checked down to phone width (390 px) with no sideways scrolling.
 
 ---
 
-## 9. Implementation Status
+## 9. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `DATABASE_URL still contains a CHANGE_ME placeholder` | Edit `.env` (section 4.3) |
+| `Could not connect to PostgreSQL` / `password authentication failed` | Check that PostgreSQL is running and the user/password/database in `DATABASE_URL` match step 4.1 |
+| `permission denied for database` when running `init_db` | The database isn't owned by `cemf_user`. Run as postgres: `ALTER DATABASE cemf OWNER TO cemf_user;` (or create a new database owned by `cemf_user`) |
+| `permission denied to create extension "btree_gist"` | As postgres: `psql -U postgres -d cemf -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"` |
+| Every action between services takes ~2 s more than it should (Windows) | Your `.env` still uses `localhost` in `*_SERVICE_URL`; change it to `127.0.0.1` and restart the services |
+| `A required service is temporarily unavailable` (`503`) | A service the request depends on isn't running. Start all of them with `run_all` |
+| Internal endpoints always return `403` | `INTERNAL_SERVICE_KEY` is still the `CHANGE_ME` placeholder, or differs between services |
+| The browser shows CORS errors | Serve the frontend at an origin listed in `CORS_ORIGINS` (default `http://localhost:5500`) |
+| Camera doesn't start on the check-in page | Browsers allow the camera only on `localhost` or HTTPS, and only after permission. Use manual code entry otherwise |
+| Logged out unexpectedly | Tokens expire after 8 hours, and a deactivated account is signed out immediately |
+| New columns/tables missing after pulling | `init_db` only creates *missing* tables. For local data: `python -m scripts.init_db --reset` then `python -m scripts.seed` |
+| `Address already in use` / port busy | Another copy of the service is running. Close it, or find it with `netstat -ano \| findstr :8001` (Windows) / `lsof -i :8001` |
+| Many requests time out at exactly 30 s under heavy load | Database pool exhaustion. Keep `DB_POOL_SIZE + DB_MAX_OVERFLOW` ≥ 40 (the defaults). This was the cause of a deadlock found by the load test, now fixed by making the session dependency async |
+
+---
+
+## 10. Implementation Status
 
 | Sprint | Scope | Status |
 |---|---|---|
@@ -827,6 +897,11 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | 3 | **Registration & Ticketing** (capacity, QR tickets) + cancellation cascade and capacity checks | ✅ Done |
 | 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ✅ Done |
 | 5 | **Feedback & Evaluation** (surveys, rating reports) | ✅ Done |
-| 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⏳ Next |
+| 6 | Arabic certificates, club & admin management UI, accessibility, Postman collection, 100-user load test, end-to-end test | ✅ Done |
 
-Services that are not implemented yet are skipped by `run_all` and get an empty schema from `init_db`. The Postman collection arrives in Sprint 6.
+**Verification at the end of Sprint 6:**
+- `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.
+- `pytest tests_e2e`: one complete lifecycle across all six running services.
+- `python -m scripts.build_postman --check`: all 43 Postman requests.
+- `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors.
+- Every user role's main flows clicked through in a real browser (Microsoft Edge), at desktop and phone widths, with no script errors.
