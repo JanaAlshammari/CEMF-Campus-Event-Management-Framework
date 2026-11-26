@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Users · CEMF Admin</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
+    <a href="/pages/admin.html" class="text-sm font-medium text-indigo-600 hover:underline">← Administration</a>
+    <h1 class="mt-3 text-3xl font-semibold tracking-tight">Users</h1>
+    <div id="page-alert" role="alert" class="mt-6" hidden></div>
+
+    <div id="admin-area" class="mt-6 hidden gap-6 lg:grid-cols-[1fr_22rem]">
+      <section>
+        <form id="filters" class="flex flex-col gap-2 sm:flex-row" role="search">
+          <label for="q" class="sr-only">Search users</label>
+          <input id="q" type="search" maxlength="100" placeholder="Name, email or university ID" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 sm:flex-1" />
+          <label for="role-filter" class="sr-only">Role</label>
+          <select id="role-filter" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <option value="">All roles</option><option value="student">Students</option><option value="admin">Administrators</option>
+          </select>
+          <label for="active-filter" class="sr-only">Status</label>
+          <select id="active-filter" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <option value="">Any status</option><option value="true">Active</option><option value="false">Deactivated</option>
+          </select>
+          <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Search</button>
+        </form>
+        <p id="result-count" class="mt-3 text-sm text-slate-500"></p>
+        <div class="mt-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table class="min-w-full text-sm">
+            <caption class="sr-only">User accounts</caption>
+            <thead class="bg-slate-50 text-left text-slate-500">
+              <tr><th scope="col" class="px-4 py-3 font-medium">Name</th><th scope="col" class="px-4 py-3 font-medium">University ID</th><th scope="col" class="px-4 py-3 font-medium">Role</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="mt-4 flex justify-center gap-2">
+          <button id="prev-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40" disabled>Previous</button>
+          <button id="next-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40" disabled>Next</button>
+        </div>
+      </section>
+
+      <section class="mt-6 lg:mt-0">
+        <form id="user-form" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+          <div class="flex items-center justify-between">
+            <h2 id="form-title" class="font-semibold">Create user</h2>
+            <button type="button" id="reset-form" class="hidden text-sm text-indigo-600 hover:underline">+ New user</button>
+          </div>
+          <div id="form-alert" role="alert" hidden></div>
+          <div>
+            <label for="full_name" class="block text-sm font-medium">Full name</label>
+            <input id="full_name" required maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="email" class="block text-sm font-medium">Email</label>
+            <input id="email" type="email" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
+          </div>
+          <div>
+            <label for="university_id" class="block text-sm font-medium">University ID <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="university_id" inputmode="numeric" maxlength="20" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="role" class="block text-sm font-medium">Account role</label>
+            <select id="role" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+              <option value="student">Student</option><option value="admin">System Administrator</option>
+            </select>
+            <p class="mt-1 text-xs text-slate-500">Club President / Committee Leader roles are given per club (Clubs page or by the club's president).</p>
+          </div>
+          <div>
+            <label for="password" class="block text-sm font-medium"><span id="password-label">Password</span></label>
+            <input id="password" type="password" autocomplete="new-password" maxlength="72" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" aria-describedby="password-hint" />
+            <p id="password-hint" class="mt-1 text-xs text-slate-500">At least 8 characters with a letter and a number.</p>
+          </div>
+          <label id="active-row" class="hidden items-center gap-2 text-sm">
+            <input id="is_active" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Account active
+          </label>
+          <button id="save-btn" class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white hover:bg-indigo-700">Create user</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const PAGE_SIZE = 20;
+      const alertBox = document.getElementById("page-alert");
+      const formAlert = document.getElementById("form-alert");
+      const form = document.getElementById("user-form");
+      let users = [];
+      let offset = 0;
+      let editing = null;
+      const me = cemfAuth.getUser();
+
+      function setFormMode(user) {
+        editing = user;
+        formAlert.hidden = true;
+        document.getElementById("form-title").textContent = user ? `Edit: ${user.full_name}` : "Create user";
+        document.getElementById("save-btn").textContent = user ? "Save changes" : "Create user";
+        document.getElementById("reset-form").classList.toggle("hidden", !user);
+        document.getElementById("password-label").textContent = user ? "New password (leave empty to keep)" : "Password";
+        form.full_name.value = user?.full_name ?? "";
+        form.email.value = user?.email ?? "";
+        form.email.disabled = Boolean(user);
+        form.university_id.value = user?.university_id ?? "";
+        form.role.value = user?.role ?? "student";
+        form.password.value = "";
+        const activeRow = document.getElementById("active-row");
+        activeRow.classList.toggle("hidden", !user);
+        activeRow.classList.toggle("flex", Boolean(user));
+        form.is_active.checked = user?.is_active ?? true;
+        // admins can't lock themselves out
+        const self = user && user.id === me.id;
+        form.is_active.disabled = self;
+        form.role.disabled = self;
+      }
+
+      async function loadUsers() {
+        const params = new URLSearchParams({ limit: PAGE_SIZE, offset });
+        const q = document.getElementById("q").value.trim();
+        if (q) params.set("q", q);
+        if (document.getElementById("role-filter").value) params.set("role", document.getElementById("role-filter").value);
+        if (document.getElementById("active-filter").value) params.set("is_active", document.getElementById("active-filter").value);
+        try {
+          const page = await api.get("club", `/users?${params}`);
+          users = page.items;
+          document.getElementById("result-count").textContent = `${page.total} account${page.total === 1 ? "" : "s"}`;
+          document.getElementById("rows").innerHTML = users.length
+            ? users.map((u) => `
+                <tr class="${u.is_active ? "" : "text-slate-500"}">
+                  <td class="px-4 py-3"><div class="font-medium">${escapeHtml(u.full_name)}${u.id === me.id ? " (you)" : ""}</div><div class="text-xs text-slate-500">${escapeHtml(u.email)}</div></td>
+                  <td class="px-4 py-3">${escapeHtml(u.university_id ?? "—")}</td>
+                  <td class="px-4 py-3">${u.role === "admin" ? "Administrator" : "Student"}</td>
+                  <td class="px-4 py-3">${u.is_active ? statusBadge("published", "Active") : statusBadge("cancelled", "Deactivated")}</td>
+                  <td class="px-4 py-3 text-right"><button data-edit="${u.id}" class="rounded-lg px-2 py-1 text-indigo-700 hover:bg-indigo-50">Edit</button></td>
+                </tr>`).join("")
+            : `<tr><td colspan="5" class="px-4 py-6 text-slate-500">No users found.</td></tr>`;
+          document.getElementById("prev-btn").disabled = offset === 0;
+          document.getElementById("next-btn").disabled = offset + PAGE_SIZE >= page.total;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const password = form.password.value;
+        const uid = form.university_id.value.trim();
+        if (form.full_name.value.trim().length < 2) return showAlert(formAlert, "Please enter the full name.");
+        if (uid && !/^\d{6,20}$/.test(uid)) return showAlert(formAlert, "University ID must be 6 to 20 digits.");
+        if ((!editing || password) && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+          return showAlert(formAlert, "Password must be at least 8 characters with a letter and a number.");
+        }
+        try {
+          if (editing) {
+            const body = { full_name: form.full_name.value.trim(), university_id: uid || null };
+            if (!form.role.disabled) body.role = form.role.value;
+            if (!form.is_active.disabled) body.is_active = form.is_active.checked;
+            if (password) body.password = password;
+            if (editing.is_active && body.is_active === false && !confirm(`Deactivate ${editing.full_name}? They will be signed out and can't log in.`)) return;
+            await api.patch("club", `/users/${editing.id}`, body);
+            showAlert(alertBox, "User updated.", "success");
+          } else {
+            if (!form.email.checkValidity() || !form.email.value.trim()) return showAlert(formAlert, "Please enter a valid email.");
+            await api.post("club", "/users", {
+              full_name: form.full_name.value.trim(), email: form.email.value.trim(),
+              university_id: uid || null, role: form.role.value, password,
+            });
+            showAlert(alertBox, "User created.", "success");
+          }
+          setFormMode(null);
+          await loadUsers();
+        } catch (err) {
+          const details = err.errors.map((x) => x.message).join(" ");
+          showAlert(formAlert, details ? `${err.message}: ${details}` : err.message);
+        }
+      });
+
+      document.getElementById("rows").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-edit]");
+        if (!btn) return;
+        setFormMode(users.find((u) => u.id === Number(btn.dataset.edit)));
+        form.full_name.focus();
+      });
+      document.getElementById("reset-form").addEventListener("click", () => setFormMode(null));
+      document.getElementById("filters").addEventListener("submit", (e) => { e.preventDefault(); offset = 0; loadUsers(); });
+      document.getElementById("prev-btn").addEventListener("click", () => { offset = Math.max(0, offset - PAGE_SIZE); loadUsers(); });
+      document.getElementById("next-btn").addEventListener("click", () => { offset += PAGE_SIZE; loadUsers(); });
+
+      if (!cemfAuth.isAdmin()) {
+        showAlert(alertBox, "This page is only available to system administrators.");
+      } else {
+        const area = document.getElementById("admin-area");
+        area.classList.remove("hidden");
+        area.classList.add("lg:grid");
+        setFormMode(null);
+        loadUsers();
+      }
+    }
+  </script>
+</body>
+</html>
