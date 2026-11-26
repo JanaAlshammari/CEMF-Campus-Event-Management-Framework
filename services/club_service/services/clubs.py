@@ -20,10 +20,10 @@ from services.club_service.services.access import (
     get_club_or_404,
     require_club_permission,
 )
-from services.club_service.services.users import escape_like
 from shared.config import API_PREFIX
 from shared.database import utcnow
 from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from shared.query import like_pattern
 from shared.storage import delete_file, save_upload
 
 LOGO_TYPES: list[str] = ["image/png", "image/jpeg"]
@@ -79,7 +79,7 @@ def list_clubs(
     if not include_inactive:
         query = query.where(Club.is_active.is_(True))
     if q:
-        pattern = f"%{escape_like(q.strip())}%"
+        pattern = like_pattern(q)
         query = query.where(
             or_(
                 Club.name.ilike(pattern, escape="\\"),

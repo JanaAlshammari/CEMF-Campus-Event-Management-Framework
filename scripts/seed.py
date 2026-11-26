@@ -1,4 +1,4 @@
-"""Create demo accounts and sample clubs. Safe to run more than once.
+"""Create demo accounts, clubs, resources, events and a booking. Safe to re-run.
 
 Usage (after `python -m scripts.init_db`):
     python -m scripts.seed
@@ -9,6 +9,7 @@ Existing records are left as they are (nothing is duplicated or overwritten).
 
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -150,9 +151,148 @@ def main() -> int:
             print(f"[{'new' if created else 'ok '}] membership  {label}")
 
         db.commit()
+        cs_club_id = clubs["Computer Science Club"].id
+        organiser_id = users["leader"].id
+
+    resources = seed_resources()
+    events = seed_events(cs_club_id, organiser_id)
+    seed_bookings(events, resources, cs_club_id, organiser_id)
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
+
+
+# --------------------------------------------------------------------------
+# Each section below writes only through that service's own models (its own
+# schema). Ids from other services (club_id, event_id, user ids) are stored as
+# logical references, exactly as the services do at runtime.
+# --------------------------------------------------------------------------
+
+DEMO_RESOURCES: list[dict] = [
+    {"name": "Main Auditorium", "resource_type": "hall", "location": "Building 1", "capacity": 400},
+    {"name": "Seminar Room 101", "resource_type": "room", "location": "Building 2", "capacity": 40},
+    {"name": "Computer Lab 3", "resource_type": "lab", "location": "Building 2", "capacity": 30},
+    {"name": "Portable Projector", "resource_type": "equipment", "location": "IT Store"},
+    {"name": "Sound System", "resource_type": "equipment", "location": "IT Store"},
+]
+
+
+def seed_resources() -> dict[str, int]:
+    """Create demo resources (Resource service schema). Returns name -> id."""
+    from services.resource_service.database import db as resource_db
+    from services.resource_service.models import Resource
+
+    ids: dict[str, int] = {}
+    with resource_db.session() as db:
+        for data in DEMO_RESOURCES:
+            resource = db.scalar(
+                select(Resource).where(func.lower(Resource.name) == data["name"].lower())
+            )
+            created = resource is None
+            if created:
+                resource = Resource(description="", is_active=True, **data)
+                db.add(resource)
+                db.flush()
+            ids[data["name"]] = resource.id
+            print(f"[{'new' if created else 'ok '}] resource  {data['name']}")
+        db.commit()
+    return ids
+
+
+def _days_ahead(days: int, hour_utc: int) -> datetime:
+    """A whole-hour UTC time `days` from today."""
+    base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    return (base + timedelta(days=days)).replace(hour=hour_utc)
+
+
+def seed_events(club_id: int, organiser_id: int) -> dict[str, int]:
+    """Create one published and one draft event (Event service schema). Returns title -> id."""
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event, EventStatus
+
+    demo = [
+        (
+            "Intro to Python Workshop",
+            EventStatus.PUBLISHED,
+            10,
+            "Seminar Room 101",
+            35,
+            "Hands-on introduction to Python for beginners. Bring your laptop!",
+        ),
+        (
+            "Hackathon Planning Meeting",
+            EventStatus.DRAFT,
+            14,
+            "Computer Lab 3",
+            25,
+            "Organising committee meeting for the spring hackathon.",
+        ),
+    ]
+    ids: dict[str, int] = {}
+    with event_db.session() as db:
+        for title, status, days, location, capacity, description in demo:
+            event = db.scalar(select(Event).where(Event.club_id == club_id, Event.title == title))
+            created = event is None
+            if created:
+                start = _days_ahead(days, 13)  # 13:00 UTC = 16:00 in Saudi Arabia
+                event = Event(
+                    club_id=club_id,
+                    title=title,
+                    description=description,
+                    location=location,
+                    start_time=start,
+                    end_time=start + timedelta(hours=2),
+                    capacity=capacity,
+                    status=status,
+                    created_by_user_id=organiser_id,
+                    published_at=utcnow() if status == EventStatus.PUBLISHED else None,
+                )
+                db.add(event)
+                db.flush()
+            ids[title] = event.id
+            print(f"[{'new' if created else 'ok '}] event  {title} ({status.value})")
+        db.commit()
+    return ids
+
+
+def seed_bookings(
+    events: dict[str, int], resources: dict[str, int], club_id: int, organiser_id: int
+) -> None:
+    """Book the seminar room for the published workshop (atomic booking rules apply)."""
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event
+    from services.resource_service.database import db as resource_db
+    from services.resource_service.models import BookingStatus, ResourceBooking
+    from services.resource_service.schemas.resources import BookingCreate
+    from services.resource_service.services.bookings import create_booking
+
+    event_id = events["Intro to Python Workshop"]
+    resource_id = resources["Seminar Room 101"]
+    with event_db.session() as edb:
+        event = edb.get(Event, event_id)
+        start, end = event.start_time, event.end_time
+    with resource_db.session() as db:
+        exists = db.scalar(
+            select(ResourceBooking.id).where(
+                ResourceBooking.event_id == event_id,
+                ResourceBooking.resource_id == resource_id,
+                ResourceBooking.status == BookingStatus.CONFIRMED,
+            )
+        )
+        if exists is None:
+            create_booking(
+                db,
+                BookingCreate(
+                    resource_id=resource_id,
+                    event_id=event_id,
+                    club_id=club_id,
+                    booked_by_user_id=organiser_id,
+                    start_time=start,
+                    end_time=end,
+                ),
+            )
+        label = "Seminar Room 101 -> Intro to Python Workshop"
+        print(f"[{'new' if exists is None else 'ok '}] booking  {label}")
 
 
 if __name__ == "__main__":

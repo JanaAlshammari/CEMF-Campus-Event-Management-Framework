@@ -8,12 +8,8 @@ from services.club_service.models import GlobalRole, User
 from services.club_service.schemas.users import UserCreate, UserUpdate
 from services.club_service.services.auth import ensure_unique_identity, create_user_record
 from shared.errors import BadRequestError, ConflictError, NotFoundError
+from shared.query import like_pattern
 from shared.security import hash_password
-
-
-def escape_like(term: str) -> str:
-    """Escape LIKE wildcards so user input is matched literally."""
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def get_user(db: Session, user_id: int) -> User:
@@ -36,7 +32,7 @@ def list_users(
     """Search users by name/email/university ID with optional filters."""
     query = select(User)
     if q:
-        pattern = f"%{escape_like(q.strip())}%"
+        pattern = like_pattern(q)
         query = query.where(
             or_(
                 User.full_name.ilike(pattern, escape="\\"),

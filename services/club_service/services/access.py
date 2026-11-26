@@ -35,6 +35,7 @@ class ClubAccess:
     club_id: int
     user_id: int
     global_role: GlobalRole
+    club_is_active: bool
     membership_status: MembershipStatus | None
     club_role: ClubRole | None
 
@@ -70,7 +71,7 @@ def get_club_or_404(db: Session, club_id: int) -> Club:
 
 def resolve_club_access(db: Session, user: User, club_id: int) -> ClubAccess:
     """Work out both role levels of `user` in club `club_id` (404 if the club doesn't exist)."""
-    get_club_or_404(db, club_id)
+    club = get_club_or_404(db, club_id)
     membership = db.scalar(
         select(Membership)
         .where(Membership.user_id == user.id, Membership.club_id == club_id)
@@ -86,6 +87,7 @@ def resolve_club_access(db: Session, user: User, club_id: int) -> ClubAccess:
         club_id=club_id,
         user_id=user.id,
         global_role=user.role,
+        club_is_active=club.is_active,
         membership_status=status,
         club_role=club_role,
     )

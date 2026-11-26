@@ -4,8 +4,6 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from services.club_service.database import db
@@ -18,8 +16,8 @@ from services.club_service.models import (
     MembershipStatus,
     User,
 )
-from shared.config import get_settings
 from shared.security import create_access_token, hash_password
+from shared.testing import prepare_schema, truncate_all
 
 PASSWORD = "Passw0rd123"
 
@@ -27,27 +25,14 @@ PASSWORD = "Passw0rd123"
 @pytest.fixture(scope="session", autouse=True)
 def club_schema() -> Iterator[None]:
     """Create a fresh club_svc schema in the test database for the session."""
-    db.bind(get_settings().database_url)
-    try:
-        db.drop_schema()
-    except OperationalError as exc:
-        pytest.exit(
-            "Cannot connect to the test database. Create it (see README section 4.1) and set "
-            f"TEST_DATABASE_URL in .env.\nDetails: {exc.orig}",
-            returncode=1,
-        )
-    db.create_schema_and_tables()
-    yield
-    db.drop_schema()
+    yield from prepare_schema(db)
 
 
 @pytest.fixture(autouse=True)
 def clean_tables() -> Iterator[None]:
     """Empty every table after each test so tests are independent."""
     yield
-    tables = ", ".join(f'{db.schema}."{t.name}"' for t in db.Base.metadata.sorted_tables)
-    with db.engine.begin() as conn:
-        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    truncate_all(db)
 
 
 @pytest.fixture

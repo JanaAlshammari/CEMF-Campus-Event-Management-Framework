@@ -52,12 +52,12 @@ class Settings(BaseSettings):
     internal_service_key: str = "CHANGE_ME_INTERNAL_SERVICE_KEY"
 
     # Inter-service base URLs
-    club_service_url: str = "http://localhost:8001"
-    event_service_url: str = "http://localhost:8002"
-    registration_service_url: str = "http://localhost:8003"
-    attendance_service_url: str = "http://localhost:8004"
-    feedback_service_url: str = "http://localhost:8005"
-    resource_service_url: str = "http://localhost:8006"
+    club_service_url: str = "http://127.0.0.1:8001"
+    event_service_url: str = "http://127.0.0.1:8002"
+    registration_service_url: str = "http://127.0.0.1:8003"
+    attendance_service_url: str = "http://127.0.0.1:8004"
+    feedback_service_url: str = "http://127.0.0.1:8005"
+    resource_service_url: str = "http://127.0.0.1:8006"
     service_timeout_seconds: float = 2.5
 
     # Browser access

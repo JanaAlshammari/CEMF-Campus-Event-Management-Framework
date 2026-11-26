@@ -57,6 +57,7 @@ const api = (() => {
     post: (service, path, body, opts) => request(service, path, { ...opts, method: "POST", body }),
     patch: (service, path, body, opts) => request(service, path, { ...opts, method: "PATCH", body }),
     put: (service, path, body, opts) => request(service, path, { ...opts, method: "PUT", body }),
+    del: (service, path, opts) => request(service, path, { ...opts, method: "DELETE" }),
     upload: (service, path, formData, opts) =>
       request(service, path, { ...opts, method: "PUT", form: formData }),
   };

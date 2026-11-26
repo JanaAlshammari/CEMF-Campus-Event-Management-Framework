@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Event · CEMF</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main class="mx-auto max-w-4xl px-4 py-10">
+    <a href="/pages/events.html" class="text-sm font-medium text-indigo-600 hover:underline">← All events</a>
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+
+    <article id="event" class="mt-4 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="status"></span>
+        <span id="club-name" class="text-sm font-medium text-indigo-700"></span>
+      </div>
+      <h1 id="title" class="mt-2 text-2xl font-semibold"></h1>
+      <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+        <div><dt class="text-slate-500">When</dt><dd id="when" class="font-medium"></dd></div>
+        <div><dt class="text-slate-500">Where</dt><dd id="where" class="font-medium"></dd></div>
+        <div><dt class="text-slate-500">Capacity</dt><dd id="capacity" class="font-medium"></dd></div>
+      </dl>
+      <p id="cancel-reason" class="mt-4 hidden rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800"></p>
+      <p id="description" class="mt-5 whitespace-pre-line text-slate-700"></p>
+    </article>
+
+    <!-- Organiser tools: only shown to the club's President / Committee Leaders and admins -->
+    <section id="organiser" class="mt-6 hidden space-y-6">
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold">Organiser actions</h2>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <a id="edit-link" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Edit event</a>
+          <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700">Publish</button>
+          <button id="show-cancel-btn" class="hidden rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel event…</button>
+        </div>
+        <form id="cancel-form" class="mt-4 hidden space-y-3 rounded-lg border border-red-200 bg-red-50 p-4">
+          <label for="cancel-reason-input" class="block text-sm font-medium text-red-900">Reason (shown to students)</label>
+          <input id="cancel-reason-input" maxlength="500" class="block w-full rounded-lg border border-red-200 px-3 py-2" />
+          <p class="text-xs text-red-800">All resources booked for this event will be released. This can't be undone.</p>
+          <div class="flex gap-2">
+            <button class="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">Confirm cancellation</button>
+            <button type="button" id="hide-cancel-btn" class="rounded-lg px-3 py-2 text-sm">Keep event</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold">Booked resources</h2>
+        <p class="mt-1 text-sm text-slate-500">Resources are reserved for the event's full time and move automatically if the time changes.</p>
+        <ul id="booking-list" class="mt-4 divide-y divide-slate-100"></ul>
+        <form id="booking-form" class="mt-4 hidden gap-2">
+          <label for="resource-select" class="sr-only">Resource</label>
+          <select id="resource-select" required class="w-full rounded-lg border border-slate-300 px-3 py-2 sm:flex-1"></select>
+          <label for="booking-notes" class="sr-only">Notes</label>
+          <input id="booking-notes" maxlength="500" placeholder="Notes (optional)" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 sm:mt-0 sm:flex-1" />
+          <button class="mt-2 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 sm:mt-0 sm:w-auto">Book</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const eventId = Number(new URLSearchParams(location.search).get("id"));
+      const alertBox = document.getElementById("page-alert");
+      let event = null;
+
+      const isOpen = () => event.status !== "cancelled" && !event.has_ended;
+
+      function renderEvent() {
+        document.getElementById("event").classList.remove("hidden");
+        document.title = `${event.title} · CEMF`;
+        document.getElementById("status").innerHTML = statusBadge(event.has_ended && event.status !== "cancelled" ? "ended" : event.status);
+        document.getElementById("title").textContent = event.title;
+        document.getElementById("when").textContent = formatRange(event.start_time, event.end_time);
+        document.getElementById("where").textContent = event.location;
+        document.getElementById("capacity").textContent = `${event.capacity} seats`;
+        document.getElementById("description").textContent = event.description;
+        const reason = document.getElementById("cancel-reason");
+        reason.classList.toggle("hidden", event.status !== "cancelled");
+        reason.textContent = `This event was cancelled${event.cancellation_reason ? ": " + event.cancellation_reason : "."}`;
+      }
+
+      function renderOrganiser() {
+        document.getElementById("organiser").classList.remove("hidden");
+        const edit = document.getElementById("edit-link");
+        edit.href = `/pages/manage-events.html?club_id=${event.club_id}&edit=${event.id}`;
+        edit.classList.toggle("hidden", !isOpen());
+        document.getElementById("publish-btn").classList.toggle("hidden", !(event.status === "draft" && !event.has_ended));
+        document.getElementById("show-cancel-btn").classList.toggle("hidden", !isOpen());
+        document.getElementById("booking-form").classList.toggle("hidden", !isOpen());
+        document.getElementById("booking-form").classList.toggle("sm:flex", isOpen());
+      }
+
+      async function loadBookings() {
+        const listEl = document.getElementById("booking-list");
+        try {
+          const bookings = await api.get("event", `/events/${eventId}/bookings`);
+          listEl.innerHTML = bookings.length
+            ? bookings.map((b) => `
+                <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div>
+                    <p class="font-medium">${escapeHtml(b.resource_name)} ${statusBadge(b.status)}</p>
+                    <p class="text-xs text-slate-500">${escapeHtml(formatRange(b.start_time, b.end_time))}${b.notes ? " · " + escapeHtml(b.notes) : ""}</p>
+                  </div>
+                  ${b.status === "confirmed" && isOpen()
+                    ? `<button data-cancel-booking="${b.id}" class="rounded-lg px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Release</button>`
+                    : ""}
+                </li>`).join("")
+            : `<li class="py-3 text-sm text-slate-500">No resources booked yet.</li>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function loadAvailableResources() {
+        const select = document.getElementById("resource-select");
+        const params = new URLSearchParams({
+          available_from: event.start_time, available_to: event.end_time, limit: 100,
+        });
+        try {
+          const page = await api.get("resource", `/resources?${params}`);
+          select.innerHTML = page.items.length
+            ? `<option value="">Choose a free resource…</option>` + page.items.map((r) =>
+                `<option value="${r.id}">${escapeHtml(r.name)} (${escapeHtml(r.resource_type)}${r.capacity ? ", " + r.capacity + " seats" : ""})</option>`).join("")
+            : `<option value="">No resources are free at this time</option>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function refreshOrganiserData() {
+        renderOrganiser();
+        await loadBookings();
+        if (isOpen()) await loadAvailableResources();
+      }
+
+      async function act(fn, successMessage) {
+        try {
+          await fn();
+          showAlert(alertBox, successMessage, "success");
+          event = await api.get("event", `/events/${eventId}`);
+          renderEvent();
+          await refreshOrganiserData();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("publish-btn").addEventListener("click", () =>
+        act(() => api.post("event", `/events/${eventId}/publish`), "Event published. Students can now see it."));
+      document.getElementById("show-cancel-btn").addEventListener("click", () =>
+        document.getElementById("cancel-form").classList.remove("hidden"));
+      document.getElementById("hide-cancel-btn").addEventListener("click", () =>
+        document.getElementById("cancel-form").classList.add("hidden"));
+      document.getElementById("cancel-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const reason = document.getElementById("cancel-reason-input").value.trim() || null;
+        document.getElementById("cancel-form").classList.add("hidden");
+        act(() => api.post("event", `/events/${eventId}/cancel`, { reason }), "Event cancelled and its resources released.");
+      });
+      document.getElementById("booking-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const resourceId = Number(document.getElementById("resource-select").value);
+        if (!resourceId) return;
+        const notes = document.getElementById("booking-notes").value.trim() || null;
+        act(() => api.post("event", `/events/${eventId}/bookings`, { resource_id: resourceId, notes }), "Resource booked.");
+      });
+      document.getElementById("booking-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-cancel-booking]");
+        if (!btn) return;
+        act(() => api.post("event", `/events/${eventId}/bookings/${btn.dataset.cancelBooking}/cancel`), "Resource released.");
+      });
+
+      (async () => {
+        if (!eventId) {
+          showAlert(alertBox, "No event selected.");
+          return;
+        }
+        try {
+          await cemfAuth.refreshProfile().catch(() => {});
+          event = await api.get("event", `/events/${eventId}`);
+          renderEvent();
+          api.get("club", `/clubs/${event.club_id}`)
+            .then((club) => (document.getElementById("club-name").textContent = club.name))
+            .catch(() => {});
+          if (cemfAuth.canOrganise(event.club_id)) await refreshOrganiserData();
+        } catch (err) {
+          showAlert(alertBox, err.status === 404 ? "This event doesn't exist or isn't published yet." : err.message);
+        }
+      })();
+    }
+  </script>
+</body>
+</html>

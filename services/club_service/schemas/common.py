@@ -1,25 +1,10 @@
-"""Reusable schema building blocks."""
+"""Reusable schema building blocks (re-exported from the shared library)."""
 
-from typing import Generic, TypeVar
+from pydantic import BaseModel
 
-from pydantic import BaseModel, ConfigDict
+from shared.schemas import ORMModel, Page
 
-T = TypeVar("T")
-
-
-class ORMModel(BaseModel):
-    """Base for response models read from SQLAlchemy objects."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class Page(BaseModel, Generic[T]):
-    """A page of results with pagination metadata."""
-
-    items: list[T]
-    total: int
-    limit: int
-    offset: int
+__all__ = ["MessageOut", "ORMModel", "Page"]
 
 
 class MessageOut(BaseModel):

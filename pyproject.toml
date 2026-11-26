@@ -8,3 +8,7 @@ extend-exclude = '''
 [tool.pytest.ini_options]
 testpaths = ["shared/tests", "services"]
 addopts = "-q"
+filterwarnings = [
+    # third-party notice from the FastAPI/Starlette test client, not from CEMF code
+    "ignore:Using .httpx. with .starlette.testclient. is deprecated",
+]

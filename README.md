@@ -7,6 +7,21 @@ CEMF is a responsive, browser-based web platform for managing university student
 
 The backend uses a **Service-Oriented Architecture (SOA)** made of **six independent FastAPI services**. They communicate **only through REST/JSON APIs** under `/api/v1/...`.
 
+> [!IMPORTANT]
+> **Already copied `.env` before Sprint 2? Update your service URLs.**
+> Change every `*_SERVICE_URL` line in your `.env` from `localhost` to `127.0.0.1`:
+>
+> ```env
+> CLUB_SERVICE_URL=http://127.0.0.1:8001
+> EVENT_SERVICE_URL=http://127.0.0.1:8002
+> REGISTRATION_SERVICE_URL=http://127.0.0.1:8003
+> ATTENDANCE_SERVICE_URL=http://127.0.0.1:8004
+> FEEDBACK_SERVICE_URL=http://127.0.0.1:8005
+> RESOURCE_SERVICE_URL=http://127.0.0.1:8006
+> ```
+>
+> **Why:** on Windows, `localhost` resolves to IPv6 (`::1`) first. The services listen on IPv4 only, so every call between services waits about 2 seconds before falling back. A booking took ~5 s instead of ~0.4 s. Restart the services after editing `.env`. Details: [section 4.3](#43-configure-the-env-file).
+
 ---
 
 ## Table of Contents
@@ -108,7 +123,11 @@ Feedback & Evaluation   ──► Attendance & Certification   verify that the s
 | Max 1 check-in per ticket (`QR` or `manual`) | Invalid / cancelled / wrong-event / duplicate tickets rejected with a clear reason |
 | Certificate | Unique-ID PDF generated automatically **only** when the attendance threshold is met, in the background so other check-ins aren't delayed |
 | Feedback | Only after the event ends, only by attendees, once per student per survey; reports show average rating, count and distribution |
-| Resource booking | Overlap check and save happen atomically in PostgreSQL, so simultaneous requests can never double-book. Overlap → `409 Conflict` |
+| Resource booking | Overlap check and save happen atomically in PostgreSQL: the resource row is locked (`SELECT … FOR UPDATE`) while checking and saving, and an **exclusion constraint** (`btree_gist`) rejects any overlapping confirmed booking at the database level. Simultaneous requests can never double-book. Overlap → `409 Conflict`. Back-to-back slots (10:00–12:00 then 12:00–14:00) are allowed |
+| Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
+| Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
+| Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
+| Event cancellation | Releases all of the event's resource bookings first, then marks the event `cancelled`. If the Resource service is unreachable, nothing changes (`503`) and the request can be retried. *(Registrations are added to this cascade in Sprint 3.)* |
 
 ### 1.5 Performance Targets
 
@@ -350,7 +369,7 @@ Open `.env` and replace every `CHANGE_ME` value:
 | `JWT_SECRET_KEY` | A long random string (see the command below) |
 | `JWT_EXPIRE_MINUTES` | `480` (8 hours, as required by the SRS) |
 | `INTERNAL_SERVICE_KEY` | Another long random string. Services send it in the `X-Service-Key` header when calling `/api/v1/internal/...` endpoints. While it is a `CHANGE_ME` placeholder, internal endpoints refuse every request. **Every team member's services must use the same value.** |
-| `*_SERVICE_URL` | Keep the defaults (`http://localhost:8001` … `8006`) for local development |
+| `*_SERVICE_URL` | Keep the defaults (`http://127.0.0.1:8001` … `8006`). Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and every call between services waits about 2 seconds |
 | `CORS_ORIGINS` | Keep the default (`http://localhost:5500,...`) unless you serve the frontend elsewhere |
 | `SEED_DEFAULT_PASSWORD` | The password the demo accounts will use |
 | `BCRYPT_ROUNDS` *(optional)* | Password-hashing cost, default `12`. Tests use `4` automatically |
@@ -363,12 +382,26 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 > ⚠️ **Never commit `.env`.** It is already in `.gitignore`. Only `.env.example`, which contains placeholders, belongs in Git.
 
+> ⚠️ **Updating an older `.env`?** `.env` is never overwritten by `git pull`, so new or changed settings in `.env.example` don't reach you automatically. After pulling, compare the two files:
+>
+> ```powershell
+> # Windows (PowerShell)
+> Compare-Object (Get-Content .env.example) (Get-Content .env)
+> ```
+>
+> ```bash
+> # macOS / Linux
+> diff .env.example .env
+> ```
+>
+> In particular, every `*_SERVICE_URL` must use `127.0.0.1`, **not** `localhost` (see the note at the top of this README).
+
 ### 4.4 Create the Tables and Seed Test Accounts
 
 With the virtual environment active, from the project root:
 
 ```bash
-python -m scripts.init_db     # creates the 6 schemas and all tables (safe to re-run)
+python -m scripts.init_db     # creates the 6 schemas, all tables and the btree_gist extension (safe to re-run)
 python -m scripts.seed        # creates demo accounts and sample data
 ```
 
@@ -382,7 +415,13 @@ Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD
 | Student | `student@example.edu` | Has a **pending** application to *Computer Science Club* |
 | Student (member) | `member@example.edu` | Ordinary member of *Computer Science Club* (can be promoted) |
 
-Three clubs are also created: *Computer Science Club*, *Photography Club* and *Debate Club*.
+Also created:
+
+- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*
+- **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
+- **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
+
+> **`btree_gist`:** the Resource service needs this PostgreSQL extension for its no-double-booking constraint. `init_db` creates it automatically. It is a *trusted* extension, so this works as long as `cemf_user` **owns** the database, as in step 4.1. If you see `permission denied to create extension`, run as the `postgres` user: `psql -U postgres -d cemf -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"`
 
 To start over with an empty database:
 
@@ -420,10 +459,14 @@ uvicorn services.resource_service.main:app     --reload --port 8006
 bash scripts/run_all.sh
 ```
 
+> **Start order:** the Event service calls the Club service (role checks) and the Resource service (bookings), so keep those running while you use events.
+
 Quick health check:
 
 ```bash
-curl http://localhost:8001/health
+curl http://127.0.0.1:8001/health
+curl http://127.0.0.1:8002/health
+curl http://127.0.0.1:8006/health
 ```
 
 ### 5.2 Serve the Frontend
@@ -653,13 +696,56 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `GET /internal/users/{id}` | Services (`X-Service-Key`) | Basic user info |
 | `GET /internal/clubs/{id}/access/{user_id}` | Services (`X-Service-Key`) | A user's club access (background jobs) |
 
-### 8.2 Frontend Pages
+### 8.2 Event Management Service — `http://localhost:8002/api/v1`
 
-| Page | Purpose |
-|---|---|
-| `/index.html` | Logged in: browse and search clubs, apply to join, see your application statuses. Visitors see a log-in prompt |
-| `/pages/login.html` | Log in |
-| `/pages/register.html` | Create a student account |
+Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `2026-12-10T13:00:00Z`.
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `GET /events` | Logged in | Browse/search **published** events (`q`, `club_id`, `start_time`, `end_time`, `upcoming` (default `true`), `limit`, `offset`) |
+| `GET /events?include_unpublished=true&club_id={id}` | Organisers of that club / Admin | Also show drafts and cancelled events (admins may omit `club_id`) |
+| `POST /events` | President / Committee Leader / Admin | Create a **draft** event (`club_id`, `title`, `description`, `location`, `start_time`, `end_time`, `capacity`) |
+| `GET /events/{id}` | Logged in | Event details (drafts: organisers/admin only, otherwise `404`) |
+| `PATCH /events/{id}` | Organisers / Admin | Edit; a time change reschedules all bookings (`409` on conflict) |
+| `POST /events/{id}/publish` | Organisers / Admin | Draft → published |
+| `POST /events/{id}/cancel` | Organisers / Admin | `{"reason": "..."}`: cancel and release all resources |
+| `GET /events/{id}/bookings` | Organisers / Admin | Resources booked for the event |
+| `POST /events/{id}/bookings` | Organisers / Admin | `{"resource_id": 1, "notes": "..."}`: book for the event's time window (`409` if taken) |
+| `POST /events/{id}/bookings/{booking_id}/cancel` | Organisers / Admin | Release one resource |
+
+"Organisers" = the event club's President and Committee Leaders, checked live through the Club service.
+
+### 8.3 Resource & Equipment Service — `http://localhost:8006/api/v1`
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `GET /resources` | Logged in | Search (`q`, `resource_type`, `min_capacity`, `limit`, `offset`); with `available_from` + `available_to`, only resources free for that whole window. Admins: `include_inactive` |
+| `GET /resources/{id}` | Logged in | Resource details |
+| `GET /resources/{id}/availability?start_time=…&end_time=…` | Logged in | `is_available` plus the list of busy slots in that window |
+| `POST /resources` | Admin | Add (`name`, `resource_type`: `room`/`hall`/`lab`/`equipment`/`other`, `location`, `capacity`, `description`) |
+| `PATCH /resources/{id}` | Admin | Edit, or re-activate with `{"is_active": true}` |
+| `DELETE /resources/{id}` | Admin | Remove (deactivate, history kept). `409` while it has upcoming bookings |
+| `GET /bookings` | Admin | All bookings (`resource_id`, `event_id`, `club_id`, `status_filter`, `start_time`, `end_time`) |
+| `GET /bookings/{id}` | Admin | One booking |
+| `POST /bookings/{id}/cancel` | Admin | Cancel any booking |
+| `POST /internal/bookings` | Services (`X-Service-Key`) | Create a booking (atomic, `409` on overlap) |
+| `GET /internal/events/{event_id}/bookings` | Services | An event's bookings |
+| `POST /internal/events/{event_id}/bookings/{booking_id}/cancel` | Services | Cancel one of an event's bookings |
+| `POST /internal/events/{event_id}/bookings/cancel` | Services | Cascade: cancel all of an event's bookings (safe to repeat) |
+| `POST /internal/events/{event_id}/bookings/reschedule` | Services | Move all of an event's bookings (all or nothing) |
+
+Clubs never call the booking endpoints directly. They book through the Event service, which checks their club role first.
+
+### 8.4 Frontend Pages
+
+| Page | Who | Purpose |
+|---|---|---|
+| `/index.html` | Logged in | Browse/search clubs, apply to join, see application statuses, jump to a club's events. Visitors see a log-in prompt |
+| `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
+| `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
+| `/pages/event.html?id=…` | Logged in | Event details. Organisers also get publish/cancel actions and resource booking with live availability |
+| `/pages/manage-events.html` | Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events |
+| `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
 
 ---
 
@@ -669,8 +755,8 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 |---|---|---|
 | 0 | Repository foundation: structure, configuration, README | ✅ Done |
 | 1 | Shared core (config, DB, JWT, RBAC) + **Club & Membership** service + `init_db` / `seed` scripts + auth pages | ✅ Done |
-| 2 | **Resource & Equipment** (atomic booking) + **Event Management** | ⏳ Next |
-| 3 | **Registration & Ticketing** (capacity, QR tickets) | ⬜ Planned |
+| 2 | **Resource & Equipment** (atomic booking) + **Event Management** + event/resource pages | ✅ Done |
+| 3 | **Registration & Ticketing** (capacity, QR tickets) | ⏳ Next |
 | 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ⬜ Planned |
 | 5 | **Feedback & Evaluation** (surveys, rating reports) | ⬜ Planned |
 | 6 | Frontend polish, Postman collection, performance & end-to-end testing | ⬜ Planned |

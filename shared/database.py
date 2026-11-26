@@ -42,9 +42,14 @@ class TimestampMixin:
 class ServiceDatabase:
     """Owns the declarative base, engine and sessions for one service schema."""
 
-    def __init__(self, schema: str) -> None:
-        """Create a database helper bound to `schema` (engine is created lazily)."""
+    def __init__(self, schema: str, extensions: tuple[str, ...] = ()) -> None:
+        """Create a database helper bound to `schema` (engine is created lazily).
+
+        `extensions` are PostgreSQL extensions the schema needs (e.g. ``btree_gist``);
+        they are created once per database by `create_schema_and_tables`.
+        """
         self.schema = schema
+        self.extensions = extensions
         schema_metadata = MetaData(schema=schema, naming_convention=NAMING_CONVENTION)
 
         class Base(DeclarativeBase):
@@ -93,6 +98,8 @@ class ServiceDatabase:
     def create_schema_and_tables(self) -> None:
         """Create the schema and any missing tables. Safe to run repeatedly."""
         with self.engine.begin() as conn:
+            for extension in self.extensions:
+                conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{extension}"'))
             conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"'))
         self.Base.metadata.create_all(self.engine)
 

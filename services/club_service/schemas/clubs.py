@@ -5,8 +5,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from services.club_service.models.enums import ClubRole, GlobalRole, MembershipStatus
 from services.club_service.schemas.users import UserBrief
+from shared.schemas import ClubAccessInfo
 
 ClubName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=150)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
@@ -50,13 +50,6 @@ class PresidentAssign(BaseModel):
     user_id: int
 
 
-class ClubAccessOut(BaseModel):
-    """Both role levels for one user in one club, used by RBAC checks in every service."""
-
-    club_id: int
-    user_id: int
-    global_role: GlobalRole
-    membership_status: MembershipStatus | None
-    club_role: ClubRole | None = Field(description="Only set for accepted members")
-    can_manage_events: bool = Field(description="Admin, president or committee leader")
-    can_manage_club: bool = Field(description="Admin or president")
+# Both role levels for one user in one club. The model lives in shared/ because
+# other services parse this exact response.
+ClubAccessOut = ClubAccessInfo

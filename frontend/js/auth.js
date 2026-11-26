@@ -1,4 +1,5 @@
-// Session handling (token + user stored in localStorage) and the shared page header.
+// Session handling (token + user stored in localStorage), the shared page header,
+// and small UI helpers used by every page.
 
 const cemfAuth = (() => {
   const KEY = "cemf.session";
@@ -13,17 +14,35 @@ const cemfAuth = (() => {
     }
   }
 
-  function saveSession(loginResponse) {
-    const session = {
-      token: loginResponse.access_token,
-      user: loginResponse.user,
-      expiresAt: Date.now() + loginResponse.expires_in * 1000,
-    };
+  function writeSession(session) {
     try {
       localStorage.setItem(KEY, JSON.stringify(session));
     } catch {
       /* storage unavailable (private mode): session lasts for this page only */
     }
+  }
+
+  function saveSession(loginResponse) {
+    const session = {
+      token: loginResponse.access_token,
+      user: loginResponse.user,
+      managedClubs: [],
+      expiresAt: Date.now() + loginResponse.expires_in * 1000,
+    };
+    writeSession(session);
+    return session;
+  }
+
+  // Reload the profile and the clubs this user organises (club roles can change any time).
+  async function refreshProfile() {
+    const session = readSession();
+    if (!session) return null;
+    const me = await window.api.get("club", "/auth/me");
+    session.user = { ...session.user, ...me, memberships: undefined };
+    session.managedClubs = me.memberships
+      .filter((m) => m.status === "accepted" && ["president", "committee_leader"].includes(m.club_role))
+      .map((m) => ({ club_id: m.club_id, club_name: m.club_name, club_role: m.club_role }));
+    writeSession(session);
     return session;
   }
 
@@ -40,12 +59,27 @@ const cemfAuth = (() => {
     getToken: () => readSession()?.token ?? null,
     getUser: () => readSession()?.user ?? null,
     isLoggedIn: () => readSession() !== null,
+    isAdmin: () => readSession()?.user?.role === "admin",
+    managedClubs: () => readSession()?.managedClubs ?? [],
+    canOrganise(clubId) {
+      return this.isAdmin() || this.managedClubs().some((c) => c.club_id === Number(clubId));
+    },
+    // Send visitors to the login page and come back afterwards.
+    requireLogin() {
+      if (readSession()) return true;
+      const next = encodeURIComponent(location.pathname + location.search);
+      window.location.replace(`/pages/login.html?next=${next}`);
+      return false;
+    },
     saveSession,
+    refreshProfile,
     logout,
   };
 })();
 
 window.cemfAuth = cemfAuth;
+
+// ---------------------------------------------------------------- helpers
 
 // Escape text before putting it into HTML (prevents XSS from user-entered content).
 function escapeHtml(value) {
@@ -56,31 +90,48 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 }
-window.escapeHtml = escapeHtml;
 
-// Render the top navigation bar into <header id="site-header">.
-function renderHeader() {
-  const header = document.getElementById("site-header");
-  if (!header) return;
-  const user = cemfAuth.getUser();
-  const roleLabel = user?.role === "admin" ? "Administrator" : "Student";
-  const right = user
-    ? `<span class="hidden sm:inline text-sm text-slate-600">${escapeHtml(user.full_name)}
-         <span class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">${roleLabel}</span>
-       </span>
-       <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
-    : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
-       <a href="/pages/register.html" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Sign up</a>`;
+// Dates are stored in UTC by the APIs and shown in the viewer's local time.
+function formatDateTime(iso) {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short", day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
 
-  header.innerHTML = `
-    <nav class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-      <a href="/index.html" class="flex items-center gap-2 font-semibold text-slate-900">
-        <span class="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-sm font-bold text-white">C</span>
-        <span>CEMF</span>
-      </a>
-      <div class="flex items-center gap-2">${right}</div>
-    </nav>`;
-  document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
+function formatRange(startIso, endIso) {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const sameDay = start.toDateString() === end.toDateString();
+  const endText = sameDay
+    ? end.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    : formatDateTime(endIso);
+  return `${formatDateTime(startIso)} – ${endText}`;
+}
+
+// <input type="datetime-local"> value (local time, no zone) -> ISO string in UTC.
+function localInputToIso(value) {
+  return value ? new Date(value).toISOString() : null;
+}
+
+// ISO string -> value for <input type="datetime-local"> in local time.
+function isoToLocalInput(iso) {
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const STATUS_BADGES = {
+  draft: "bg-slate-100 text-slate-700 ring-slate-200",
+  published: "bg-green-50 text-green-800 ring-green-200",
+  cancelled: "bg-red-50 text-red-700 ring-red-200",
+  confirmed: "bg-green-50 text-green-800 ring-green-200",
+  ended: "bg-slate-100 text-slate-500 ring-slate-200",
+};
+
+function statusBadge(status) {
+  const label = status.charAt(0).toUpperCase() + status.slice(1);
+  return `<span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${STATUS_BADGES[status] ?? STATUS_BADGES.draft}">${escapeHtml(label)}</span>`;
 }
 
 // Show a message in an element with role="alert".
@@ -93,6 +144,60 @@ function showAlert(element, message, kind = "error") {
   element.textContent = message;
   element.hidden = false;
 }
-window.showAlert = showAlert;
 
-document.addEventListener("DOMContentLoaded", renderHeader);
+Object.assign(window, {
+  escapeHtml, formatDateTime, formatRange, localInputToIso, isoToLocalInput, statusBadge, showAlert,
+});
+
+// ---------------------------------------------------------------- header
+
+// Render the top navigation bar into <header id="site-header">.
+function renderHeader() {
+  const header = document.getElementById("site-header");
+  if (!header) return;
+  const user = cemfAuth.getUser();
+  const roleLabel = user?.role === "admin" ? "Administrator" : "Student";
+
+  const links = [];
+  if (user) {
+    links.push(["Clubs", "/index.html"], ["Events", "/pages/events.html"]);
+    if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
+      links.push(["Manage events", "/pages/manage-events.html"]);
+    }
+    if (cemfAuth.isAdmin()) links.push(["Resources", "/pages/admin-resources.html"]);
+  }
+  const current = location.pathname === "/" ? "/index.html" : location.pathname;
+  const nav = links
+    .map(([label, href]) => {
+      const active = href === current;
+      return `<a href="${href}" ${active ? 'aria-current="page"' : ""}
+        class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
+    })
+    .join("");
+
+  const right = user
+    ? `<span class="hidden text-sm text-slate-600 md:inline">${escapeHtml(user.full_name)}
+         <span class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">${roleLabel}</span>
+       </span>
+       <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
+    : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
+       <a href="/pages/register.html" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Sign up</a>`;
+
+  header.innerHTML = `
+    <nav class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+      <a href="/index.html" class="flex items-center gap-2 font-semibold text-slate-900">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-sm font-bold text-white">C</span>
+        <span>CEMF</span>
+      </a>
+      <div class="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">${nav}</div>
+      <div class="flex items-center gap-2">${right}</div>
+    </nav>`;
+  document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderHeader();
+  if (cemfAuth.isLoggedIn()) {
+    cemfAuth.refreshProfile().then(renderHeader).catch(() => {});
+  }
+});

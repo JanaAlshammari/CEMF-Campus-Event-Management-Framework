@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manage events · CEMF</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main class="mx-auto max-w-6xl px-4 py-10">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-semibold tracking-tight">Manage events</h1>
+        <p class="mt-1 text-slate-600">Create, edit and publish events for the clubs you organise.</p>
+      </div>
+      <div>
+        <label for="club-select" class="block text-sm font-medium">Club</label>
+        <select id="club-select" class="mt-1 min-w-[14rem] rounded-lg border border-slate-300 bg-white px-3 py-2"></select>
+      </div>
+    </div>
+
+    <div id="page-alert" role="alert" class="mt-6" hidden></div>
+    <p id="no-clubs" class="mt-6 hidden rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
+      You aren't a President or Committee Leader of any club yet.
+    </p>
+
+    <div id="workspace" class="mt-6 hidden gap-6 lg:grid-cols-[1fr_24rem]">
+      <section>
+        <h2 class="font-semibold">Club events</h2>
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-left text-slate-500">
+              <tr><th class="px-4 py-3 font-medium">Event</th><th class="px-4 py-3 font-medium">When</th><th class="px-4 py-3 font-medium">Status</th><th class="px-4 py-3"></th></tr>
+            </thead>
+            <tbody id="event-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="mt-6 lg:mt-0">
+        <form id="event-form" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+          <div class="flex items-center justify-between">
+            <h2 id="form-title" class="font-semibold">New event</h2>
+            <button type="button" id="reset-form" class="hidden text-sm text-indigo-600 hover:underline">+ New event</button>
+          </div>
+          <div id="form-alert" role="alert" hidden></div>
+          <div>
+            <label for="title" class="block text-sm font-medium">Title</label>
+            <input id="title" required minlength="3" maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="description" class="block text-sm font-medium">Description</label>
+            <textarea id="description" required rows="4" maxlength="5000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+          </div>
+          <div>
+            <label for="location" class="block text-sm font-medium">Location</label>
+            <input id="location" required maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div>
+              <label for="start" class="block text-sm font-medium">Starts</label>
+              <input id="start" type="datetime-local" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label for="end" class="block text-sm font-medium">Ends</label>
+              <input id="end" type="datetime-local" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div>
+            <label for="capacity" class="block text-sm font-medium">Capacity (seats)</label>
+            <input id="capacity" type="number" min="1" max="100000" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <p class="text-xs text-slate-500">New events are saved as drafts. Publish them from the list or the event page.</p>
+          <button id="save-btn" class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">Create draft</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const params = new URLSearchParams(location.search);
+      const alertBox = document.getElementById("page-alert");
+      const formAlert = document.getElementById("form-alert");
+      const form = document.getElementById("event-form");
+      const select = document.getElementById("club-select");
+      let editingId = null;
+      let events = [];
+
+      function setFormMode(event) {
+        editingId = event ? event.id : null;
+        formAlert.hidden = true;
+        document.getElementById("form-title").textContent = event ? `Edit: ${event.title}` : "New event";
+        document.getElementById("save-btn").textContent = event ? "Save changes" : "Create draft";
+        document.getElementById("reset-form").classList.toggle("hidden", !event);
+        form.title.value = event?.title ?? "";
+        form.description.value = event?.description ?? "";
+        form.location.value = event?.location ?? "";
+        form.start.value = event ? isoToLocalInput(event.start_time) : "";
+        form.end.value = event ? isoToLocalInput(event.end_time) : "";
+        form.capacity.value = event?.capacity ?? "";
+      }
+
+      function validate() {
+        if (form.title.value.trim().length < 3) return "Title must be at least 3 characters.";
+        if (!form.description.value.trim()) return "Please add a description.";
+        if (form.location.value.trim().length < 2) return "Please enter a location.";
+        if (!form.start.value || !form.end.value) return "Please choose start and end times.";
+        const start = new Date(form.start.value);
+        const end = new Date(form.end.value);
+        if (start <= new Date()) return "The event must start in the future.";
+        if (end <= start) return "The end time must be after the start time.";
+        const capacity = Number(form.capacity.value);
+        if (!Number.isInteger(capacity) || capacity < 1) return "Capacity must be a whole number of at least 1.";
+        return null;
+      }
+
+      function row(e) {
+        const status = e.has_ended && e.status !== "cancelled" ? "ended" : e.status;
+        const editable = e.status !== "cancelled" && !e.has_ended;
+        return `
+          <tr>
+            <td class="px-4 py-3"><a href="/pages/event.html?id=${e.id}" class="font-medium text-indigo-700 hover:underline">${escapeHtml(e.title)}</a>
+              <div class="text-xs text-slate-500">${escapeHtml(e.location)} · ${e.capacity} seats</div></td>
+            <td class="whitespace-nowrap px-4 py-3 text-slate-600">${escapeHtml(formatDateTime(e.start_time))}</td>
+            <td class="px-4 py-3">${statusBadge(status)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-right">
+              ${editable ? `<button data-edit="${e.id}" class="rounded-lg px-2 py-1 text-indigo-700 hover:bg-indigo-50">Edit</button>` : ""}
+              ${e.status === "draft" && !e.has_ended ? `<button data-publish="${e.id}" class="rounded-lg px-2 py-1 text-green-700 hover:bg-green-50">Publish</button>` : ""}
+            </td>
+          </tr>`;
+      }
+
+      async function loadEvents() {
+        const rows = document.getElementById("event-rows");
+        rows.innerHTML = `<tr><td colspan="4" class="px-4 py-6 text-slate-500">Loading…</td></tr>`;
+        const query = new URLSearchParams({
+          club_id: select.value, include_unpublished: "true", upcoming: "false", limit: 100,
+        });
+        try {
+          const page = await api.get("event", `/events?${query}`);
+          events = page.items;
+          rows.innerHTML = events.length
+            ? events.map(row).join("")
+            : `<tr><td colspan="4" class="px-4 py-6 text-slate-500">No events yet. Create the first one.</td></tr>`;
+        } catch (err) {
+          rows.innerHTML = "";
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const problem = validate();
+        if (problem) return showAlert(formAlert, problem);
+        const body = {
+          title: form.title.value.trim(),
+          description: form.description.value.trim(),
+          location: form.location.value.trim(),
+          start_time: localInputToIso(form.start.value),
+          end_time: localInputToIso(form.end.value),
+          capacity: Number(form.capacity.value),
+        };
+        const saveBtn = document.getElementById("save-btn");
+        saveBtn.disabled = true;
+        try {
+          if (editingId) {
+            await api.patch("event", `/events/${editingId}`, body);
+            showAlert(alertBox, "Event updated.", "success");
+          } else {
+            await api.post("event", "/events", { ...body, club_id: Number(select.value) });
+            showAlert(alertBox, "Draft created. Publish it when you're ready.", "success");
+          }
+          setFormMode(null);
+          await loadEvents();
+        } catch (err) {
+          const details = err.errors.map((x) => x.message).join(" ");
+          showAlert(formAlert, details ? `${err.message}: ${details}` : err.message);
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("event-rows").addEventListener("click", async (e) => {
+        const editBtn = e.target.closest("[data-edit]");
+        const publishBtn = e.target.closest("[data-publish]");
+        if (editBtn) {
+          setFormMode(events.find((x) => x.id === Number(editBtn.dataset.edit)));
+          form.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        if (publishBtn) {
+          try {
+            await api.post("event", `/events/${publishBtn.dataset.publish}/publish`);
+            showAlert(alertBox, "Event published.", "success");
+            await loadEvents();
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          }
+        }
+      });
+      document.getElementById("reset-form").addEventListener("click", () => setFormMode(null));
+      select.addEventListener("change", () => {
+        setFormMode(null);
+        loadEvents();
+      });
+
+      (async () => {
+        try {
+          await cemfAuth.refreshProfile();
+          let clubs = cemfAuth.managedClubs().map((c) => ({ id: c.club_id, name: c.club_name }));
+          if (cemfAuth.isAdmin()) {
+            const page = await api.get("club", "/clubs?limit=100");
+            clubs = page.items.map((c) => ({ id: c.id, name: c.name }));
+          }
+          if (!clubs.length) {
+            document.getElementById("no-clubs").classList.remove("hidden");
+            return;
+          }
+          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          if (params.get("club_id") && clubs.some((c) => String(c.id) === params.get("club_id"))) {
+            select.value = params.get("club_id");
+          }
+          document.getElementById("workspace").classList.remove("hidden");
+          document.getElementById("workspace").classList.add("lg:grid");
+          await loadEvents();
+          const editId = Number(params.get("edit"));
+          const toEdit = events.find((x) => x.id === editId);
+          if (toEdit) setFormMode(toEdit);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      })();
+    }
+  </script>
+</body>
+</html>
