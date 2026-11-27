@@ -4,44 +4,46 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Club feedback · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <style>
-    /* chart tokens */
-    :root { --series: #4f46e5; --grid: #e2e8f0; --axis-text: #64748b; --surface: #ffffff; }
-  </style>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-5xl px-4 py-8">
-    <a id="back-link" href="/pages/admin-reports.html" class="text-sm font-medium text-indigo-600 hover:underline">← Back</a>
+    <a id="back-link" href="/pages/admin-reports.html" class="text-sm font-medium text-brand-600 hover:underline">← Back</a>
     <h1 class="mt-3 text-2xl font-semibold tracking-tight">Club feedback</h1>
     <p id="club-name" class="text-slate-600"></p>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
 
     <div id="report" class="hidden">
       <div class="mt-6 grid gap-4 sm:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Average rating</p>
           <p class="mt-1 text-3xl font-semibold"><span id="avg">–</span><span class="text-base font-normal text-slate-500"> / 5</span></p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Responses</p>
           <p id="responses" class="mt-1 text-3xl font-semibold">0</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Events with surveys</p>
           <p id="surveys" class="mt-1 text-3xl font-semibold">0</p>
         </div>
-        <div id="trend-tile" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div id="trend-tile" class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Trend</p>
           <p id="trend" class="mt-1 text-lg font-semibold"></p>
           <p id="trend-detail" class="text-xs text-slate-500"></p>
         </div>
       </div>
 
-      <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section class="mt-6 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         <h2 class="font-semibold">Average rating per event</h2>
         <p class="text-sm text-slate-500">Oldest to newest, on the 1–5 rating scale.</p>
         <div id="chart" class="relative mt-4"></div>
@@ -49,7 +51,7 @@
       </section>
 
       <div class="mt-6 grid gap-6 lg:grid-cols-2">
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <h2 class="font-semibold">By month</h2>
           <table class="mt-3 min-w-full text-sm">
             <caption class="sr-only">Average rating per month</caption>
@@ -57,7 +59,7 @@
             <tbody id="months" class="divide-y divide-slate-100"></tbody>
           </table>
         </section>
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <h2 class="font-semibold">By event</h2>
           <table class="mt-3 min-w-full text-sm">
             <caption class="sr-only">Average rating per event (table view of the chart)</caption>
@@ -105,7 +107,7 @@
         const points = rated.map((e, i) => `
           <g class="pt" data-i="${i}" tabindex="0" role="img" aria-label="${escapeHtml(e.event_title)}: ${e.average_rating} out of 5 from ${e.response_count} responses">
             <circle cx="${x(i)}" cy="${y(e.average_rating)}" r="14" fill="transparent" />
-            <circle cx="${x(i)}" cy="${y(e.average_rating)}" r="5" fill="var(--series)" stroke="var(--surface)" stroke-width="2" />
+            <circle cx="${x(i)}" cy="${y(e.average_rating)}" r="5" fill="var(--series)" stroke="rgb(var(--surface))" stroke-width="2" />
           </g>`).join("");
         box.innerHTML = `
           <svg viewBox="0 0 ${W} ${H}" class="h-auto w-full" role="group" aria-label="Average rating per event, oldest to newest">
@@ -113,7 +115,7 @@
             <path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
             ${points}
           </svg>
-          <div id="tooltip" class="pointer-events-none absolute hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"></div>`;
+          <div id="tooltip" class="pointer-events-none absolute hidden rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-lg"></div>`;
         const tooltip = document.getElementById("tooltip");
         const svg = box.querySelector("svg");
         function show(g) {
@@ -156,7 +158,7 @@
             ? r.months.map((m) => `<tr><td class="py-2">${escapeHtml(m.month)}</td><td class="py-2 text-right">${m.response_count}</td><td class="py-2 text-right font-medium">${m.average_rating}</td></tr>`).join("")
             : `<tr><td colspan="3" class="py-3 text-slate-500">No feedback yet.</td></tr>`;
           document.getElementById("events").innerHTML = r.events.length
-            ? [...r.events].reverse().map((e) => `<tr><td class="py-2"><a href="/pages/feedback.html?event_id=${e.event_id}" class="text-indigo-700 hover:underline">${escapeHtml(e.event_title)}</a><div class="text-xs text-slate-500">${escapeHtml(shortDate(e.event_end))}</div></td><td class="py-2 text-right">${e.response_count}</td><td class="py-2 text-right font-medium">${e.average_rating ?? "–"}</td></tr>`).join("")
+            ? [...r.events].reverse().map((e) => `<tr><td class="py-2"><a href="/pages/feedback.html?event_id=${e.event_id}" class="text-brand-700 hover:underline">${escapeHtml(e.event_title)}</a><div class="text-xs text-slate-500">${escapeHtml(shortDate(e.event_end))}</div></td><td class="py-2 text-right">${e.response_count}</td><td class="py-2 text-right font-medium">${e.average_rating ?? "–"}</td></tr>`).join("")
             : `<tr><td colspan="3" class="py-3 text-slate-500">No surveys yet.</td></tr>`;
         } catch (err) {
           showAlert(alertBox, err.message);

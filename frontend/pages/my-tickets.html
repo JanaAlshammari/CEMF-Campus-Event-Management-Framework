@@ -4,11 +4,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>My tickets · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-4xl px-4 py-10">
     <h1 class="text-3xl font-semibold tracking-tight">My tickets</h1>
@@ -31,7 +37,7 @@
   </main>
 
   <!-- Ticket viewer -->
-  <dialog id="ticket-dialog" class="w-[min(24rem,calc(100vw-2rem))] rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/50">
+  <dialog id="ticket-dialog" class="w-[min(24rem,calc(100vw-2rem))] rounded-2xl p-0 shadow-xl backdrop:bg-black/50">
     <div class="p-6 text-center">
       <p id="ticket-event" class="font-semibold"></p>
       <p id="ticket-when" class="mt-1 text-sm text-slate-600"></p>
@@ -68,9 +74,9 @@
         const [badge, label] = stateOf(r);
         const upcoming = r.status === "confirmed" && event && new Date(event.start_time) > new Date();
         return `
-          <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
             <div class="min-w-0">
-              <a href="/pages/event.html?id=${r.event_id}" class="font-semibold text-slate-900 hover:text-indigo-700">${escapeHtml(event?.title ?? `Event #${r.event_id}`)}</a>
+              <a href="/pages/event.html?id=${r.event_id}" class="font-semibold text-slate-900 hover:text-brand-700">${escapeHtml(event?.title ?? `Event #${r.event_id}`)}</a>
               <p class="text-sm text-slate-600">${event ? escapeHtml(formatRange(event.start_time, event.end_time)) + " · " + escapeHtml(event.location) : ""}</p>
               <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 ${statusBadge(badge, label)}
@@ -78,7 +84,7 @@
               </p>
             </div>
             <div class="flex gap-2">
-              ${r.status === "confirmed" ? `<button data-show="${r.id}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Show ticket</button>` : ""}
+              ${r.status === "confirmed" ? `<button data-show="${r.id}" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Show ticket</button>` : ""}
               ${r.ticket.checked_in_at && event && new Date(event.end_time) <= new Date()
                 ? `<a href="/pages/event.html?id=${r.event_id}#feedback" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Give feedback</a>` : ""}
               ${upcoming ? `<button data-cancel="${r.id}" class="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel</button>` : ""}
@@ -97,7 +103,7 @@
         const history = registrations.filter((r) => !isUpcoming(r));
         document.getElementById("upcoming").innerHTML = upcoming.length
           ? upcoming.map(card).join("")
-          : `<p class="text-sm text-slate-500">No upcoming tickets. <a href="/pages/events.html" class="font-medium text-indigo-600 hover:underline">Browse events</a></p>`;
+          : `<p class="text-sm text-slate-500">No upcoming tickets. <a href="/pages/events.html" class="font-medium text-brand-600 hover:underline">Browse events</a></p>`;
         document.getElementById("history").innerHTML = history.length
           ? history.map(card).join("")
           : `<p class="text-sm text-slate-500">Nothing here yet.</p>`;
@@ -121,13 +127,13 @@
           const certs = await api.get("attendance", "/certificates/me");
           box.innerHTML = certs.length
             ? certs.map((c) => `
-                <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <article class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
                   <div class="min-w-0">
                     <p class="font-semibold">${escapeHtml(c.event_title)}</p>
                     <p class="text-sm text-slate-600">${escapeHtml(c.club_name)} · ${escapeHtml(formatDateTime(c.event_start))}</p>
                     <p class="mt-1 font-mono text-xs text-slate-500">${escapeHtml(c.certificate_uid)}</p>
                   </div>
-                  <button data-download="${escapeHtml(c.certificate_uid)}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                  <button data-download="${escapeHtml(c.certificate_uid)}" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">
                     ${c.status === "issued" ? "Download PDF" : "Prepare & download"}
                   </button>
                 </article>`).join("")

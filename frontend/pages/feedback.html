@@ -4,20 +4,26 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Feedback · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-5xl px-4 py-8">
-    <a id="back-link" href="/pages/events.html" class="text-sm font-medium text-indigo-600 hover:underline">← Back to event</a>
+    <a id="back-link" href="/pages/events.html" class="text-sm font-medium text-brand-600 hover:underline">← Back to event</a>
     <h1 class="mt-3 text-2xl font-semibold tracking-tight">Feedback</h1>
     <p id="event-title" class="text-slate-600"></p>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
 
     <!-- Create survey -->
-    <form id="create-form" class="mt-6 hidden space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+    <form id="create-form" class="mt-6 hidden space-y-4 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" novalidate>
       <h2 class="font-semibold">Create the feedback survey</h2>
       <p class="text-sm text-slate-600">Every survey asks attendees for an overall rating (1–5 stars) and an optional comment. Students can answer once, after the event ends, and only if they checked in.</p>
       <div>
@@ -31,14 +37,14 @@
       <fieldset>
         <legend class="text-sm font-medium">Extra questions <span class="font-normal text-slate-500">(optional, up to 10)</span></legend>
         <ul id="question-list" class="mt-2 space-y-2"></ul>
-        <button type="button" id="add-question" class="mt-2 text-sm font-medium text-indigo-600 hover:underline">+ Add question</button>
+        <button type="button" id="add-question" class="mt-2 text-sm font-medium text-brand-600 hover:underline">+ Add question</button>
       </fieldset>
-      <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Create survey</button>
+      <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Create survey</button>
     </form>
 
     <!-- Report -->
     <section id="report" class="mt-6 hidden space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         <div>
           <h2 id="survey-title-view" class="font-semibold"></h2>
           <p id="survey-state" class="text-sm text-slate-600"></p>
@@ -47,30 +53,30 @@
       </div>
 
       <div class="grid gap-4 sm:grid-cols-3">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Average rating</p>
           <p class="mt-1 text-4xl font-semibold"><span id="avg">–</span><span class="text-lg font-normal text-slate-500"> / 5</span></p>
           <p id="avg-stars" class="mt-1 text-xl tracking-wider text-amber-500" aria-hidden="true"></p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Responses</p>
           <p id="count" class="mt-1 text-4xl font-semibold">0</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Response rate</p>
           <p id="rate" class="mt-1 text-4xl font-semibold">–</p>
           <p id="attendees" class="mt-1 text-xs text-slate-500"></p>
         </div>
       </div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         <h3 class="font-semibold">Rating distribution</h3>
         <div id="distribution" class="mt-4 space-y-2"></div>
       </div>
 
       <div id="question-results" class="space-y-4"></div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         <h3 class="font-semibold">Comments <span class="text-sm font-normal text-slate-500">(anonymous)</span></h3>
         <ul id="comments" class="mt-3 space-y-2 text-sm"></ul>
       </div>
@@ -161,7 +167,7 @@
         document.getElementById("attendees").textContent = r.attendees !== null ? `${r.overall.count} of ${r.attendees} attendees responded` : "";
         document.getElementById("distribution").innerHTML = distributionBars(r.overall);
         document.getElementById("question-results").innerHTML = r.questions.map((q) => `
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
             <h3 class="font-semibold">${escapeHtml(q.text)}</h3>
             ${q.type === "rating"
               ? `<p class="mt-1 text-sm text-slate-600">Average ${q.rating.average ?? "–"} / 5 · ${q.rating.count} answers</p>

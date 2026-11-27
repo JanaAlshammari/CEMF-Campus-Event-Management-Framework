@@ -4,14 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Resources · CEMF Admin</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
-    <a href="/pages/admin.html" class="text-sm font-medium text-indigo-600 hover:underline">← Administration</a>
+    <a href="/pages/admin.html" class="text-sm font-medium text-brand-600 hover:underline">← Administration</a>
     <h1 class="mt-3 text-3xl font-semibold tracking-tight">Resources & bookings</h1>
     <p class="mt-1 text-slate-600">Manage bookable rooms and equipment, and review every booking.</p>
     <div id="page-alert" role="alert" class="mt-6" hidden></div>
@@ -25,7 +31,7 @@
               <input id="show-inactive" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Show removed
             </label>
           </div>
-          <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
             <table class="min-w-full text-sm">
               <thead class="bg-slate-50 text-left text-slate-500">
                 <tr><th class="px-4 py-3 font-medium">Name</th><th class="px-4 py-3 font-medium">Type</th><th class="px-4 py-3 font-medium">Location</th><th class="px-4 py-3 font-medium">Capacity</th><th class="px-4 py-3"></th></tr>
@@ -36,10 +42,10 @@
         </section>
 
         <section class="mt-6 lg:mt-0">
-          <form id="resource-form" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+          <form id="resource-form" class="space-y-4 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" novalidate>
             <div class="flex items-center justify-between">
               <h2 id="form-title" class="font-semibold">Add resource</h2>
-              <button type="button" id="reset-form" class="hidden text-sm text-indigo-600 hover:underline">+ New</button>
+              <button type="button" id="reset-form" class="hidden text-sm text-brand-600 hover:underline">+ New</button>
             </div>
             <div id="form-alert" role="alert" hidden></div>
             <div>
@@ -65,7 +71,7 @@
               <label for="description" class="block text-sm font-medium">Description</label>
               <textarea id="description" rows="3" maxlength="2000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
             </div>
-            <button id="save-btn" class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white hover:bg-indigo-700">Add resource</button>
+            <button id="save-btn" class="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-on-brand hover:bg-brand-700">Add resource</button>
           </form>
         </section>
       </div>
@@ -73,11 +79,11 @@
       <section class="mt-10">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">All bookings</h2>
-          <select id="booking-status" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+          <select id="booking-status" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm">
             <option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="">All</option>
           </select>
         </div>
-        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-left text-slate-500">
               <tr><th class="px-4 py-3 font-medium">Resource</th><th class="px-4 py-3 font-medium">When</th><th class="px-4 py-3 font-medium">Event</th><th class="px-4 py-3 font-medium">Status</th><th class="px-4 py-3"></th></tr>
@@ -127,7 +133,7 @@
                   <td class="px-4 py-3">${escapeHtml(r.location) || "—"}</td>
                   <td class="px-4 py-3">${r.capacity ?? "—"}</td>
                   <td class="whitespace-nowrap px-4 py-3 text-right">
-                    <button data-edit="${r.id}" class="rounded-lg px-2 py-1 text-indigo-700 hover:bg-indigo-50">Edit</button>
+                    <button data-edit="${r.id}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Edit</button>
                     ${r.is_active
                       ? `<button data-remove="${r.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Remove</button>`
                       : `<button data-restore="${r.id}" class="rounded-lg px-2 py-1 text-green-700 hover:bg-green-50">Restore</button>`}
@@ -151,7 +157,7 @@
                 <tr>
                   <td class="px-4 py-3 font-medium">${escapeHtml(b.resource_name)}</td>
                   <td class="whitespace-nowrap px-4 py-3 text-slate-600">${escapeHtml(formatRange(b.start_time, b.end_time))}</td>
-                  <td class="px-4 py-3"><a href="/pages/event.html?id=${b.event_id}" class="text-indigo-700 hover:underline">Event #${b.event_id}</a></td>
+                  <td class="px-4 py-3"><a href="/pages/event.html?id=${b.event_id}" class="text-brand-700 hover:underline">Event #${b.event_id}</a></td>
                   <td class="px-4 py-3">${statusBadge(b.status)}</td>
                   <td class="px-4 py-3 text-right">${b.status === "confirmed"
                     ? `<button data-cancel="${b.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Cancel</button>` : ""}</td>

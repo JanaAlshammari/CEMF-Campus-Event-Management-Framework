@@ -4,11 +4,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Events · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
     <h1 class="text-3xl font-semibold tracking-tight">Upcoming events</h1>
@@ -17,23 +23,23 @@
     <form id="filters" class="mt-8 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]" role="search">
       <label for="q" class="sr-only">Search events</label>
       <input id="q" type="search" maxlength="100" placeholder="Search title, description or place…"
-             class="rounded-lg border border-slate-300 bg-white px-3 py-2 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+             class="rounded-lg border border-slate-300 bg-surface px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
       <label for="club" class="sr-only">Club</label>
-      <select id="club" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
+      <select id="club" class="rounded-lg border border-slate-300 bg-surface px-3 py-2">
         <option value="">All clubs</option>
       </select>
       <label class="flex items-center gap-2 px-1 text-sm text-slate-700">
         <input id="past" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Include past
       </label>
-      <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Search</button>
+      <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Search</button>
     </form>
 
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
     <p id="result-count" class="mt-4 text-sm text-slate-500"></p>
     <div id="event-list" class="mt-3 grid gap-4 md:grid-cols-2" aria-live="polite"></div>
     <div class="mt-6 flex justify-center gap-2">
-      <button id="prev-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40" disabled>Previous</button>
-      <button id="next-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40" disabled>Next</button>
+      <button id="prev-btn" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Previous</button>
+      <button id="next-btn" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Next</button>
     </div>
   </main>
 
@@ -65,12 +71,12 @@
       function eventCard(e) {
         const club = state.clubNames.get(e.club_id) ?? `Club #${e.club_id}`;
         return `
-          <a href="/pages/event.html?id=${e.id}" class="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow">
+          <a href="/pages/event.html?id=${e.id}" class="block rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm transition hover:border-brand-300 hover:shadow">
             <div class="flex items-start justify-between gap-3">
               <h2 class="font-semibold">${escapeHtml(e.title)}</h2>
               ${e.has_ended ? statusBadge("ended") : ""}
             </div>
-            <p class="mt-1 text-sm font-medium text-indigo-700">${escapeHtml(club)}</p>
+            <p class="mt-1 text-sm font-medium text-brand-700">${escapeHtml(club)}</p>
             <p class="mt-3 text-sm text-slate-700">${escapeHtml(formatRange(e.start_time, e.end_time))}</p>
             <p class="text-sm text-slate-500">${escapeHtml(e.location)} · ${e.capacity} seats</p>
             <p class="mt-3 line-clamp-2 text-sm text-slate-600">${escapeHtml(e.description)}</p>

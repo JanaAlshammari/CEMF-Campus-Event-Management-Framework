@@ -217,7 +217,9 @@ cemf-soa/
 ├── frontend/                     ← responsive Tailwind CSS web UI     (port 5500)
 │   ├── index.html                ← clubs (home)
 │   ├── pages/                    ← login, events, tickets, check-in, management, admin…
-│   └── js/                       ← config (service URLs), API client, auth + header
+│   ├── assets/                   ← logo (light + dark versions), favicon
+│   ├── css/theme.css             ← brand colours, light/dark palettes, fonts
+│   └── js/                       ← config (service URLs), API client, auth + header, theme
 │
 ├── scripts/
 │   ├── init_db.py                ← creates the 6 schemas and all tables
@@ -510,6 +512,8 @@ python -m http.server 5500 --directory frontend
 
 Open **http://localhost:5500** in Chrome, Edge, Firefox or Safari.
 
+> **Look and feel:** the brand colours are deep purple `#400080` and yellow `#ffcc00`; English text uses *Plus Jakarta Sans* and Arabic text *IBM Plex Sans Arabic* (both from Google Fonts). The moon/sun button in the header switches between light and dark mode; the choice is remembered in the browser (until then the device setting is used). All colours are defined once in `frontend/css/theme.css`, so pages keep using normal Tailwind classes (`bg-surface`, `text-slate-600`, `bg-brand-600 text-on-brand` …) and both modes follow automatically; avoid hard-coded colours such as `bg-white` or hex values. The interface is in English; any Arabic text people write (club details, answers, comments) is detected automatically and shown right-to-left.
+>
 > **QR check-in camera:** browsers only allow camera access on `localhost` or HTTPS. Use `http://localhost:5500` (not your IP address) when testing the scanner. A phone on the same Wi-Fi opening `http://<your-ip>:5500` will **not** get camera access over plain HTTP; use manual ticket-code entry there, or serve the frontend over HTTPS. The scanner uses the browser's built-in `BarcodeDetector` when available (Chrome/Edge on Android) and otherwise the `jsQR` library; only the decoded ticket code is sent to the Attendance service.
 >
 > **Trying check-in with the demo data:** check-in opens at most 60 minutes before an event starts, so create an event that starts in a few minutes (Manage events), publish it, register a student, then use **Run check-in** on the event page.

@@ -4,20 +4,26 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Event · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-4xl px-4 py-10">
-    <a href="/pages/events.html" class="text-sm font-medium text-indigo-600 hover:underline">← All events</a>
+    <a href="/pages/events.html" class="text-sm font-medium text-brand-600 hover:underline">← All events</a>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
 
-    <article id="event" class="mt-4 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <article id="event" class="mt-4 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       <div class="flex flex-wrap items-center gap-2">
         <span id="status"></span>
-        <span id="club-name" class="text-sm font-medium text-indigo-700"></span>
+        <span id="club-name" class="text-sm font-medium text-brand-700"></span>
       </div>
       <h1 id="title" class="mt-2 text-2xl font-semibold"></h1>
       <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
@@ -30,13 +36,13 @@
     </article>
 
     <!-- Seats + the student's own registration -->
-    <section id="registration-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="registration-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="font-semibold">Seats</h2>
           <p id="seats-text" class="mt-1 text-sm text-slate-600"></p>
           <div class="mt-2 h-2 w-56 max-w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-            <div id="seats-bar" class="h-full rounded-full bg-indigo-500" style="width:0%"></div>
+            <div id="seats-bar" class="h-full rounded-full bg-brand-500" style="width:0%"></div>
           </div>
         </div>
         <div id="registration-actions" class="flex flex-wrap items-center gap-2"></div>
@@ -44,20 +50,20 @@
     </section>
 
     <!-- Post-event feedback (students who attended) -->
-    <section id="feedback" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="feedback" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       <h2 class="font-semibold">Your feedback</h2>
       <div id="feedback-body" class="mt-3"></div>
     </section>
 
     <!-- Organiser tools: only shown to the club's President / Committee Leaders and admins -->
     <section id="organiser" class="mt-6 hidden space-y-6">
-      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
         <h2 class="font-semibold">Organiser actions</h2>
         <div class="mt-4 flex flex-wrap gap-2">
           <a id="edit-link" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Edit event</a>
           <a id="feedback-link" class="hidden rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Feedback &amp; report</a>
-          <a id="checkin-link" class="hidden rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Run check-in</a>
-          <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700">Publish</button>
+          <a id="checkin-link" class="hidden rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Run check-in</a>
+          <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:brightness-110">Publish</button>
           <button id="show-cancel-btn" class="hidden rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel event…</button>
         </div>
         <form id="cancel-form" class="mt-4 hidden space-y-3 rounded-lg border border-red-200 bg-red-50 p-4">
@@ -65,13 +71,13 @@
           <input id="cancel-reason-input" maxlength="500" class="block w-full rounded-lg border border-red-200 px-3 py-2" />
           <p class="text-xs text-red-800">All resources booked for this event will be released. This can't be undone.</p>
           <div class="flex gap-2">
-            <button class="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">Confirm cancellation</button>
+            <button class="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:brightness-110">Confirm cancellation</button>
             <button type="button" id="hide-cancel-btn" class="rounded-lg px-3 py-2 text-sm">Keep event</button>
           </div>
         </form>
       </div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
         <h2 class="font-semibold">Booked resources</h2>
         <p class="mt-1 text-sm text-slate-500">Resources are reserved for the event's full time and move automatically if the time changes.</p>
         <ul id="booking-list" class="mt-4 divide-y divide-slate-100"></ul>
@@ -80,18 +86,18 @@
           <select id="resource-select" required class="w-full rounded-lg border border-slate-300 px-3 py-2 sm:flex-1"></select>
           <label for="booking-notes" class="sr-only">Notes</label>
           <input id="booking-notes" maxlength="500" placeholder="Notes (optional)" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 sm:mt-0 sm:flex-1" />
-          <button class="mt-2 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 sm:mt-0 sm:w-auto">Book</button>
+          <button class="mt-2 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 sm:mt-0 sm:w-auto">Book</button>
         </form>
       </div>
 
       <!-- Certificates (after the event has ended) -->
-      <div id="certificates-card" class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div id="certificates-card" class="hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="font-semibold">Certificates</h2>
             <p class="mt-1 text-sm text-slate-600">Finalise attendance and email each verified attendee their PDF certificate at their registered address. Running it again only sends what hasn't been sent yet.</p>
           </div>
-          <button id="issue-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">Issue &amp; email certificates</button>
+          <button id="issue-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Issue &amp; email certificates</button>
         </div>
         <p id="cert-summary" class="mt-3 text-sm text-slate-700" aria-live="polite"></p>
         <div class="mt-3 overflow-x-auto">
@@ -105,7 +111,7 @@
         </div>
       </div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">Registrations</h2>
           <label class="flex items-center gap-2 text-sm text-slate-600">
@@ -297,7 +303,7 @@
           } else if (registration) {
             actions.innerHTML = `
               <span class="rounded-full bg-green-50 px-3 py-1 text-sm font-medium text-green-800 ring-1 ring-green-200">You're registered</span>
-              <a href="/pages/my-tickets.html?show=${registration.id}" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">View ticket</a>
+              <a href="/pages/my-tickets.html?show=${registration.id}" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">View ticket</a>
               ${new Date(event.start_time) > new Date()
                 ? `<button data-cancel-registration="${registration.id}" class="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel registration</button>`
                 : ""}`;
@@ -307,7 +313,7 @@
           } else if (seats.is_full) {
             actions.innerHTML = `<span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-600">Event full</span>`;
           } else {
-            actions.innerHTML = `<button id="register-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">Register</button>`;
+            actions.innerHTML = `<button id="register-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Register</button>`;
           }
         } catch (err) {
           showAlert(alertBox, err.message);
@@ -329,7 +335,7 @@
               ${[1, 2, 3, 4, 5].map((n) => `
                 <label class="cursor-pointer">
                   <input type="radio" name="${name}" value="${n}" class="peer sr-only" ${required ? "required" : ""} />
-                  <span data-star="${n}" class="block rounded-md px-1 text-3xl text-slate-300 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400" title="${n} star${n > 1 ? "s" : ""}">★</span>
+                  <span data-star="${n}" class="block rounded-md px-1 text-3xl text-slate-300 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400" title="${n} star${n > 1 ? "s" : ""}">★</span>
                   <span class="sr-only">${n} star${n > 1 ? "s" : ""}</span>
                 </label>`).join("")}
             </div>
@@ -380,7 +386,7 @@
                 <label for="fb-comment" class="block text-sm font-medium">Comment <span class="font-normal text-slate-500">(optional, shared anonymously)</span></label>
                 <textarea id="fb-comment" rows="3" maxlength="2000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
               </div>
-              <button class="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Submit feedback</button>
+              <button class="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Submit feedback</button>
               <p class="mt-2 text-xs text-slate-500">You can submit feedback once.</p>
             </form>`;
           document.getElementById("feedback-form").addEventListener("submit", async (e) => {

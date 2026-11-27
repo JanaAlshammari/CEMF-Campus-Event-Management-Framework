@@ -92,7 +92,8 @@ DEMO_CLUBS: list[dict] = [
     {
         "name": "Debate Club",
         "description": "Sharpen your public speaking and critical thinking skills.",
-        "activities": "Weekly debates, inter-university tournaments, speaking workshops.",
+        # Arabic demo content: shows right-to-left text next to the English interface
+        "activities": "مناظرات أسبوعية، بطولات بين الجامعات، وورش عمل في فن الخطابة.",
         "founded_year": 2012,
         "college": "Deanship of Student Affairs",
         "department": "",
@@ -101,6 +102,11 @@ DEMO_CLUBS: list[dict] = [
                 "year": 2023,
                 "title": "Semi-finalists, inter-university debate league",
                 "description": "",
+            },
+            {
+                "year": 2024,
+                "title": "المركز الأول في بطولة المناظرات الطلابية",
+                "description": "فاز فريق النادي على ١٢ جامعة في البطولة الوطنية.",
             },
         ],
         "leadership_history": [],

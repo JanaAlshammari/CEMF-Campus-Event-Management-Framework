@@ -181,36 +181,99 @@ function renderHeader() {
     .map(([label, href]) => {
       const active = href === current || (href === "/pages/admin.html" && adminPages.includes(current));
       return `<a href="${href}" ${active ? 'aria-current="page"' : ""}
-        class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
+        class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-accent font-semibold text-on-accent" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
     })
     .join("");
 
-  const right = user
+  const themeButton = `
+    <button id="theme-btn" type="button" class="grid h-9 w-9 place-items-center rounded-lg text-slate-700 hover:bg-slate-100"
+      aria-label="Dark mode" aria-pressed="${cemfTheme.current() === "dark"}" title="Switch between light and dark mode">
+      <svg class="h-5 w-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="hidden h-5 w-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>`;
+
+  const right = themeButton + (user
     ? `<span class="hidden text-sm text-slate-600 md:inline">${escapeHtml(user.full_name)}
-         <span class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">${roleLabel}</span>
+         <span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${roleLabel}</span>
        </span>
        <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
     : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
-       <a href="/pages/register.html" class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Sign up</a>`;
+       <a href="/pages/register.html" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Sign up</a>`);
 
   header.innerHTML = `
     <nav class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-      <a href="/index.html" class="flex items-center gap-2 font-semibold text-slate-900">
-        <span class="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-sm font-bold text-white">C</span>
-        <span>CEMF</span>
+      <a href="/index.html" class="flex shrink-0 items-center rounded-lg" aria-label="CEMF home">
+        <img src="/assets/logo.png" alt="CEMF" width="117" height="38" class="h-[38px] w-auto dark:hidden" />
+        <img src="/assets/logo-dark.png" alt="CEMF" width="117" height="38" class="hidden h-[38px] w-auto dark:block" />
       </a>
       <div class="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">${nav}</div>
       <div class="flex items-center gap-2">${right}</div>
     </nav>`;
   document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
+  const themeBtn = document.getElementById("theme-btn");
+  themeBtn.addEventListener("click", () => {
+    cemfTheme.toggle();
+    themeBtn.setAttribute("aria-pressed", String(cemfTheme.current() === "dark"));
+  });
+}
+
+// ---------------------------------------------------------------- Arabic / English text
+
+// Text written by people (club names, descriptions, comments, answers ...) can be Arabic or
+// English. Any element whose own text contains Arabic gets dir="auto", so it reads and
+// aligns right-to-left while the English interface around it stays left-to-right. Text
+// fields get dir="auto" too, so typing Arabic switches the field to right-to-left.
+const RTL_CHARS = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const TEXT_FIELDS = 'textarea, input:not([type]), input[type="text"], input[type="search"]';
+
+function markBidi(rootNode) {
+  if (rootNode.nodeType === Node.TEXT_NODE) {
+    const parent = rootNode.parentElement;
+    if (!parent || !RTL_CHARS.test(rootNode.data) || parent.hasAttribute("dir")
+        || ["HTML", "BODY", "SCRIPT", "STYLE", "TEXTAREA", "OPTION", "TITLE"].includes(parent.tagName)) {
+      if (parent && ["OPTION", "TEXTAREA"].includes(parent.tagName) && RTL_CHARS.test(rootNode.data)) {
+        parent.setAttribute("dir", "auto");
+      }
+      return;
+    }
+    const mixed = [...parent.childNodes].some((n) => n !== rootNode
+      && (n.nodeType === Node.ELEMENT_NODE || n.textContent.trim()));
+    if (mixed) {
+      // Arabic next to an English label ("Activities: ..."): isolate just the Arabic part
+      // so its punctuation and word order stay right-to-left inside the English line.
+      const bdi = document.createElement("bdi");
+      bdi.setAttribute("dir", "auto");
+      parent.replaceChild(bdi, rootNode);
+      bdi.appendChild(rootNode);
+    } else {
+      parent.setAttribute("dir", "auto");
+    }
+    return;
+  }
+  if (rootNode.nodeType !== Node.ELEMENT_NODE) return;
+  if (rootNode.matches(TEXT_FIELDS) && !rootNode.hasAttribute("dir")) rootNode.setAttribute("dir", "auto");
+  rootNode.querySelectorAll(TEXT_FIELDS).forEach((f) => f.hasAttribute("dir") || f.setAttribute("dir", "auto"));
+  const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (RTL_CHARS.test(n.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) markBidi(n);
+}
+
+function installBidiSupport() {
+  markBidi(document.body);
+  new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "characterData") markBidi(r.target);
+      else r.addedNodes.forEach(markBidi);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
 // Accessibility helpers shared by every page: a "skip to content" link for keyboard
-// and screen-reader users, and a clearly visible focus outline.
+// and screen-reader users (the focus outline itself lives in /css/theme.css).
 function installAccessibilityHelpers() {
   const style = document.createElement("style");
   style.textContent = `
-    :focus-visible { outline: 3px solid #4f46e5; outline-offset: 2px; }
     #main:focus { outline: none; }
     @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }`;
   document.head.appendChild(style);
@@ -218,13 +281,14 @@ function installAccessibilityHelpers() {
     const skip = document.createElement("a");
     skip.href = "#main";
     skip.textContent = "Skip to main content";
-    skip.className = "sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:text-indigo-700 focus:shadow";
+    skip.className = "sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-medium focus:text-brand-700 focus:shadow";
     document.body.prepend(skip);
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   installAccessibilityHelpers();
+  installBidiSupport();
   renderHeader();
   if (cemfAuth.isLoggedIn()) {
     cemfAuth.refreshProfile().then(renderHeader).catch(() => {});

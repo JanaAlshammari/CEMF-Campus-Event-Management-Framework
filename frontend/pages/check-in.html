@@ -4,14 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Check-in · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
-    <a id="back-link" href="/pages/events.html" class="text-sm font-medium text-indigo-600 hover:underline">← Back to event</a>
+    <a id="back-link" href="/pages/events.html" class="text-sm font-medium text-brand-600 hover:underline">← Back to event</a>
     <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Check-in</h1>
@@ -19,8 +25,8 @@
       </div>
       <div class="flex items-center gap-2">
         <span id="state-badge"></span>
-        <button id="open-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700">Open check-in</button>
-        <button id="close-btn" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">Close check-in</button>
+        <button id="open-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:brightness-110">Open check-in</button>
+        <button id="close-btn" class="hidden rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50">Close check-in</button>
       </div>
     </div>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
@@ -30,34 +36,34 @@
         <!-- Result of the last scan -->
         <div id="result" class="hidden rounded-2xl border-2 p-5" role="status" aria-live="assertive"></div>
 
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div class="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-xl bg-slate-900">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
+          <div class="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-xl bg-[#0f0b17]">
             <video id="video" class="h-full w-full object-cover" playsinline muted></video>
             <div class="pointer-events-none absolute inset-[18%] rounded-2xl border-4 border-white/70"></div>
-            <p id="camera-hint" class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-slate-300">Camera is off</p>
+            <p id="camera-hint" class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/80">Camera is off</p>
           </div>
           <div class="mt-4 flex flex-wrap justify-center gap-2">
-            <button id="camera-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Start camera</button>
+            <button id="camera-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Start camera</button>
           </div>
           <p class="mt-2 text-center text-xs text-slate-500">Point the camera at the student's QR ticket. Only the ticket code is sent to the server.</p>
         </div>
 
-        <form id="manual-form" class="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row">
+        <form id="manual-form" class="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:flex-row">
           <label for="manual-code" class="sr-only">Ticket code</label>
           <input id="manual-code" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="Or type the ticket code, e.g. K7QX-9MPA-3TRZ"
                  class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono uppercase sm:flex-1" />
-          <button class="rounded-lg border border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">Check in</button>
+          <button class="rounded-lg border border-brand-600 px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">Check in</button>
         </form>
       </section>
 
       <aside class="space-y-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <h2 class="text-sm font-medium text-slate-500">Checked in</h2>
           <p class="mt-1 text-4xl font-semibold"><span id="count-in">0</span><span class="text-xl font-normal text-slate-500"> / <span id="count-registered">0</span></span></p>
           <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div id="count-bar" class="h-full rounded-full bg-green-500" style="width:0%"></div></div>
           <p id="count-detail" class="mt-2 text-xs text-slate-500"></p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <h2 class="font-semibold">Recent check-ins</h2>
           <ul id="recent" class="mt-3 divide-y divide-slate-100 text-sm"></ul>
         </div>

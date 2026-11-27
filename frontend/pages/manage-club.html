@@ -4,32 +4,38 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Manage club · CEMF</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Manage club</h1>
-        <p class="text-slate-600">Profile, membership applications and members. <a id="feedback-link" class="font-medium text-indigo-600 hover:underline">Club feedback report →</a></p>
+        <p class="text-slate-600">Profile, membership applications and members. <a id="feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a></p>
       </div>
       <div>
         <label for="club-select" class="block text-sm font-medium">Club</label>
-        <select id="club-select" class="mt-1 min-w-[14rem] rounded-lg border border-slate-300 bg-white px-3 py-2"></select>
+        <select id="club-select" class="mt-1 min-w-[14rem] rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
       </div>
     </div>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
-    <p id="no-clubs" class="mt-6 hidden rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
+    <p id="no-clubs" class="mt-6 hidden rounded-lg border border-slate-200 bg-surface p-6 text-sm text-slate-600">
       You aren't the President of any club. Club Presidents manage their club's profile and members here.
     </p>
 
     <div id="workspace" class="mt-6 hidden space-y-6">
       <!-- Tabs -->
       <div role="tablist" aria-label="Club management" class="flex gap-1 overflow-x-auto border-b border-slate-200">
-        <button role="tab" id="tab-applications" aria-controls="panel-applications" aria-selected="true" data-tab="applications" class="whitespace-nowrap border-b-2 border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700">Applications <span id="pending-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
+        <button role="tab" id="tab-applications" aria-controls="panel-applications" aria-selected="true" data-tab="applications" class="whitespace-nowrap border-b-2 border-brand-600 px-4 py-2 text-sm font-medium text-brand-700">Applications <span id="pending-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
         <button role="tab" id="tab-members" aria-controls="panel-members" aria-selected="false" data-tab="members" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Members</button>
         <button role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected="false" data-tab="profile" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Profile</button>
       </div>
@@ -39,7 +45,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">Membership applications</h2>
           <label for="app-filter" class="sr-only">Show</label>
-          <select id="app-filter" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+          <select id="app-filter" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm">
             <option value="pending">Pending</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
           </select>
         </div>
@@ -50,7 +56,7 @@
       <section id="panel-members" role="tabpanel" aria-labelledby="tab-members" hidden>
         <h2 class="font-semibold">Members</h2>
         <p class="mt-1 text-sm text-slate-600">Committee Leaders can create events, book resources, run check-in and see reports for this club.</p>
-        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
             <caption class="sr-only">Club members and their roles</caption>
             <thead class="bg-slate-50 text-left text-slate-500">
@@ -64,7 +70,7 @@
       <!-- Profile -->
       <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
        <div class="grid gap-6 lg:grid-cols-[1fr_18rem]">
-        <form id="profile-form" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" novalidate>
+        <form id="profile-form" class="space-y-4 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" novalidate>
           <h2 class="font-semibold">Club profile</h2>
           <div id="profile-alert" role="alert" hidden></div>
           <div>
@@ -98,29 +104,29 @@
             <legend class="text-sm font-medium">Achievements &amp; milestones</legend>
             <p class="text-xs text-slate-500">Newest first. Shown on the club's public profile.</p>
             <ul id="achievement-rows" class="mt-2 space-y-2"></ul>
-            <button type="button" id="add-achievement" class="mt-2 text-sm font-medium text-indigo-600 hover:underline">+ Add achievement</button>
+            <button type="button" id="add-achievement" class="mt-2 text-sm font-medium text-brand-600 hover:underline">+ Add achievement</button>
           </fieldset>
 
           <fieldset>
             <legend class="text-sm font-medium">Past leaders</legend>
             <p class="text-xs text-slate-500">Including leaders from before the club used CEMF. When a president is replaced in CEMF, they're added here automatically.</p>
             <ul id="history-rows" class="mt-2 space-y-2"></ul>
-            <button type="button" id="add-history" class="mt-2 text-sm font-medium text-indigo-600 hover:underline">+ Add past leader</button>
+            <button type="button" id="add-history" class="mt-2 text-sm font-medium text-brand-600 hover:underline">+ Add past leader</button>
           </fieldset>
 
           <div class="flex flex-wrap items-center gap-3">
-            <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Save profile</button>
-            <a id="view-profile" class="text-sm font-medium text-indigo-600 hover:underline">View public profile</a>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Save profile</button>
+            <a id="view-profile" class="text-sm font-medium text-brand-600 hover:underline">View public profile</a>
           </div>
         </form>
 
         <div class="space-y-6">
-          <form id="logo-form" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <form id="logo-form" class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
             <h2 class="font-semibold">Logo</h2>
-            <div id="logo-preview" class="mt-3 grid h-28 w-28 place-items-center overflow-hidden rounded-xl bg-indigo-50 text-3xl font-semibold text-indigo-700"></div>
+            <div id="logo-preview" class="mt-3 grid h-28 w-28 place-items-center overflow-hidden rounded-xl bg-brand-50 text-3xl font-semibold text-brand-700"></div>
             <label for="logo-file" class="mt-3 block text-sm font-medium">Upload PNG or JPEG (max 2 MB)</label>
-            <input id="logo-file" type="file" accept="image/png,image/jpeg" class="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-indigo-700" />
-            <button class="mt-3 rounded-lg border border-indigo-600 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">Upload logo</button>
+            <input id="logo-file" type="file" accept="image/png,image/jpeg" class="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700" />
+            <button class="mt-3 rounded-lg border border-brand-600 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">Upload logo</button>
           </form>
 
           <!-- Admin only -->
@@ -130,9 +136,9 @@
               <label for="president-search" class="block text-sm font-medium">Assign president</label>
               <input id="president-search" list="student-options" placeholder="Search students by name or email" class="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
               <datalist id="student-options"></datalist>
-              <button class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700">Make president</button>
+              <button class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:brightness-110">Make president</button>
             </form>
-            <button id="toggle-active" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"></button>
+            <button id="toggle-active" class="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50"></button>
           </div>
         </div>
        </div>
@@ -160,8 +166,8 @@
           const active = tab.dataset.tab === name;
           tab.setAttribute("aria-selected", String(active));
           tab.tabIndex = active ? 0 : -1;
-          tab.classList.toggle("border-indigo-600", active);
-          tab.classList.toggle("text-indigo-700", active);
+          tab.classList.toggle("border-brand-600", active);
+          tab.classList.toggle("text-brand-700", active);
           tab.classList.toggle("border-transparent", !active);
           tab.classList.toggle("text-slate-600", !active);
           document.getElementById(`panel-${tab.dataset.tab}`).hidden = !active;
@@ -192,7 +198,7 @@
           }
           list.innerHTML = apps.length
             ? apps.map((a) => `
-                <li class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <li class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
                   <div class="min-w-0">
                     <p class="font-medium">${escapeHtml(a.user.full_name)} <span class="text-sm font-normal text-slate-500">${escapeHtml(a.user.email)}</span></p>
                     <p class="text-xs text-slate-500">Applied ${escapeHtml(formatDateTime(a.created_at))}${a.decided_at ? " · decided " + escapeHtml(formatDateTime(a.decided_at)) : ""}</p>
@@ -200,7 +206,7 @@
                   </div>
                   ${a.status === "pending" ? `
                     <div class="flex gap-2">
-                      <button data-decide="accepted" data-id="${a.id}" data-name="${escapeHtml(a.user.full_name)}" class="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700">Accept</button>
+                      <button data-decide="accepted" data-id="${a.id}" data-name="${escapeHtml(a.user.full_name)}" class="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:brightness-110">Accept</button>
                       <button data-decide="rejected" data-id="${a.id}" data-name="${escapeHtml(a.user.full_name)}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50">Reject</button>
                     </div>` : statusBadge(a.status === "accepted" ? "published" : "cancelled", a.status === "accepted" ? "Accepted" : "Rejected")}
                 </li>`).join("")
@@ -233,7 +239,7 @@
           rows.innerHTML = members.length
             ? members.map((m) => {
                 const action = m.club_role === "member"
-                  ? `<button data-role="committee_leader" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 text-indigo-700 hover:bg-indigo-50">Make Committee Leader</button>`
+                  ? `<button data-role="committee_leader" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Make Committee Leader</button>`
                   : m.club_role === "committee_leader"
                     ? `<button data-role="member" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Remove leader role</button>`
                     : "";

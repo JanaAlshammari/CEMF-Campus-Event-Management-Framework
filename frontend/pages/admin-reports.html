@@ -4,35 +4,41 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Reports · CEMF Admin</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
-    <a href="/pages/admin.html" class="text-sm font-medium text-indigo-600 hover:underline">← Administration</a>
+    <a href="/pages/admin.html" class="text-sm font-medium text-brand-600 hover:underline">← Administration</a>
     <h1 class="mt-3 text-3xl font-semibold tracking-tight">Feedback reports</h1>
     <p class="mt-1 text-slate-600">Event feedback across all clubs.</p>
     <div id="page-alert" role="alert" class="mt-6" hidden></div>
 
     <div id="report" class="hidden">
       <div class="mt-6 grid gap-4 sm:grid-cols-3">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Average rating (all responses)</p>
           <p class="mt-1 text-4xl font-semibold"><span id="avg">–</span><span class="text-lg font-normal text-slate-500"> / 5</span></p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Responses</p>
           <p id="responses" class="mt-1 text-4xl font-semibold">0</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <p class="text-sm text-slate-500">Events with a survey</p>
           <p id="surveys" class="mt-1 text-4xl font-semibold">0</p>
         </div>
       </div>
 
-      <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="mt-6 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         <h2 class="font-semibold">Rating distribution</h2>
         <div id="distribution" class="mt-4 space-y-2"></div>
       </div>
@@ -40,7 +46,7 @@
       <div class="mt-6">
         <h2 class="font-semibold">By club</h2>
         <p class="text-sm text-slate-500">Trend compares each club's latest 3 events with the 3 before them; a drop of half a star or more is flagged. Declining clubs are listed first.</p>
-        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
             <caption class="sr-only">Feedback per club</caption>
             <thead class="bg-slate-50 text-left text-slate-500">
@@ -55,9 +61,9 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">By event</h2>
           <label for="club-filter" class="sr-only">Club</label>
-          <select id="club-filter" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"><option value="">All clubs</option></select>
+          <select id="club-filter" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm"><option value="">All clubs</option></select>
         </div>
-        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-left text-slate-500">
               <tr><th class="px-4 py-3 font-medium">Event</th><th class="px-4 py-3 font-medium">Club</th><th class="px-4 py-3 font-medium">Ended</th><th class="px-4 py-3 text-right font-medium">Responses</th><th class="px-4 py-3 text-right font-medium">Average</th></tr>
@@ -83,7 +89,7 @@
         document.getElementById("rows").innerHTML = events.length
           ? events.map((e) => `
               <tr>
-                <td class="px-4 py-3"><a href="/pages/feedback.html?event_id=${e.event_id}" class="font-medium text-indigo-700 hover:underline">${escapeHtml(e.event_title)}</a></td>
+                <td class="px-4 py-3"><a href="/pages/feedback.html?event_id=${e.event_id}" class="font-medium text-brand-700 hover:underline">${escapeHtml(e.event_title)}</a></td>
                 <td class="px-4 py-3">${escapeHtml(e.club_name)}</td>
                 <td class="whitespace-nowrap px-4 py-3 text-slate-600">${escapeHtml(formatDateTime(e.event_end))}</td>
                 <td class="px-4 py-3 text-right">${e.response_count}</td>
@@ -127,7 +133,7 @@
                 const change = c.trend.change !== null ? ` (${c.trend.change > 0 ? "+" : ""}${c.trend.change})` : "";
                 return `
                   <tr>
-                    <td class="px-4 py-3"><a href="/pages/club-feedback.html?club_id=${c.club_id}" class="font-medium text-indigo-700 hover:underline">${escapeHtml(c.club_name)}</a></td>
+                    <td class="px-4 py-3"><a href="/pages/club-feedback.html?club_id=${c.club_id}" class="font-medium text-brand-700 hover:underline">${escapeHtml(c.club_name)}</a></td>
                     <td class="px-4 py-3 text-right">${c.survey_count}</td>
                     <td class="px-4 py-3 text-right">${c.response_count}</td>
                     <td class="px-4 py-3 text-right font-medium">${c.average_rating ?? "–"}</td>

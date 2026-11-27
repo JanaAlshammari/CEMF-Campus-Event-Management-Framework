@@ -1,0 +1,181 @@
+/*
+ * CEMF theme: brand colours, light/dark palettes and fonts.
+ *
+ * Every colour used by the Tailwind classes (slate, brand, red, green, amber, surface ...)
+ * is a CSS variable holding "R G B" channels, so one class such as `bg-surface` or
+ * `text-slate-600` works in both modes: the `dark` class on <html> swaps the values.
+ * Brand: deep purple #400080 and yellow #ffcc00.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* page and card backgrounds */
+  --surface: 255 255 255;
+
+  /* neutral text, borders and fills (Tailwind slate) */
+  --slate-50: 248 250 252;
+  --slate-100: 241 245 249;
+  --slate-200: 226 232 240;
+  --slate-300: 203 213 225;
+  --slate-400: 148 163 184;
+  --slate-500: 100 116 139;
+  --slate-600: 71 85 105;
+  --slate-700: 51 65 85;
+  --slate-800: 30 41 59;
+  --slate-900: 15 23 42;
+  --slate-950: 2 6 23;
+
+  /* brand purple: 600 is #400080 (primary buttons, links) */
+  --brand-50: 246 240 252;
+  --brand-100: 237 224 249;
+  --brand-200: 219 194 242;
+  --brand-300: 191 148 230;
+  --brand-400: 154 91 214;
+  --brand-500: 116 38 194;
+  --brand-600: 64 0 128;
+  --brand-700: 51 0 102;
+  --brand-800: 42 0 85;
+  --brand-900: 32 0 64;
+  --brand-950: 20 0 42;
+  --on-brand: 255 255 255; /* text on a brand-600 button */
+
+  /* brand yellow #ffcc00: active navigation, highlights (always with dark purple text) */
+  --accent: 255 204 0;
+  --on-accent: 42 0 85;
+
+  /* status colours (Tailwind red / green / amber) */
+  --red-50: 254 242 242;
+  --red-100: 254 226 226;
+  --red-200: 254 202 202;
+  --red-300: 252 165 165;
+  --red-400: 248 113 113;
+  --red-500: 239 68 68;
+  --red-600: 220 38 38;
+  --red-700: 185 28 28;
+  --red-800: 153 27 27;
+  --red-900: 127 29 29;
+  --green-50: 240 253 244;
+  --green-100: 220 252 231;
+  --green-200: 187 247 208;
+  --green-300: 134 239 172;
+  --green-400: 74 222 128;
+  --green-500: 34 197 94;
+  --green-600: 22 163 74;
+  --green-700: 21 128 61;
+  --green-800: 22 101 52;
+  --green-900: 20 83 45;
+  --amber-50: 255 251 235;
+  --amber-100: 254 243 199;
+  --amber-200: 253 230 138;
+  --amber-300: 252 211 77;
+  --amber-400: 251 191 36;
+  --amber-500: 245 158 11;
+  --amber-600: 217 119 6;
+  --amber-700: 180 83 9;
+  --amber-800: 146 64 14;
+  --amber-900: 120 53 15;
+
+  --focus: 64 0 128;
+
+  /* charts */
+  --series: #400080;
+  --grid: rgb(var(--slate-200));
+  --axis-text: rgb(var(--slate-500));
+}
+
+/* Dark mode: purple-tinted dark surfaces, light text, yellow as the primary action colour. */
+:root.dark {
+  color-scheme: dark;
+
+  --surface: 24 19 33;
+
+  --slate-50: 15 11 23;
+  --slate-100: 39 32 55;
+  --slate-200: 54 45 75;
+  --slate-300: 78 67 104;
+  --slate-400: 125 115 150;
+  --slate-500: 166 157 186;
+  --slate-600: 190 182 206;
+  --slate-700: 212 206 222;
+  --slate-800: 230 226 236;
+  --slate-900: 244 242 247;
+  --slate-950: 251 250 252;
+
+  --brand-50: 40 27 62;
+  --brand-100: 52 35 82;
+  --brand-200: 76 52 116;
+  --brand-300: 112 84 162;
+  --brand-400: 168 140 218;
+  --brand-500: 198 178 238;
+  --brand-600: 255 204 0;
+  --brand-700: 255 216 77;
+  --brand-800: 255 227 128;
+  --brand-900: 255 240 191;
+  --brand-950: 255 248 224;
+  --on-brand: 32 0 64;
+
+  --red-50: 45 18 22;
+  --red-100: 60 23 28;
+  --red-200: 96 34 42;
+  --red-300: 140 48 58;
+  --red-700: 252 165 165;
+  --red-800: 254 202 202;
+  --red-900: 254 226 226;
+  --green-50: 13 33 23;
+  --green-100: 17 48 31;
+  --green-200: 26 74 48;
+  --green-300: 35 107 68;
+  --green-700: 134 239 172;
+  --green-800: 187 247 208;
+  --green-900: 220 252 231;
+  --amber-50: 42 29 7;
+  --amber-100: 58 40 10;
+  --amber-200: 90 61 15;
+  --amber-300: 124 84 20;
+  --amber-700: 252 211 77;
+  --amber-800: 253 230 138;
+  --amber-900: 254 243 199;
+
+  --focus: 255 204 0;
+  --series: #ffcc00;
+}
+
+/* Fonts: Plus Jakarta Sans for Latin text; the browser falls back to IBM Plex Sans Arabic
+   for every Arabic character, so mixed English/Arabic lines look consistent. */
+html {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+}
+:lang(ar),
+[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Arabic blocks (dir="auto" resolves to RTL) align to the right edge and read naturally. */
+[dir="auto"]:dir(rtl) {
+  text-align: start;
+  line-height: 1.7;
+}
+
+/* Form fields without their own background class use the card colour in both modes
+   (zero specificity, so a Tailwind bg-* class on a field still wins). */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea) {
+  background-color: rgb(var(--surface));
+}
+
+body {
+  background-color: rgb(var(--slate-50));
+  color: rgb(var(--slate-900));
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+:focus-visible {
+  outline: 3px solid rgb(var(--focus));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+}
