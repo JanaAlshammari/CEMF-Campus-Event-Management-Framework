@@ -39,4 +39,7 @@ class ClubAccessInfo(BaseModel):
     membership_status: str | None
     club_role: ClubRole | None = Field(description="Only set for accepted members")
     can_manage_events: bool = Field(description="Admin, president or committee leader")
+    can_review_applications: bool = Field(
+        default=False, description="Admin, president or committee leader"
+    )
     can_manage_club: bool = Field(description="Admin or president")

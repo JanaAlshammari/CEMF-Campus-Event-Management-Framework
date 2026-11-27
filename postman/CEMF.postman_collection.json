@@ -518,6 +518,33 @@
           ]
         },
         {
+          "name": "Club application form (student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/clubs/{{club_id}}/application-form"
+            },
+            "description": "The 4 application questions in English and Arabic (the last is optional), the student's details prefilled from their profile, and `can_apply` / `blocked_reason`. Apply with `POST /clubs/{id}/applications` and `{\"answers\": {\"why_this_club\": \"...\", \"contribution\": \"...\", \"event_idea\": \"...\", \"about_you\": \"...\"}, \"save_to_profile\": false}`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Club members (roster)",
           "request": {
             "method": "GET",
@@ -777,6 +804,33 @@
               "raw": "{{club_url}}/api/v1/clubs/{{club_id}}/applications?status_filter=pending"
             },
             "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pending applications (committee leader)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/clubs/{{club_id}}/applications?status_filter=pending"
+            },
+            "description": "Committee leaders review applications too (members and roles stay with the president)."
           },
           "event": [
             {

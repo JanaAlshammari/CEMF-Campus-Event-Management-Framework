@@ -120,7 +120,7 @@
       if (m && m.status !== "rejected") {
         return `<span class="rounded-full px-3 py-1 text-xs font-medium ring-1 ${STATUS_STYLES[m.status]}">${statusLabel(m)}</span>`;
       }
-      return `<button data-apply="${club.id}" class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Apply to join</button>`;
+      return `<a href="/pages/apply.html?club=${club.id}" class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Apply to join</a>`;
     }
 
     function clubCard(club) {
@@ -261,20 +261,6 @@
         const on = await toggleFavorite(star, alertBox);
         if (on === false && state.favorites) loadClubs();  // un-favorited inside the Favorites view
         return;
-      }
-      const button = event.target.closest("[data-apply]");
-      if (!button) return;
-      button.disabled = true;
-      button.textContent = "Applying…";
-      try {
-        await api.post("club", `/clubs/${button.dataset.apply}/applications`, {});
-        showAlert(alertBox, "Application sent. The club president will review it.", "success");
-        await loadMemberships();
-        await loadClubs();
-      } catch (err) {
-        showAlert(alertBox, err.message);
-        button.disabled = false;
-        button.textContent = "Apply to join";
       }
     });
 

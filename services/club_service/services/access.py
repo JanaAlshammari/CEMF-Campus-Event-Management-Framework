@@ -6,6 +6,7 @@ Permission matrix (for one club):
 Permission             Admin   President  Committee Leader  Member
 =====================  ======  =========  ================  =====
 manage events          yes     yes        yes               no
+review applications    yes     yes        yes               no
 manage club / members  yes     yes        no                no
 =====================  ======  =========  ================  =====
 """
@@ -25,6 +26,7 @@ class ClubPermission(StrEnum):
     """Actions that require a club-scoped role."""
 
     MANAGE_EVENTS = "manage_events"
+    REVIEW_APPLICATIONS = "review_applications"
     MANAGE_CLUB = "manage_club"
 
 
@@ -51,6 +53,11 @@ class ClubAccess:
         return self.is_admin or self.club_role in (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER)
 
     @property
+    def can_review_applications(self) -> bool:
+        """Admins, presidents and committee leaders accept or reject applicants."""
+        return self.can_manage_events
+
+    @property
     def can_manage_club(self) -> bool:
         """Admins and presidents can edit the club and manage members."""
         return self.is_admin or self.club_role == ClubRole.PRESIDENT
@@ -59,6 +66,8 @@ class ClubAccess:
         """Return True if this access level grants `permission`."""
         if permission == ClubPermission.MANAGE_EVENTS:
             return self.can_manage_events
+        if permission == ClubPermission.REVIEW_APPLICATIONS:
+            return self.can_review_applications
         return self.can_manage_club
 
 

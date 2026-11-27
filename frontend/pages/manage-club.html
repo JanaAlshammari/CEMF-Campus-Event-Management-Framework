@@ -20,7 +20,7 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Manage club</h1>
-        <p class="text-slate-600">Profile, membership applications and members. <a id="feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a></p>
+        <p class="text-slate-600"><span id="page-scope">Profile, membership applications and members.</span> <a id="feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a></p>
       </div>
       <div>
         <label for="club-select" class="block text-sm font-medium">Club</label>
@@ -29,21 +29,24 @@
     </div>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
     <p id="no-clubs" class="mt-6 hidden rounded-lg border border-slate-200 bg-surface p-6 text-sm text-slate-600">
-      You aren't the President of any club. Club Presidents manage their club's profile and members here.
+      You aren't the President or a Committee Leader of any club. Presidents manage their club's profile and members here; presidents and committee leaders review membership applications.
     </p>
 
     <div id="workspace" class="mt-6 hidden space-y-6">
       <!-- Tabs -->
       <div role="tablist" aria-label="Club management" class="flex gap-1 overflow-x-auto border-b border-slate-200">
         <button role="tab" id="tab-applications" aria-controls="panel-applications" aria-selected="true" data-tab="applications" class="whitespace-nowrap border-b-2 border-brand-600 px-4 py-2 text-sm font-medium text-brand-700">Applications <span id="pending-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
-        <button role="tab" id="tab-members" aria-controls="panel-members" aria-selected="false" data-tab="members" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Members</button>
-        <button role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected="false" data-tab="profile" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Profile</button>
+        <button role="tab" id="tab-members" data-president-only aria-controls="panel-members" aria-selected="false" data-tab="members" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Members</button>
+        <button role="tab" id="tab-profile" data-president-only aria-controls="panel-profile" aria-selected="false" data-tab="profile" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Profile</button>
       </div>
 
       <!-- Applications -->
       <section id="panel-applications" role="tabpanel" aria-labelledby="tab-applications">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">Membership applications</h2>
+          <div>
+            <h2 class="font-semibold">Membership applications</h2>
+            <p class="text-sm text-slate-600">The president and committee leaders review applications. Whoever decides first is recorded.</p>
+          </div>
           <label for="app-filter" class="sr-only">Show</label>
           <select id="app-filter" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm">
             <option value="pending">Pending</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
@@ -157,11 +160,14 @@
       const select = document.getElementById("club-select");
       let club = null;
       let studentMatches = [];
+      let clubRoles = new Map();  // club id -> "admin" | "president" | "committee_leader"
+      const canManage = () => ["admin", "president"].includes(clubRoles.get(clubId()));
       const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader", member: "Member" };
       const clubId = () => Number(select.value);
 
       // ---------------------------------------------------------- tabs (keyboard accessible)
-      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const allTabs = [...document.querySelectorAll('[role="tab"]')];
+      let tabs = allTabs;
       function showTab(name) {
         for (const tab of tabs) {
           const active = tab.dataset.tab === name;
@@ -175,17 +181,62 @@
         }
         try { sessionStorage.setItem("cemf.manageClubTab", name); } catch { /* ignore */ }
       }
-      tabs.forEach((tab, i) => {
+      allTabs.forEach((tab) => {
         tab.addEventListener("click", () => showTab(tab.dataset.tab));
         tab.addEventListener("keydown", (e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const i = tabs.indexOf(tab);
           const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
           next.focus();
           showTab(next.dataset.tab);
         });
       });
 
+      // Committee leaders only review applications; members and the profile stay with the president.
+      function applyRoleToTabs() {
+        const manage = canManage();
+        for (const tab of allTabs) {
+          if (tab.hasAttribute("data-president-only")) {
+            tab.hidden = !manage;
+            if (!manage) document.getElementById(`panel-${tab.dataset.tab}`).hidden = true;
+          }
+        }
+        tabs = allTabs.filter((t) => !t.hidden);
+        document.getElementById("page-scope").textContent = manage
+          ? "Profile, membership applications and members."
+          : "Review membership applications as a Committee Leader.";
+        const current = allTabs.find((t) => t.getAttribute("aria-selected") === "true");
+        if (!current || current.hidden) showTab("applications");
+      }
+
       // ---------------------------------------------------------- applications
+      function applicantLine(d) {
+        const college = d.college_name ? (d.college_name_ar ? `${d.college_name} (${d.college_name_ar})` : d.college_name) : "";
+        const parts = [d.major, college, d.department].filter(Boolean);
+        const uid = d.university_id ? `University ID ${d.university_id}` : "";
+        const text = [parts.join(" · "), uid].filter(Boolean).join(" — ");
+        return text ? `<p class="text-sm text-slate-600">${escapeHtml(text)}</p>` : "";
+      }
+
+      // Answers to the application form; older applications only have a free-text motivation.
+      function applicationAnswers(a) {
+        if (!a.answers.length) {
+          return a.motivation ? `<p class="mt-2 whitespace-pre-line text-sm text-slate-700">${escapeHtml(a.motivation)}</p>` : "";
+        }
+        return `
+          <details class="mt-3 rounded-xl bg-slate-50 p-3" ${a.status === "pending" ? "open" : ""}>
+            <summary class="cursor-pointer text-sm font-medium text-brand-700">Application answers</summary>
+            <dl class="mt-2 space-y-3">
+              ${a.answers.map((x) => `
+                <div>
+                  <dt class="text-sm font-medium">${escapeHtml(x.question_en)}
+                    <span class="block font-normal text-slate-500" lang="ar" dir="rtl">${escapeHtml(x.question_ar)}</span></dt>
+                  <dd class="mt-1 whitespace-pre-line text-sm text-slate-800" dir="auto">${escapeHtml(x.answer)}</dd>
+                </div>`).join("")}
+            </dl>
+          </details>`;
+      }
+
       async function loadApplications() {
         const status = document.getElementById("app-filter").value;
         const list = document.getElementById("applications");
@@ -200,10 +251,11 @@
           list.innerHTML = apps.length
             ? apps.map((a) => `
                 <li class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
-                  <div class="min-w-0">
+                  <div class="min-w-0 flex-1">
                     <p class="font-medium"><a href="${profileHref(a.user.id)}" class="hover:underline" title="Open profile">${escapeHtml(a.user.full_name)}</a> <span class="text-sm font-normal text-slate-500">${escapeHtml(a.user.email)}</span></p>
-                    <p class="text-xs text-slate-500">Applied ${escapeHtml(formatDateTime(a.created_at))}${a.decided_at ? " · decided " + escapeHtml(formatDateTime(a.decided_at)) : ""}</p>
-                    ${a.motivation ? `<p class="mt-2 whitespace-pre-line text-sm text-slate-700">${escapeHtml(a.motivation)}</p>` : ""}
+                    ${applicantLine(a.applicant_details)}
+                    <p class="text-xs text-slate-500">Applied ${escapeHtml(formatDateTime(a.created_at))}${a.decided_at ? ` · ${a.status} ${escapeHtml(formatDateTime(a.decided_at))}${a.decided_by ? " by " + escapeHtml(a.decided_by.full_name) : ""}` : ""}</p>
+                    ${applicationAnswers(a)}
                   </div>
                   ${a.status === "pending" ? `
                     <div class="flex gap-2">
@@ -225,7 +277,7 @@
         try {
           await api.patch("club", `/clubs/${clubId()}/applications/${btn.dataset.id}`, { decision: btn.dataset.decide });
           showAlert(alertBox, `${btn.dataset.name} was ${btn.dataset.decide}.`, "success");
-          await Promise.all([loadApplications(), loadMembers()]);
+          await Promise.all([loadApplications(), canManage() ? loadMembers() : null]);
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -436,9 +488,10 @@
       async function loadClub() {
         document.getElementById("feedback-link").href = `/pages/club-feedback.html?club_id=${clubId()}`;
         try {
+          applyRoleToTabs();
           club = await api.get("club", `/clubs/${clubId()}`);
           renderProfile();
-          await Promise.all([loadApplications(), loadMembers()]);
+          await Promise.all([loadApplications(), canManage() ? loadMembers() : null]);
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -454,13 +507,14 @@
           await cemfAuth.refreshProfile();
           let clubs;
           if (cemfAuth.isAdmin()) {
-            clubs = (await api.get("club", "/clubs?include_inactive=true&limit=100")).items.map((c) => ({ id: c.id, name: c.name }));
+            clubs = (await api.get("club", "/clubs?include_inactive=true&limit=100")).items.map((c) => ({ id: c.id, name: c.name, role: "admin" }));
             document.getElementById("admin-tools").classList.remove("hidden");
           } else {
-            clubs = cemfAuth.managedClubs().filter((c) => c.club_role === "president").map((c) => ({ id: c.club_id, name: c.club_name }));
+            clubs = cemfAuth.managedClubs().map((c) => ({ id: c.club_id, name: c.club_name, role: c.club_role }));
           }
+          clubRoles = new Map(clubs.map((c) => [c.id, c.role]));
           if (!clubs.length) return document.getElementById("no-clubs").classList.remove("hidden");
-          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.role === "committee_leader" ? " (applications)" : ""}</option>`).join("");
           if (clubs.some((c) => String(c.id) === params.get("club_id"))) select.value = params.get("club_id");
           document.getElementById("workspace").classList.remove("hidden");
           let saved = null;

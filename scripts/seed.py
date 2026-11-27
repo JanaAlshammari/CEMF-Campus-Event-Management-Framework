@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from services.club_service.application_questions import APPLICATION_QUESTIONS
 from services.club_service.database import db as club_db
 from services.club_service.models import (
     Club,
@@ -327,22 +328,65 @@ def ensure_favorite(db: Session, user: User, club: Club) -> bool:
     return True
 
 
+# Demo answers for the pending application (English and Arabic, as students may write).
+DEMO_APPLICATION_ANSWERS: dict[str, str] = {
+    "why_this_club": "I enjoy programming and want to learn from other students through "
+    "the club's workshops and hackathons.",
+    "contribution": "Python and web development from my courses, and I can design posters "
+    "for the club's events.",
+    "event_idea": "ماراثون برمجة لمدة يوم واحد لطلاب السنة الأولى مع مرشدين من الأعضاء.",
+    "about_you": "I volunteered at my high school's science fair for two years.",
+}
+
+
+def demo_application(db: Session, user: User) -> tuple[list[dict], dict]:
+    """Application form answers and applicant details for a demo application."""
+    answers = [
+        {
+            "key": q.key,
+            "question_en": q.en,
+            "question_ar": q.ar,
+            "answer": DEMO_APPLICATION_ANSWERS[q.key],
+        }
+        for q in APPLICATION_QUESTIONS
+        if q.key in DEMO_APPLICATION_ANSWERS
+    ]
+    college = db.get(College, user.college_id) if user.college_id else None
+    details = {
+        "university_id": user.university_id,
+        "major": user.major,
+        "college_id": user.college_id,
+        "college_name": college.name if college else "",
+        "college_name_ar": college.name_ar if college else "",
+        "department": user.department,
+    }
+    return answers, details
+
+
 def ensure_membership(
     db: Session, user: User, club: Club, status: MembershipStatus, role: ClubRole
 ) -> bool:
-    """Create the membership unless the user already has one (any status) in this club."""
+    """Create the membership unless the user already has one (any status) in this club.
+
+    Pending applications get application-form answers so reviewers see a full example.
+    """
     exists = db.scalar(
         select(Membership.id).where(Membership.user_id == user.id, Membership.club_id == club.id)
     )
     if exists is not None:
         return False
+    answers, details = (
+        demo_application(db, user) if status == MembershipStatus.PENDING else ([], {})
+    )
     db.add(
         Membership(
             user_id=user.id,
             club_id=club.id,
             status=status,
             club_role=role,
-            motivation="I would like to join and contribute to the club's activities.",
+            motivation=None if answers else "I would like to join and contribute to the club.",
+            answers=answers,
+            applicant_details=details,
             decided_at=utcnow() if status == MembershipStatus.ACCEPTED else None,
         )
     )

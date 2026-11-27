@@ -213,6 +213,18 @@ FOLDERS: dict[str, list[Req]] = {
             token="student_token",
         ),
         Req(
+            "Club application form (student)",
+            "GET",
+            "club",
+            "/clubs/{{club_id}}/application-form",
+            token="student_token",
+            description="The 4 application questions in English and Arabic (the last is "
+            "optional), the student's details prefilled from their profile, and "
+            "`can_apply` / `blocked_reason`. Apply with `POST /clubs/{id}/applications` and "
+            '`{"answers": {"why_this_club": "...", "contribution": "...", '
+            '"event_idea": "...", "about_you": "..."}, "save_to_profile": false}`.',
+        ),
+        Req(
             "Club members (roster)",
             "GET",
             "club",
@@ -283,6 +295,15 @@ FOLDERS: dict[str, list[Req]] = {
             "club",
             "/clubs/{{club_id}}/applications?status_filter=pending",
             token="president_token",
+        ),
+        Req(
+            "Pending applications (committee leader)",
+            "GET",
+            "club",
+            "/clubs/{{club_id}}/applications?status_filter=pending",
+            token="leader_token",
+            description="Committee leaders review applications too (members and roles stay "
+            "with the president).",
         ),
         Req(
             "Member list (president)",

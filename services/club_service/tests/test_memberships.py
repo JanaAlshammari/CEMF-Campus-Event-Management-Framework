@@ -1,13 +1,15 @@
 """Tests for membership applications, decisions, member list and committee leader roles."""
 
+from services.club_service.application_questions import APPLICATION_QUESTIONS
 from services.club_service.models import ClubRole, GlobalRole, MembershipStatus
 from services.club_service.tests.conftest import auth
 
+ANSWERS = {q.key: f"Answer to {q.key}" for q in APPLICATION_QUESTIONS}
 
-def _apply(client, user, club_id):
-    return client.post(
-        f"/api/v1/clubs/{club_id}/applications", headers=auth(user), json={"motivation": "Hi"}
-    )
+
+def _apply(client, user, club_id, **extra):
+    body = {"answers": ANSWERS, "major": "Computer Science", **extra}
+    return client.post(f"/api/v1/clubs/{club_id}/applications", headers=auth(user), json=body)
 
 
 def test_student_applies_and_sees_pending(client, make_user, make_club):
@@ -90,11 +92,44 @@ def test_application_can_only_be_decided_once(client, make_user, make_club, add_
     )
 
 
-def test_committee_leader_cannot_review_applications(client, make_user, make_club, add_member):
-    leader = make_user()
+def test_committee_leader_reviews_applications(client, make_user, make_club, add_member):
+    leader, student = make_user(full_name="Leader"), make_user()
     club = make_club()
     add_member(leader, club, ClubRole.COMMITTEE_LEADER)
-    response = client.get(f"/api/v1/clubs/{club.id}/applications", headers=auth(leader))
+    app_id = _apply(client, student, club.id).json()["id"]
+
+    pending = client.get(f"/api/v1/clubs/{club.id}/applications", headers=auth(leader))
+    assert pending.status_code == 200
+    assert [a["id"] for a in pending.json()] == [app_id]
+
+    response = client.patch(
+        f"/api/v1/clubs/{club.id}/applications/{app_id}",
+        headers=auth(leader),
+        json={"decision": "rejected"},
+    )
+    assert response.status_code == 200
+    assert response.json()["decided_by"] == {"id": leader.id, "full_name": "Leader"}
+
+
+def test_committee_leader_still_cannot_manage_members(client, make_user, make_club, add_member):
+    leader, member = make_user(), make_user()
+    club = make_club()
+    add_member(leader, club, ClubRole.COMMITTEE_LEADER)
+    add_member(member, club)
+    assert client.get(f"/api/v1/clubs/{club.id}/members", headers=auth(leader)).status_code == 403
+    response = client.put(
+        f"/api/v1/clubs/{club.id}/members/{member.id}/role",
+        headers=auth(leader),
+        json={"club_role": "committee_leader"},
+    )
+    assert response.status_code == 403
+
+
+def test_ordinary_member_cannot_review_applications(client, make_user, make_club, add_member):
+    member = make_user()
+    club = make_club()
+    add_member(member, club)
+    response = client.get(f"/api/v1/clubs/{club.id}/applications", headers=auth(member))
     assert response.status_code == 403
 
 

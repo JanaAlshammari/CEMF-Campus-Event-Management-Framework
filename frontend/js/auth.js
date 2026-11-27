@@ -327,7 +327,8 @@ function renderHeader() {
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }
-    if (!cemfAuth.isAdmin() && cemfAuth.managedClubs().some((c) => c.club_role === "president")) {
+    // Presidents manage their club; committee leaders review its applications there.
+    if (!cemfAuth.isAdmin() && cemfAuth.managedClubs().length) {
       links.push(["Manage club", "/pages/manage-club.html"]);
     }
     if (cemfAuth.isAdmin()) links.push(["Admin", "/pages/admin.html"]);

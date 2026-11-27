@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Apply to a club · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-3xl px-4 py-8">
+    <a id="back-link" href="/index.html" class="text-sm font-medium text-brand-600 hover:underline">← Back to club</a>
+
+    <div class="mt-3 flex items-center gap-4">
+      <div id="club-logo" class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-100 text-xl font-semibold text-brand-700" aria-hidden="true"></div>
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold tracking-tight">Club application <span class="font-normal text-slate-500">· <span lang="ar" dir="rtl">طلب الانضمام</span></span></h1>
+        <p id="club-name" class="text-slate-600"></p>
+      </div>
+    </div>
+
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+    <div id="blocked" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 text-sm text-slate-700"></div>
+
+    <form id="apply-form" class="mt-6 hidden space-y-6" novalidate>
+      <!-- Applicant details, prefilled from the profile -->
+      <section class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" aria-labelledby="details-heading">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="details-heading" class="font-semibold">Your details <span class="font-normal text-slate-500">· <span lang="ar" dir="rtl">بياناتك</span></span></h2>
+          <a href="/pages/profile.html" class="text-sm font-medium text-brand-600 hover:underline">Edit profile</a>
+        </div>
+        <p class="mt-1 text-sm text-slate-600">Filled in from your profile. Only the club's president and committee leaders see your application.</p>
+
+        <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+          <div><dt class="text-slate-500">Name</dt><dd id="d-name" class="font-medium"></dd></div>
+          <div><dt class="text-slate-500">Email</dt><dd id="d-email" class="break-all font-medium"></dd></div>
+          <div><dt class="text-slate-500">University ID</dt><dd id="d-uid" class="font-medium"></dd></div>
+        </dl>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="f-major" class="block text-sm font-medium">Major <span class="text-red-700" aria-hidden="true">*</span></label>
+            <input id="f-major" required maxlength="120" autocomplete="off" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+          </div>
+          <div>
+            <label for="f-college" class="block text-sm font-medium">College</label>
+            <select id="f-college" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="f-department" class="block text-sm font-medium">Department <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="f-department" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+          </div>
+        </div>
+        <label class="mt-4 flex items-start gap-2 text-sm">
+          <input id="f-save" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-slate-300" />
+          <span>Also update my profile with these details</span>
+        </label>
+      </section>
+
+      <!-- Questions -->
+      <section class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" aria-labelledby="questions-heading">
+        <h2 id="questions-heading" class="font-semibold">Questions <span class="font-normal text-slate-500">· <span lang="ar" dir="rtl">الأسئلة</span></span></h2>
+        <p class="mt-1 text-sm text-slate-600">Answer in English or Arabic. Questions marked * are required. <span lang="ar" dir="rtl">أجب باللغة العربية أو الإنجليزية، والأسئلة المعلّمة بـ * مطلوبة.</span></p>
+        <ol id="questions" class="mt-4 space-y-5"></ol>
+      </section>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="submit-btn" class="rounded-lg bg-brand-600 px-5 py-2.5 font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Submit application</button>
+        <a id="cancel-link" href="/index.html" class="text-sm font-medium text-slate-600 hover:underline">Cancel</a>
+      </div>
+    </form>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const clubId = Number(new URLSearchParams(location.search).get("club"));
+      const alertBox = document.getElementById("page-alert");
+      const form = document.getElementById("apply-form");
+      let questions = [];
+
+      const BLOCKED = {
+        pending: "You've already applied to this club. The president and committee leaders will review your application.",
+        member: "You're already a member of this club.",
+        not_student: "Only students can apply to clubs.",
+        club_inactive: "This club isn't accepting applications right now.",
+      };
+
+      function questionField(q, i) {
+        const id = `q-${q.key}`;
+        return `
+          <li>
+            <label for="${id}" class="block">
+              <span class="block text-sm font-medium">${i + 1}. ${escapeHtml(q.en)}${q.required ? ' <span class="text-red-700" aria-hidden="true">*</span>' : ""}</span>
+              <span class="mt-0.5 block text-sm text-slate-600" lang="ar" dir="rtl">${escapeHtml(q.ar)}</span>
+            </label>
+            <textarea id="${id}" data-key="${escapeHtml(q.key)}" rows="4" maxlength="${q.max_length}" ${q.required ? "required" : ""} dir="auto"
+              aria-describedby="${id}-count" class="mt-2 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></textarea>
+            <p id="${id}-count" class="mt-1 text-right text-xs text-slate-500">0 / ${q.max_length}</p>
+          </li>`;
+      }
+
+      document.getElementById("questions").addEventListener("input", (e) => {
+        const area = e.target.closest("textarea");
+        if (!area) return;
+        document.getElementById(`${area.id}-count`).textContent = `${area.value.length} / ${area.maxLength}`;
+        area.removeAttribute("aria-invalid");
+      });
+
+      function render(data) {
+        document.title = `Apply to ${data.club_name} · CEMF`;
+        document.getElementById("club-name").textContent = data.club_name;
+        const logo = document.getElementById("club-logo");
+        logo.innerHTML = data.club_logo_url
+          ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + data.club_logo_url)}" alt="" class="h-full w-full object-cover" />`
+          : escapeHtml(data.club_name.charAt(0));
+        const clubHref = `/pages/club.html?id=${data.club_id}`;
+        document.getElementById("back-link").href = clubHref;
+        document.getElementById("cancel-link").href = clubHref;
+
+        if (!data.can_apply) {
+          const box = document.getElementById("blocked");
+          box.innerHTML = `${escapeHtml(BLOCKED[data.blocked_reason] ?? "You can't apply to this club.")}
+            <a href="${clubHref}" class="ml-1 font-medium text-brand-600 hover:underline">Open the club page</a>`;
+          box.classList.remove("hidden");
+          return;
+        }
+
+        const a = data.applicant;
+        document.getElementById("d-name").textContent = a.full_name;
+        document.getElementById("d-email").textContent = a.email;
+        document.getElementById("d-uid").textContent = a.university_id || "Not set";
+        document.getElementById("f-major").value = a.major;
+        document.getElementById("f-department").value = a.department;
+        loadColleges()
+          .then((colleges) => { document.getElementById("f-college").innerHTML = collegeOptions(colleges, a.college_id, "Not set"); })
+          .catch(() => { document.getElementById("f-college").innerHTML = `<option value="">Couldn't load colleges</option>`; });
+        // Nothing to save if the profile already has these details; suggest it when it doesn't.
+        document.getElementById("f-save").checked = !a.major;
+
+        questions = data.questions;
+        document.getElementById("questions").innerHTML = questions.map(questionField).join("");
+        form.classList.remove("hidden");
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        alertBox.hidden = true;
+        const major = document.getElementById("f-major").value.trim();
+        const answers = {};
+        let firstInvalid = null;
+        for (const area of form.querySelectorAll("textarea[data-key]")) {
+          const value = area.value.trim();
+          if (value) answers[area.dataset.key] = value;
+          const invalid = area.required && !value;
+          area.toggleAttribute("aria-invalid", invalid);
+          if (invalid && !firstInvalid) firstInvalid = area;
+        }
+        const majorInput = document.getElementById("f-major");
+        majorInput.toggleAttribute("aria-invalid", !major);
+        if (!major) {
+          showAlert(alertBox, "Please enter your major.");
+          return majorInput.focus();
+        }
+        if (firstInvalid) {
+          showAlert(alertBox, "Please answer every required question. أجب عن جميع الأسئلة المطلوبة.");
+          return firstInvalid.focus();
+        }
+
+        const college = document.getElementById("f-college").value;
+        const button = document.getElementById("submit-btn");
+        button.disabled = true;
+        button.textContent = "Submitting…";
+        try {
+          await api.post("club", `/clubs/${clubId}/applications`, {
+            answers,
+            major,
+            college_id: college ? Number(college) : null,
+            department: document.getElementById("f-department").value.trim(),
+            save_to_profile: document.getElementById("f-save").checked,
+          });
+          location.href = `/pages/club.html?id=${clubId}&applied=1`;
+        } catch (err) {
+          const details = err.errors.map((x) => `${x.field}: ${x.message}`).join(" · ");
+          showAlert(alertBox, details ? `${err.message} - ${details}` : err.message);
+          button.disabled = false;
+          button.textContent = "Submit application";
+        }
+      });
+
+      (async () => {
+        if (!clubId) return showAlert(alertBox, "No club selected.");
+        try {
+          render(await api.get("club", `/clubs/${clubId}/application-form`));
+        } catch (err) {
+          showAlert(alertBox, err.status === 404 ? "This club wasn't found or isn't active." : err.message);
+        }
+      })();
+    }
+  </script>
+</body>
+</html>

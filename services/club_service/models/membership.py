@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Index, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from services.club_service.database import Base, table_ref
@@ -38,7 +39,18 @@ class Membership(TimestampMixin, Base):
     club_role: Mapped[ClubRole] = mapped_column(
         enum_column_type(ClubRole, "club_role"), default=ClubRole.MEMBER
     )
+    # Free-text motivation from before the application form (older applications only).
     motivation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Application form: [{"key", "question_en", "question_ar", "answer"}]. The question
+    # text is copied so an application still reads correctly if the questions change.
+    answers: Mapped[list[dict]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    # The applicant's details as submitted (prefilled from their profile): university ID,
+    # major, college, department. Reviewers see what was sent even if the profile changes.
+    applicant_details: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the current club_role was given (used for "President since 2025").
     role_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -48,6 +60,9 @@ class Membership(TimestampMixin, Base):
 
     user: Mapped["User"] = relationship(back_populates="memberships", foreign_keys=[user_id])
     club: Mapped["Club"] = relationship(back_populates="memberships")
+    decided_by: Mapped["User | None"] = relationship(
+        foreign_keys=[decided_by_user_id], lazy="selectin"
+    )
 
     __table_args__ = (
         # Database-level guarantees (they also hold under concurrent requests):

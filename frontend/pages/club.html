@@ -277,7 +277,7 @@
           } else if (mine && mine.status === "pending") {
             area.innerHTML = statusBadge("draft", "Application pending");
           } else if (club.is_active) {
-            area.innerHTML = `<button id="join-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Join club</button>`;
+            area.innerHTML = `<a href="/pages/apply.html?club=${clubId}" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Apply to join</a>`;
           }
         } catch (err) {
           showAlert(alertBox, err.message);
@@ -320,21 +320,6 @@
         }
       });
 
-      document.getElementById("join-area").addEventListener("click", async (e) => {
-        if (!e.target.closest("#join-btn")) return;
-        e.target.disabled = true;
-        try {
-          await api.post("club", `/clubs/${clubId}/applications`, {});
-          showAlert(alertBox, "Application sent. The club president will review it.", "success");
-        } catch (err) {
-          showAlert(alertBox, err.message);
-        }
-        try {
-          myMembership = (await api.get("club", "/memberships/me")).find((m) => m.club_id === clubId) ?? null;
-        } catch { /* keep the previous state */ }
-        renderJoin();
-      });
-
       (async () => {
         if (!clubId) return showAlert(alertBox, "No club selected.");
         try {
@@ -344,6 +329,13 @@
         }
         document.getElementById("profile").classList.remove("hidden");
         renderProfile();
+        // back from the application form
+        const params = new URLSearchParams(location.search);
+        if (params.has("applied")) {
+          showAlert(alertBox, "Application sent. The club's president and committee leaders will review it.", "success");
+          params.delete("applied");
+          history.replaceState(null, "", `?${params}${location.hash}`);
+        }
         const initial = location.hash.slice(1);
         showTab(tabs.some((t) => t.dataset.tab === initial) ? initial : "about");
         try {

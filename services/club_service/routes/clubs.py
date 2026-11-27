@@ -37,6 +37,7 @@ def access_to_out(access: ClubAccess) -> ClubAccessOut:
         membership_status=access.membership_status,
         club_role=access.club_role,
         can_manage_events=access.can_manage_events,
+        can_review_applications=access.can_review_applications,
         can_manage_club=access.can_manage_club,
     )
 

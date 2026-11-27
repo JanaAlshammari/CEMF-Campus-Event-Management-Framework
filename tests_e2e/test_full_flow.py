@@ -108,16 +108,28 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
     )
     assert club["president"]["id"] == president_id
 
-    # a student applies, the president accepts and promotes them to Committee Leader
+    # a student fills in the application form, the president accepts and promotes them
+    form = api.call("leader", "GET", "club", f"/clubs/{club['id']}/application-form")
+    assert form["can_apply"] and len(form["questions"]) == 4
+    answers = {q["key"]: "I organise events" for q in form["questions"]}
+    application = {"answers": answers, "major": "Computer Science"}
     application = api.call(
         "leader",
         "POST",
         "club",
         f"/clubs/{club['id']}/applications",
         expect=201,
-        json={"motivation": "I organise events"},
+        json=application,
     )
-    api.call("leader", "POST", "club", f"/clubs/{club['id']}/applications", expect=409, json={})
+    assert len(application["answers"]) == 4
+    api.call(
+        "leader",
+        "POST",
+        "club",
+        f"/clubs/{club['id']}/applications",
+        expect=409,
+        json={"answers": answers, "major": "Computer Science"},
+    )
     api.call(
         "president",
         "PATCH",
