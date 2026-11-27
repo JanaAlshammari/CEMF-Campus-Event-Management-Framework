@@ -1,6 +1,15 @@
 """FastAPI routers for the Club & Membership service."""
 
-from services.club_service.routes import auth, clubs, colleges, internal, memberships, users
+from services.club_service.routes import (
+    auth,
+    clubs,
+    colleges,
+    internal,
+    memberships,
+    posts,
+    profiles,
+    users,
+)
 
 ROUTERS = [
     auth.router,
@@ -8,6 +17,8 @@ ROUTERS = [
     colleges.router,
     clubs.router,
     memberships.router,
+    posts.router,
+    profiles.router,
     internal.router,
 ]
 

@@ -201,9 +201,108 @@ async function toggleFavorite(button, alertBox) {
   }
 }
 
+// ---------------------------------------------------------------- people & posts
+
+const CLUB_ROLE_LABELS = { president: "President", committee_leader: "Committee Leader", member: "Member" };
+
+function profileHref(userId) {
+  return `/pages/profile.html?id=${userId}`;
+}
+
+// Round photo, or the first letter of the name when there is no photo.
+function avatarHtml(person, size = "h-10 w-10 text-base") {
+  const url = person.avatar_url;
+  return url
+    ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + url)}" alt="" class="${size} shrink-0 rounded-full object-cover" />`
+    : `<span class="grid ${size} shrink-0 place-items-center rounded-full bg-brand-100 font-semibold text-brand-700" aria-hidden="true">${escapeHtml((person.full_name || "?").charAt(0))}</span>`;
+}
+
+// "just now", "5 min ago", "3 h ago", "2 d ago", then the date.
+function relativeTime(iso) {
+  const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+// One club post. `showClub` adds the club name (used on profiles).
+function postCard(post, { showClub = false } = {}) {
+  const role = post.author.club_role && post.author.club_role !== "member"
+    ? ` <span class="whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${CLUB_ROLE_LABELS[post.author.club_role]}</span>` : "";
+  const actions = [
+    post.can_edit ? `<button type="button" data-edit-post="${post.id}" data-club="${post.club_id}" class="rounded-lg px-2 py-1 text-sm text-brand-700 hover:bg-brand-50">Edit</button>` : "",
+    post.can_delete ? `<button type="button" data-delete-post="${post.id}" data-club="${post.club_id}" class="rounded-lg px-2 py-1 text-sm text-red-700 hover:bg-red-50">Delete</button>` : "",
+  ].join("");
+  return `
+    <article id="post-${post.id}" class="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
+      <header class="flex flex-wrap items-start gap-x-3 gap-y-1">
+        <a href="${profileHref(post.author.id)}" tabindex="-1" aria-hidden="true">${avatarHtml(post.author)}</a>
+        <div class="min-w-[10rem] flex-1">
+          <p class="text-sm"><a href="${profileHref(post.author.id)}" class="font-semibold hover:underline">${escapeHtml(post.author.full_name)}</a>${role}</p>
+          <p class="text-xs text-slate-500">
+            ${showClub ? `<a href="/pages/club.html?id=${post.club_id}#posts" class="font-medium text-brand-700 hover:underline">${escapeHtml(post.club_name)}</a> · ` : ""}
+            <time datetime="${post.created_at}" title="${escapeHtml(formatDateTime(post.created_at))}">${relativeTime(post.created_at)}</time>${post.edited_at ? " · edited" : ""}
+          </p>
+        </div>
+        ${actions ? `<div class="ms-auto flex shrink-0 gap-1">${actions}</div>` : ""}
+      </header>
+      <p class="post-body mt-3 whitespace-pre-line break-words text-slate-800">${escapeHtml(post.body)}</p>
+    </article>`;
+}
+
+// Edit / delete buttons inside a list rendered with postCard(). `reload` refreshes the list.
+function wirePostActions(container, alertBox, reload) {
+  container.addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-delete-post]");
+    const edit = e.target.closest("[data-edit-post]");
+    if (del) {
+      if (!confirm("Delete this post? This can't be undone.")) return;
+      try {
+        await api.del("club", `/clubs/${del.dataset.club}/posts/${del.dataset.deletePost}`);
+        showAlert(alertBox, "Post deleted.", "success");
+        reload();
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      }
+    } else if (edit) {
+      const card = document.getElementById(`post-${edit.dataset.editPost}`);
+      const body = card.querySelector(".post-body");
+      if (card.querySelector("form")) return;
+      const form = document.createElement("form");
+      form.className = "mt-3 space-y-2";
+      form.innerHTML = `
+        <label class="sr-only" for="edit-${edit.dataset.editPost}">Edit post</label>
+        <textarea id="edit-${edit.dataset.editPost}" rows="3" maxlength="2000" class="block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-cancel class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">Cancel</button>
+          <button class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Save</button>
+        </div>`;
+      const textarea = form.querySelector("textarea");
+      textarea.value = body.textContent;
+      body.hidden = true;
+      body.after(form);
+      textarea.focus();
+      form.querySelector("[data-cancel]").addEventListener("click", () => { form.remove(); body.hidden = false; });
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        try {
+          await api.patch("club", `/clubs/${edit.dataset.club}/posts/${edit.dataset.editPost}`, { body: textarea.value.trim() });
+          showAlert(alertBox, "Post updated.", "success");
+          reload();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+    }
+  });
+}
+
 Object.assign(window, {
   escapeHtml, formatDateTime, formatRange, localInputToIso, isoToLocalInput, statusBadge, showAlert,
   loadColleges, collegeOptions, favoriteButton, toggleFavorite,
+  CLUB_ROLE_LABELS, profileHref, avatarHtml, relativeTime, postCard, wirePostActions,
 });
 
 // ---------------------------------------------------------------- header
@@ -224,6 +323,7 @@ function renderHeader() {
   if (user) {
     links.push(["Clubs", "/index.html"], ["Events", "/pages/events.html"]);
     if (user.role === "student") links.push(["My tickets", "/pages/my-tickets.html"]);
+    links.push(["My profile", "/pages/profile.html"]);
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }
@@ -236,7 +336,9 @@ function renderHeader() {
   const adminPages = ["/pages/admin-users.html", "/pages/admin-clubs.html", "/pages/admin-resources.html", "/pages/admin-reports.html"];
   const nav = links
     .map(([label, href]) => {
-      const active = href === current || (href === "/pages/admin.html" && adminPages.includes(current));
+      const ownProfile = current === "/pages/profile.html" && [null, String(user?.id)].includes(new URLSearchParams(location.search).get("id"));
+      const active = (href === current && (href !== "/pages/profile.html" || ownProfile))
+        || (href === "/pages/admin.html" && adminPages.includes(current));
       return `<a href="${href}" ${active ? 'aria-current="page"' : ""}
         class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-accent font-semibold text-on-accent" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
     })
@@ -250,9 +352,9 @@ function renderHeader() {
     </button>`;
 
   const right = themeButton + (user
-    ? `<span class="hidden text-sm text-slate-600 md:inline">${escapeHtml(user.full_name)}
+    ? `<a href="/pages/profile.html" class="hidden rounded-lg px-1 text-sm text-slate-600 hover:text-slate-900 hover:underline md:inline" title="Open my profile">${escapeHtml(user.full_name)}
          <span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${roleLabel}</span>
-       </span>
+       </a>
        <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
     : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
        <a href="/pages/register.html" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Sign up</a>`);

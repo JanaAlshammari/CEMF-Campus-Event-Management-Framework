@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Profile · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-5xl px-4 py-8">
+    <div id="page-alert" role="alert" hidden></div>
+
+    <div id="profile" class="hidden">
+      <!-- Profile header -->
+      <section class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div id="avatar"></div>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h1 id="full-name" class="text-2xl font-semibold tracking-tight"></h1>
+                <p id="headline" class="mt-1 text-slate-700"></p>
+                <p id="college-ar" class="text-sm text-slate-500" lang="ar" dir="auto" hidden></p>
+              </div>
+              <button id="edit-btn" type="button" class="hidden rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Edit profile</button>
+            </div>
+            <p id="bio" class="mt-4 whitespace-pre-line text-slate-700"></p>
+            <div id="links" class="mt-4 flex flex-wrap items-center gap-2"></div>
+            <p id="meta" class="mt-4 text-xs text-slate-500"></p>
+          </div>
+        </div>
+        <p id="complete-hint" class="mt-5 hidden rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"></p>
+      </section>
+
+      <!-- Edit form (own profile only) -->
+      <section id="edit-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" aria-labelledby="edit-title">
+        <h2 id="edit-title" class="font-semibold">Edit your profile</h2>
+        <p class="mt-1 text-sm text-slate-500">Your email and university ID are never shown on your profile.</p>
+        <div id="edit-alert" role="alert" class="mt-4" hidden></div>
+        <form id="edit-form" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
+          <div class="sm:col-span-2">
+            <label for="f-name" class="block text-sm font-medium">Full name</label>
+            <input id="f-name" required maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="f-major" class="block text-sm font-medium">Major / specialization</label>
+            <input id="f-major" maxlength="120" placeholder="e.g. Computer Science" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="f-college" class="block text-sm font-medium">College</label>
+            <select id="f-college" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></select>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="f-department" class="block text-sm font-medium">Department <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="f-department" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="f-bio" class="block text-sm font-medium">About you <span class="font-normal text-slate-500">(optional, Arabic or English)</span></label>
+            <textarea id="f-bio" rows="4" maxlength="1000" aria-describedby="bio-count" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+            <p id="bio-count" class="mt-1 text-right text-xs text-slate-500">0 / 1000</p>
+          </div>
+          <div>
+            <label for="f-linkedin" class="block text-sm font-medium">LinkedIn <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="f-linkedin" type="url" maxlength="255" placeholder="https://www.linkedin.com/in/your-name" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label for="f-x" class="block text-sm font-medium">X (Twitter) <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="f-x" maxlength="255" placeholder="@your-handle or https://x.com/your-handle" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="flex flex-wrap justify-end gap-2 sm:col-span-2">
+            <button id="cancel-btn" type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Cancel</button>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Save profile</button>
+          </div>
+        </form>
+
+        <div class="mt-6 border-t border-slate-200 pt-6">
+          <h3 class="text-sm font-semibold">Profile photo</h3>
+          <form id="photo-form" class="mt-3 flex flex-wrap items-center gap-3">
+            <label for="f-photo" class="sr-only">Choose a photo</label>
+            <input id="f-photo" type="file" accept="image/png,image/jpeg" class="text-sm" />
+            <button class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Upload</button>
+            <button id="remove-photo" type="button" class="hidden rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">Remove photo</button>
+            <span class="text-xs text-slate-500">PNG or JPEG, max 2 MB</span>
+          </form>
+        </div>
+      </section>
+
+      <div class="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div class="space-y-6">
+          <section class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="clubs-title">
+            <h2 id="clubs-title" class="font-semibold">Clubs</h2>
+            <ul id="clubs" class="mt-3 space-y-2"></ul>
+          </section>
+          <section id="favorites-card" class="hidden rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="fav-title">
+            <h2 id="fav-title" class="font-semibold">Favorite clubs</h2>
+            <p class="text-xs text-slate-500">Only you can see this list.</p>
+            <ul id="favorites" class="mt-3 space-y-2"></ul>
+          </section>
+        </div>
+
+        <section aria-labelledby="posts-title">
+          <h2 id="posts-title" class="font-semibold">Club posts</h2>
+          <p id="posts-note" class="text-sm text-slate-500"></p>
+          <div id="posts" class="mt-3 space-y-3"></div>
+          <button id="more-posts" type="button" class="mt-3 hidden w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Show more posts</button>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const params = new URLSearchParams(location.search);
+      const requestedId = Number(params.get("id")) || null;
+      const alertBox = document.getElementById("page-alert");
+      const editAlert = document.getElementById("edit-alert");
+      const POSTS_PAGE = 10;
+      let profile = null;
+      let postsShown = 0;
+
+      const clubLogo = (c) => c.logo_url
+        ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + c.logo_url)}" alt="" class="h-8 w-8 shrink-0 rounded-lg object-cover" />`
+        : `<span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-100 text-sm font-semibold text-brand-700" aria-hidden="true">${escapeHtml(c.club_name.charAt(0))}</span>`;
+      const externalLink = (href, label) => `
+        <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-sm font-medium hover:bg-slate-100">
+          ${label}
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+          <span class="sr-only">(opens in a new tab)</span>
+        </a>`;
+
+      function render() {
+        const p = profile;
+        document.title = `${p.full_name} · CEMF`;
+        document.getElementById("avatar").innerHTML = avatarHtml(p, "h-24 w-24 text-4xl");
+        document.getElementById("full-name").textContent = p.full_name;
+        // "Major · College · Department", skipping empty or repeated parts
+        const parts = [];
+        for (const part of [p.major, p.college_short_name || p.college, p.department]) {
+          if (part && !parts.some((x) => x.toLowerCase() === part.toLowerCase())) parts.push(part);
+        }
+        document.getElementById("headline").textContent = parts.join(" · ")
+          || (p.is_me ? "Add your major and college" : (p.role === "admin" ? "System Administrator" : "Student"));
+        const ar = document.getElementById("college-ar");
+        ar.textContent = p.college_name_ar;
+        ar.hidden = !p.college_name_ar;
+        const bio = document.getElementById("bio");
+        bio.textContent = p.bio;
+        bio.hidden = !p.bio;
+        document.getElementById("links").innerHTML = [
+          p.linkedin_url ? externalLink(p.linkedin_url, "LinkedIn") : "",
+          p.x_url ? externalLink(p.x_url, "X (Twitter)") : "",
+        ].join("");
+        document.getElementById("meta").textContent =
+          `On CEMF since ${new Date(p.member_since).toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
+          + (p.is_me && p.email ? ` · ${p.email} (only you see this)` : "");
+
+        document.getElementById("edit-btn").classList.toggle("hidden", !p.is_me);
+        const hint = document.getElementById("complete-hint");
+        const missing = [!p.major && "major", !p.college_id && "college"].filter(Boolean);
+        hint.classList.toggle("hidden", !(p.is_me && missing.length));
+        hint.textContent = `Complete your profile: add your ${missing.join(" and ")}. Clubs see these details when you apply.`;
+
+        document.getElementById("clubs").innerHTML = p.clubs.length
+          ? p.clubs.map((c) => `
+              <li><a href="/pages/club.html?id=${c.club_id}" class="flex items-center gap-3 rounded-lg p-1.5 hover:bg-slate-100">
+                ${clubLogo(c)}
+                <span class="min-w-0"><span class="block truncate text-sm font-medium">${escapeHtml(c.club_name)}</span>
+                <span class="block text-xs text-slate-500">${CLUB_ROLE_LABELS[c.club_role]}${c.since ? " since " + new Date(c.since).getFullYear() : ""}</span></span>
+              </a></li>`).join("")
+          : `<li class="text-sm text-slate-500">${p.is_me ? 'Not a member of any club yet. <a href="/index.html" class="font-medium text-brand-700 hover:underline">Browse clubs</a>' : "Not a member of any club yet."}</li>`;
+
+        document.getElementById("favorites-card").classList.toggle("hidden", !p.is_me);
+        if (p.is_me) {
+          document.getElementById("favorites").innerHTML = p.favorites.length
+            ? p.favorites.map((f) => `
+                <li class="flex items-center gap-2">
+                  <a href="/pages/club.html?id=${f.club_id}" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 hover:bg-slate-100">
+                    ${clubLogo(f)}
+                    <span class="min-w-0"><span class="block truncate text-sm font-medium">${escapeHtml(f.club_name)}</span>
+                    ${f.college_short_name ? `<span class="block text-xs text-slate-500">${escapeHtml(f.college_short_name)}</span>` : ""}</span>
+                  </a>
+                  ${favoriteButton({ id: f.club_id, name: f.club_name, is_favorite: true })}
+                </li>`).join("")
+            : `<li class="text-sm text-slate-500">No favorites yet. Tap the star on any club to follow its news.</li>`;
+        }
+        document.getElementById("posts-note").textContent = p.is_me
+          ? "Everything you've shared in your clubs (visible to all students)."
+          : `What ${p.full_name.split(" ")[0]} has shared in their clubs.`;
+      }
+
+      async function loadPosts({ more = false } = {}) {
+        const box = document.getElementById("posts");
+        try {
+          const page = await api.get("club", `/profiles/${profile.id}/posts?limit=${POSTS_PAGE}&offset=${more ? postsShown : 0}`);
+          const html = page.items.map((post) => postCard(post, { showClub: true })).join("");
+          if (more) box.insertAdjacentHTML("beforeend", html);
+          else box.innerHTML = html || `<p class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No posts to show.</p>`;
+          postsShown = (more ? postsShown : 0) + page.items.length;
+          document.getElementById("more-posts").classList.toggle("hidden", postsShown >= page.total);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      // ---------------------------------------------------------- editing
+      const panel = document.getElementById("edit-panel");
+      async function openEditor() {
+        const p = profile;
+        document.getElementById("f-name").value = p.full_name;
+        document.getElementById("f-major").value = p.major;
+        document.getElementById("f-department").value = p.department;
+        document.getElementById("f-bio").value = p.bio;
+        document.getElementById("f-linkedin").value = p.linkedin_url;
+        document.getElementById("f-x").value = p.x_url;
+        document.getElementById("bio-count").textContent = `${p.bio.length} / 1000`;
+        document.getElementById("remove-photo").classList.toggle("hidden", !p.avatar_url);
+        editAlert.hidden = true;
+        panel.classList.remove("hidden");
+        try {
+          document.getElementById("f-college").innerHTML = collegeOptions(await loadColleges(), p.college_id, "Not set");
+        } catch (err) {
+          showAlert(editAlert, err.message);
+        }
+        document.getElementById("f-name").focus();
+      }
+      document.getElementById("edit-btn").addEventListener("click", openEditor);
+      document.getElementById("cancel-btn").addEventListener("click", () => {
+        panel.classList.add("hidden");
+        document.getElementById("edit-btn").focus();
+      });
+      document.getElementById("f-bio").addEventListener("input", (e) => {
+        document.getElementById("bio-count").textContent = `${e.target.value.length} / 1000`;
+      });
+
+      document.getElementById("edit-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("f-name").value.trim();
+        if (name.length < 2) return showAlert(editAlert, "Your name must be at least 2 characters.");
+        const college = document.getElementById("f-college").value;
+        try {
+          profile = await api.patch("club", "/profiles/me", {
+            full_name: name,
+            major: document.getElementById("f-major").value.trim(),
+            college_id: college ? Number(college) : null,
+            department: document.getElementById("f-department").value.trim(),
+            bio: document.getElementById("f-bio").value.trim(),
+            linkedin_url: document.getElementById("f-linkedin").value.trim(),
+            x_url: document.getElementById("f-x").value.trim(),
+          });
+          render();
+          panel.classList.add("hidden");
+          showAlert(alertBox, "Profile saved.", "success");
+          cemfAuth.refreshProfile().then(renderHeader).catch(() => {});  // name in the header
+        } catch (err) {
+          const details = err.errors.map((x) => x.message).join(" ");
+          showAlert(editAlert, details || err.message);
+        }
+      });
+
+      document.getElementById("photo-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const file = document.getElementById("f-photo").files[0];
+        if (!file) return showAlert(editAlert, "Choose a PNG or JPEG photo first.");
+        if (file.size > 2 * 1024 * 1024) return showAlert(editAlert, "The photo must be 2 MB or smaller.");
+        const form = new FormData();
+        form.append("file", file);
+        try {
+          profile = await api.put("club", "/profiles/me/avatar", undefined, { form });
+          render();
+          document.getElementById("remove-photo").classList.remove("hidden");
+          showAlert(editAlert, "Photo updated.", "success");
+        } catch (err) {
+          showAlert(editAlert, err.message);
+        }
+      });
+      document.getElementById("remove-photo").addEventListener("click", async () => {
+        try {
+          profile = await api.del("club", "/profiles/me/avatar");
+          render();
+          document.getElementById("remove-photo").classList.add("hidden");
+          showAlert(editAlert, "Photo removed.", "success");
+        } catch (err) {
+          showAlert(editAlert, err.message);
+        }
+      });
+
+      document.getElementById("favorites").addEventListener("click", async (e) => {
+        const star = e.target.closest("[data-favorite]");
+        if (!star) return;
+        if ((await toggleFavorite(star, alertBox)) === false) star.closest("li").remove();
+      });
+      document.getElementById("more-posts").addEventListener("click", () => loadPosts({ more: true }));
+      wirePostActions(document.getElementById("posts"), alertBox, () => loadPosts());
+
+      (async () => {
+        const me = cemfAuth.getUser();
+        try {
+          profile = await api.get("club", requestedId && requestedId !== me.id ? `/profiles/${requestedId}` : "/profiles/me");
+        } catch (err) {
+          return showAlert(alertBox, err.status === 404 ? "This profile doesn't exist or is no longer active." : err.message);
+        }
+        document.getElementById("profile").classList.remove("hidden");
+        render();
+        loadPosts();
+        if (profile.is_me && params.get("edit") === "1") openEditor();
+      })();
+    }
+  </script>
+</body>
+</html>

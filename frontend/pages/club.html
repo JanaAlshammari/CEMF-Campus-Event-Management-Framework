@@ -53,6 +53,8 @@
         <button role="tab" id="tab-achievements" data-tab="achievements" aria-controls="panel-achievements" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Achievements</button>
         <button role="tab" id="tab-leadership" data-tab="leadership" aria-controls="panel-leadership" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Leadership</button>
         <button role="tab" id="tab-events" data-tab="events" aria-controls="panel-events" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Events</button>
+        <button role="tab" id="tab-members" data-tab="members" aria-controls="panel-members" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Members</button>
+        <button role="tab" id="tab-posts" data-tab="posts" aria-controls="panel-posts" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Posts</button>
       </div>
 
       <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" class="mt-6">
@@ -83,6 +85,29 @@
         </div>
       </section>
 
+      <section id="panel-members" role="tabpanel" aria-labelledby="tab-members" class="mt-6" hidden>
+        <div class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
+          <h2 class="font-semibold">Members <span id="roster-count" class="font-normal text-slate-500"></span></h2>
+          <ul id="roster" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></ul>
+        </div>
+      </section>
+
+      <section id="panel-posts" role="tabpanel" aria-labelledby="tab-posts" class="mt-6" hidden>
+        <p id="posts-join-note" class="hidden rounded-2xl border border-dashed border-slate-300 bg-surface p-4 text-center text-sm text-slate-600">
+          Anyone can read these posts. Only club members can post: join the club to share your own updates.
+        </p>
+        <form id="post-form" class="hidden rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
+          <label for="post-body" class="block text-sm font-medium">Share an update with the club</label>
+          <textarea id="post-body" rows="3" maxlength="2000" placeholder="Write in Arabic or English…" class="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+          <div class="mt-2 flex items-center justify-between gap-3">
+            <span class="text-xs text-slate-500">Public: every student can see club posts</span>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Post</button>
+          </div>
+        </form>
+        <div id="post-list" class="mt-4 space-y-3"></div>
+        <button id="more-club-posts" type="button" class="mt-3 hidden w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Show more posts</button>
+      </section>
+
       <section id="panel-events" role="tabpanel" aria-labelledby="tab-events" class="mt-6" hidden>
         <h2 class="font-semibold">Upcoming events</h2>
         <div id="upcoming" class="mt-3 grid gap-3 sm:grid-cols-2"></div>
@@ -101,6 +126,10 @@
       const alertBox = document.getElementById("page-alert");
       const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader" };
       let club = null;
+      let roster = [];
+      let myMembership = null;
+      let postsShown = 0;
+      const POSTS_PAGE = 10;
 
       // ---------------------------------------------------------- tabs
       const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -140,7 +169,8 @@
           : escapeHtml(club.name.charAt(0));
         document.getElementById("founded").textContent = club.founded_year ?? "—";
         document.getElementById("members").textContent = club.member_count;
-        document.getElementById("president").textContent = club.president?.full_name ?? "Not assigned";
+        document.getElementById("president").innerHTML = club.president
+          ? `<a href="${profileHref(club.president.id)}" class="hover:underline">${escapeHtml(club.president.full_name)}</a>` : "Not assigned";
         document.getElementById("achievement-count").textContent = club.achievements.length;
         document.getElementById("description").textContent = club.description || "No description yet.";
         document.getElementById("activities").textContent = club.activities || "No activities listed yet.";
@@ -160,9 +190,9 @@
         document.getElementById("leaders").innerHTML = club.leaders.length
           ? club.leaders.map((l) => `
               <li class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
-                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-100 font-semibold text-brand-700" aria-hidden="true">${escapeHtml(l.full_name.charAt(0))}</span>
+                ${avatarHtml(roster.find((r) => r.user_id === l.user_id) || l)}
                 <div class="min-w-0">
-                  <p class="truncate font-medium">${escapeHtml(l.full_name)}</p>
+                  <p class="truncate font-medium"><a href="${profileHref(l.user_id)}" class="hover:underline">${escapeHtml(l.full_name)}</a></p>
                   <p class="text-xs text-slate-500">${ROLE_LABELS[l.club_role]}${l.since ? " since " + new Date(l.since).getFullYear() : ""}</p>
                 </div>
               </li>`).join("")
@@ -177,12 +207,70 @@
           : `<li class="py-2 text-sm text-slate-500">No past leaders recorded yet.</li>`;
       }
 
+      // ---------------------------------------------------------- members
+      async function loadRoster() {
+        try {
+          roster = await api.get("club", `/clubs/${clubId}/roster`);
+        } catch (err) {
+          return showAlert(alertBox, err.message);
+        }
+        document.getElementById("roster-count").textContent = `(${roster.length})`;
+        document.getElementById("roster").innerHTML = roster.length
+          ? roster.map((m) => `
+              <li><a href="${profileHref(m.user_id)}" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-brand-300 hover:bg-slate-50">
+                ${avatarHtml(m)}
+                <span class="min-w-0">
+                  <span class="block truncate font-medium">${escapeHtml(m.full_name)}</span>
+                  <span class="block truncate text-xs text-slate-500">${CLUB_ROLE_LABELS[m.club_role]}${m.major ? " · " + escapeHtml(m.major) : ""}</span>
+                </span>
+              </a></li>`).join("")
+          : `<li class="text-sm text-slate-500">No members yet.</li>`;
+        renderProfile();  // leader cards use the members' photos
+      }
+
+      // ---------------------------------------------------------- posts
+      async function loadPosts({ more = false } = {}) {
+        const canPost = myMembership?.status === "accepted" && club.is_active;
+        document.getElementById("post-form").classList.toggle("hidden", !canPost);
+        document.getElementById("posts-join-note").classList.toggle("hidden", canPost || cemfAuth.isAdmin());
+        const list = document.getElementById("post-list");
+        try {
+          const page = await api.get("club", `/clubs/${clubId}/posts?limit=${POSTS_PAGE}&offset=${more ? postsShown : 0}`);
+          const html = page.items.map((post) => postCard(post)).join("");
+          if (more) list.insertAdjacentHTML("beforeend", html);
+          else list.innerHTML = html || `<p class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No posts yet. Be the first to share something!</p>`;
+          postsShown = (more ? postsShown : 0) + page.items.length;
+          document.getElementById("more-club-posts").classList.toggle("hidden", postsShown >= page.total);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("post-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const field = document.getElementById("post-body");
+        const body = field.value.trim();
+        if (!body) return showAlert(alertBox, "Write something before posting.");
+        const button = e.target.querySelector("button");
+        button.disabled = true;
+        try {
+          await api.post("club", `/clubs/${clubId}/posts`, { body });
+          field.value = "";
+          await loadPosts();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        button.disabled = false;
+      });
+      document.getElementById("more-club-posts").addEventListener("click", () => loadPosts({ more: true }));
+      wirePostActions(document.getElementById("post-list"), alertBox, () => loadPosts());
+
       async function renderJoin() {
         const area = document.getElementById("join-area");
         const user = cemfAuth.getUser();
         if (user.role !== "student") return (area.innerHTML = "");
         try {
-          const mine = (await api.get("club", "/memberships/me")).find((m) => m.club_id === clubId);
+          const mine = myMembership;
           if (mine && mine.status === "accepted") {
             const role = mine.club_role === "member" ? "Member" : ROLE_LABELS[mine.club_role];
             area.innerHTML = statusBadge("published", `You're a ${role}`);
@@ -241,6 +329,9 @@
         } catch (err) {
           showAlert(alertBox, err.message);
         }
+        try {
+          myMembership = (await api.get("club", "/memberships/me")).find((m) => m.club_id === clubId) ?? null;
+        } catch { /* keep the previous state */ }
         renderJoin();
       });
 
@@ -255,8 +346,13 @@
         renderProfile();
         const initial = location.hash.slice(1);
         showTab(tabs.some((t) => t.dataset.tab === initial) ? initial : "about");
+        try {
+          myMembership = (await api.get("club", "/memberships/me")).find((m) => m.club_id === clubId) ?? null;
+        } catch { /* shown as not a member */ }
         renderJoin();
         renderEvents();
+        loadRoster();
+        loadPosts();
       })();
     }
   </script>

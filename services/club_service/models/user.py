@@ -2,14 +2,15 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, String
+from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from services.club_service.database import Base
+from services.club_service.database import Base, table_ref
 from services.club_service.models.enums import GlobalRole, enum_column_type
 from shared.database import TimestampMixin
 
 if TYPE_CHECKING:
+    from services.club_service.models.college import College
     from services.club_service.models.membership import Membership
 
 
@@ -27,6 +28,19 @@ class User(TimestampMixin, Base):
         enum_column_type(GlobalRole, "global_role"), default=GlobalRole.STUDENT
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    # --- profile (self-service; shown on the profile page, never the email) --------
+    major: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    college_id: Mapped[int | None] = mapped_column(
+        ForeignKey(table_ref("colleges.id"), ondelete="SET NULL"), nullable=True, index=True
+    )
+    department: Mapped[str] = mapped_column(String(150), default="", server_default="")
+    bio: Mapped[str] = mapped_column(Text, default="", server_default="")
+    linkedin_url: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    x_url: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    avatar_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    college_ref: Mapped["College | None"] = relationship(lazy="selectin")
 
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="user",

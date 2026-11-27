@@ -18,6 +18,7 @@ from services.club_service.database import db as club_db
 from services.club_service.models import (
     Club,
     ClubFavorite,
+    ClubPost,
     ClubRole,
     College,
     GlobalRole,
@@ -153,6 +154,66 @@ DEMO_CLUBS: list[dict] = [
 ]
 PROFILE_FIELDS = ("founded_year", "college", "department", "achievements", "leadership_history")
 
+# Demo profile details (filled only while a user's profile is still empty).
+DEMO_PROFILES: dict[str, dict] = {
+    "president": {
+        "major": "Computer Science",
+        "college": "College of Computer Science and Information Technology",
+        "department": "Computer Science",
+        "bio": "Final-year CS student. I love hackathons and helping new members find their way.",
+        "linkedin_url": "https://www.linkedin.com/in/sara-alqahtani-demo",
+        "x_url": "https://x.com/sara_codes_demo",
+    },
+    "leader": {
+        "major": "Software Engineering",
+        "college": "College of Computer Science and Information Technology",
+        "department": "Software Engineering",
+        "bio": "Organising workshops and study circles for the CS Club.",
+        "linkedin_url": "https://www.linkedin.com/in/omar-alharbi-demo",
+        "x_url": "",
+    },
+    "student": {
+        "major": "Information Systems",
+        "college": "College of Computer Science and Information Technology",
+        "department": "",
+        "bio": "مهتمة بتحليل البيانات والتصوير.",
+        "linkedin_url": "",
+        "x_url": "",
+    },
+    "member": {
+        "major": "Electrical Engineering",
+        "college": "College of Engineering",
+        "department": "Electrical Engineering",
+        "bio": "Robotics and embedded systems.",
+        "linkedin_url": "",
+        "x_url": "https://x.com/fahad_builds_demo",
+    },
+}
+
+# Members-only club posts: (author key, club, text, hours ago). Added only to clubs
+# that have no posts yet.
+DEMO_POSTS: list[tuple[str, str, str, int]] = [
+    (
+        "president",
+        "Computer Science Club",
+        "Welcome to all our new members! Introduce yourselves below and tell us what you want "
+        "to learn this semester.",
+        72,
+    ),
+    (
+        "member",
+        "Computer Science Club",
+        "Does anyone want to form a team for the next hackathon? I can do the hardware side.",
+        30,
+    ),
+    (
+        "leader",
+        "Computer Science Club",
+        "تذكير: ورشة بايثون يوم الأحد القادم، لا تنسوا إحضار أجهزتكم المحمولة.",
+        5,
+    ),
+]
+
 # Favorite clubs (no membership needed): (user key, club name)
 DEMO_FAVORITES: list[tuple[str, str]] = [
     ("student", "Photography Club"),
@@ -222,6 +283,41 @@ def get_or_create_club(db: Session, data: dict, colleges: dict[str, College]) ->
     return club, True
 
 
+def fill_profile(db: Session, user: User, data: dict, colleges: dict[str, College]) -> bool:
+    """Give a demo user profile details unless they already filled in their profile."""
+    if user.major or user.bio or user.college_id:
+        return False
+    college = colleges.get(data["college"].lower())
+    user.college_id = college.id if college else None
+    for field in ("major", "department", "bio", "linkedin_url", "x_url"):
+        setattr(user, field, data[field])
+    db.flush()
+    return True
+
+
+def seed_posts(db: Session, users: dict[str, User], clubs: dict[str, Club]) -> int:
+    """Add the demo posts to clubs that have no posts yet."""
+    added = 0
+    has_posts = set(db.scalars(select(ClubPost.club_id).distinct()).all())
+    for author_key, club_name, body, hours_ago in DEMO_POSTS:
+        club = clubs[club_name]
+        if club.id in has_posts:
+            continue
+        when = utcnow() - timedelta(hours=hours_ago)
+        db.add(
+            ClubPost(
+                club_id=club.id,
+                author_id=users[author_key].id,
+                body=body,
+                created_at=when,
+                updated_at=when,
+            )
+        )
+        added += 1
+    db.flush()
+    return added
+
+
 def ensure_favorite(db: Session, user: User, club: Club) -> bool:
     """Add the favorite unless it already exists."""
     if db.get(ClubFavorite, (user.id, club.id)) is not None:
@@ -279,6 +375,10 @@ def main() -> int:
             clubs[data["name"]], created = get_or_create_club(db, data, colleges)
             print(f"[{'new' if created else 'ok '}] club  {data['name']}")
 
+        for user_key, data in DEMO_PROFILES.items():
+            created = fill_profile(db, users[user_key], data, colleges)
+            print(f"[{'new' if created else 'ok '}] profile  {users[user_key].email}")
+
         for user_key, club_name in DEMO_FAVORITES:
             created = ensure_favorite(db, users[user_key], clubs[club_name])
             print(
@@ -289,6 +389,9 @@ def main() -> int:
             created = ensure_membership(db, users[user_key], clubs[club_name], status, role)
             label = f"{users[user_key].email} -> {club_name} ({status.value}, {role.value})"
             print(f"[{'new' if created else 'ok '}] membership  {label}")
+
+        posts = seed_posts(db, users, clubs)
+        print(f"[{'new' if posts else 'ok '}] club posts  {posts} added")
 
         db.commit()
         cs_club_id = clubs["Computer Science Club"].id

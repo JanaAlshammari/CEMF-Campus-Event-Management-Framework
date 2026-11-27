@@ -143,6 +143,8 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
 | Event cancellation | 1) releases all resource bookings, 2) closes the event's seats and cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), so no registration can slip in afterwards, 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
 | Colleges & favorites | Clubs belong to a **college** (admin-managed list with English, short and Arabic names); the Clubs page has tabs **All** + one per college. Any student can **favorite** any club without being a member (star on club cards and profiles, *My favorites* filter); favorites will also drive notifications about the club's announcements and events. A college that still has clubs can't be deleted (`409`), so no club silently loses its college |
+| Student profiles | Every user has a profile (*My profile* in the header): name, major, college, department, bio, photo, optional **LinkedIn** and **X** links (only real linkedin.com / x.com links are accepted, always stored as `https://`; `@handle` works for X), and their clubs with roles. **Email and university ID never appear on a profile**, and the favorites list is visible only to its owner. Member names across the app (club members, leaders, post authors, applicants) open the person's profile |
+| Club posts | Each club has a **Posts** feed that **every logged-in student can read**, members or not (also shown on the author's profile). **Only accepted members can post** in a club (`403 members_only` otherwise); authors edit their own posts (marked *edited*); the author, the president, committee leaders and admins can delete. Posts in inactive clubs are hidden. Official announcements posted as the club are a separate feature |
 | Club profiles | Every club has a profile page: description, activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
 | Club feedback trends | Feedback is also reported **per club** over time: every event in date order, monthly averages and a trend that compares the club's latest 3 events (with feedback) with the 3 before them. A drop of half a star or more is flagged **declining** (a rise of half a star, **improving**). Visible to the club's organisers and admins; admins also see all clubs side by side, declining first |
 | Certificates by email | After an event ends, an organiser clicks **Issue & email certificates**: attendance is finalised and every verified attendee (checked in within the attendance threshold) is emailed their PDF at the address registered on their account. It returns at once and sends in the background; each certificate records `sent` / `failed` (+ error). Running it again only sends what hasn't been sent (failed emails are retried). Certificates created at check-in are reused, not duplicated |
@@ -451,6 +453,7 @@ Also created:
 - **Colleges (placeholders):** 7 colleges with English, short and Arabic names, to be replaced with the real list
 - **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, *Medical Society*, *Robotics Club*, each linked to a college with a demo profile (founded year, achievements, past leaders) to be replaced with the real club data
 - **Favorites:** Noura (`student@`) has favorited Photography and Debate; Fahad (`member@`) Robotics
+- **Profiles & posts:** the demo students have majors, colleges, bios and some LinkedIn / X links; the Computer Science Club feed has 3 posts (one in Arabic)
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
 - **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
@@ -551,7 +554,7 @@ pytest -k membership -v                  # tests whose name matches "membership"
 
 ### 5.5 Postman
 
-The collection is a runnable tour of all six services: 52 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
+The collection is a runnable tour of all six services: 61 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
 
 1. Seed the demo data and start all services.
 2. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
@@ -562,7 +565,7 @@ The collection is generated from `scripts/build_postman.py`. After changing an e
 
 ```bash
 python -m scripts.build_postman            # regenerate the JSON files
-python -m scripts.build_postman --check    # regenerate + run all 52 requests
+python -m scripts.build_postman --check    # regenerate + run all 61 requests
 ```
 
 ### 5.6 End-to-End Test (all six services)
@@ -761,6 +764,17 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `GET /users/{id}` | Admin / self | View a user |
 | `PATCH /users/{id}` | Admin | Update, change role, reset password, deactivate (`is_active: false`) |
 | `GET /clubs` | Logged in | Browse/search active clubs (`q`, `college_id`, `favorites=true`, `limit`, `offset`; admins: `include_inactive`). Each club includes `college_id`, `college_short_name`, `college_name_ar` and the caller's `is_favorite` |
+| `GET /profiles/me` | Logged in | Your profile, including your email and favorite clubs |
+| `PATCH /profiles/me` | Logged in | Edit `full_name`, `major`, `college_id`, `department`, `bio`, `linkedin_url`, `x_url` (links validated and normalised; `""` clears) |
+| `PUT /profiles/me/avatar`, `DELETE /profiles/me/avatar` | Logged in | Upload (PNG/JPEG, max 2 MB) or remove your photo |
+| `GET /profiles/{user_id}` | Logged in | A member's profile and clubs (no email, university ID or favorites; deactivated users: admins only) |
+| `GET /profiles/{user_id}/avatar` | Public | Profile photo (public so `<img>` tags can load it) |
+| `GET /profiles/{user_id}/posts` | Logged in | Their club posts, newest first |
+| `GET /clubs/{id}/roster` | Logged in | Accepted members (president, leaders, members) with names, majors and photos; no contact details |
+| `GET /clubs/{id}/posts` | Logged in | Club feed, newest first (public to all students) |
+| `POST /clubs/{id}/posts` | Members | Share a post (1–2000 characters); non-members get `403 members_only` |
+| `PATCH /clubs/{id}/posts/{post_id}` | Author | Edit your post |
+| `DELETE /clubs/{id}/posts/{post_id}` | Author / President / Committee Leader / Admin | Remove a post |
 | `PUT /clubs/{id}/favorite` | Logged in | Add the club to your favorites (no membership needed; repeating is harmless) |
 | `DELETE /clubs/{id}/favorite` | Logged in | Remove it from your favorites |
 | `GET /colleges` | Logged in | Colleges in tab order with `name`, `short_name`, `name_ar`, `sort_order`, `club_count` |
@@ -874,7 +888,8 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | Page | Who | Purpose |
 |---|---|---|
 | `/index.html` | Logged in | Browse/search clubs by **college tab** (All + each college, keyboard-navigable, kept in the URL), star clubs and filter **My favorites**, open a club's profile, apply to join, see application statuses. Visitors see a log-in prompt |
-| `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, join button; tabs for About, Achievements (timeline), Leadership (current + past) and Events (upcoming + past) |
+| `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, join button, favorite star; tabs for About, Achievements (timeline), Leadership (current + past), Events (upcoming + past), **Members** (links to profiles) and **Posts** (public feed; members share, edit, delete) |
+| `/pages/profile.html` (`?id=…` for others) | Logged in | **Student profile**: photo, name, major · college · department, bio, LinkedIn / X, clubs with roles, their club posts; on your own: **Edit profile** form, photo upload, private favorites list and email |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
 | `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. After an event, attendees get a star-rating feedback form. Organisers also get publish/cancel actions, **Run check-in**, **Feedback & report**, resource booking with live availability, and the registration list |
@@ -931,6 +946,6 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 **Verification at the end of Sprint 6:**
 - `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.
 - `pytest tests_e2e`: one complete lifecycle across all six running services.
-- `python -m scripts.build_postman --check`: all 52 Postman requests.
+- `python -m scripts.build_postman --check`: all 61 Postman requests.
 - `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors.
 - Every user role's main flows clicked through in a real browser (Microsoft Edge), at desktop and phone widths, with no script errors.
