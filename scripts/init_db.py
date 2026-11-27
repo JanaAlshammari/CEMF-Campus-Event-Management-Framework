@@ -7,8 +7,9 @@ Usage (from the project root, virtual environment active):
 Each service's tables are created only inside that service's own schema.
 Services that have no models yet just get an empty schema.
 
-Note: re-running never alters existing tables. After changing a model during
-development, use --reset (local data is lost) to rebuild the tables.
+Re-running also adds columns that were added to a model after its table was
+created (existing rows keep their data). Renamed or removed columns are not
+handled; for those, use --reset during development (local data is lost).
 """
 
 import argparse
@@ -79,9 +80,11 @@ def main() -> int:
                 conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
             print(f"[ok] {schema:<17} schema ready (no tables yet)")
             continue
-        service_db.create_schema_and_tables()
+        added = service_db.create_schema_and_tables()
         tables = ", ".join(t.name for t in service_db.Base.metadata.sorted_tables)
         print(f"[ok] {schema:<17} {tables}")
+        for column in added:
+            print(f"     + added column {column} (existing rows keep their data)")
 
     print("Database is ready.")
     return 0

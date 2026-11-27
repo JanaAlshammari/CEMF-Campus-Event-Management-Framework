@@ -11,6 +11,7 @@ from services.club_service.schemas.clubs import (
     ClubAccessOut,
     ClubCreate,
     ClubOut,
+    ClubProfileOut,
     ClubUpdate,
     PresidentAssign,
 )
@@ -69,15 +70,17 @@ def create_club(
     return club_service.to_club_out(db, [club])[0]
 
 
-@router.get("/{club_id}", response_model=ClubOut)
+@router.get("/{club_id}", response_model=ClubProfileOut)
 def get_club(
     club_id: int,
     viewer: User = Depends(get_active_user),
     db: Session = Depends(get_db),
-) -> ClubOut:
-    """View a club profile (logged-in users; inactive clubs are visible to admins only)."""
+) -> ClubProfileOut:
+    """The full club profile: description, founded year, college/department,
+    achievements, current leadership and past leaders (logged-in users; inactive
+    clubs are visible to admins only)."""
     club = club_service.get_visible_club(db, club_id, viewer)
-    return club_service.to_club_out(db, [club])[0]
+    return club_service.to_club_profile(db, club)
 
 
 @router.patch("/{club_id}", response_model=ClubOut)

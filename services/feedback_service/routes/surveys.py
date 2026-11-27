@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from services.feedback_service.database import get_db
 from services.feedback_service.schemas.surveys import (
+    ClubFeedbackReport,
+    ClubFeedbackSummary,
     EligibilityOut,
     ResponseCreate,
     ResponseOut,
@@ -124,3 +126,25 @@ def system_report(
 ) -> SystemReport:
     """**Admin:** feedback across all events."""
     return survey_service.system_report(db)
+
+
+@router.get("/clubs/{club_id}/feedback/report", response_model=ClubFeedbackReport)
+def club_feedback_report(
+    club_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    club_gw: ClubGateway = Depends(get_club_gateway),
+    db: Session = Depends(get_db),
+) -> ClubFeedbackReport:
+    """**Club organisers / Admin:** one club's feedback over time: overall average and
+    distribution, every event in date order, monthly averages, and a trend that flags
+    a drop of half a star or more (`declining`)."""
+    return survey_service.club_report(db, club_gw, user, club_id)
+
+
+@router.get("/reports/feedback/clubs", response_model=list[ClubFeedbackSummary])
+def clubs_feedback_overview(
+    _: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> list[ClubFeedbackSummary]:
+    """**Admin:** every club's average rating, response count and trend
+    (declining clubs first)."""
+    return survey_service.clubs_overview(db)

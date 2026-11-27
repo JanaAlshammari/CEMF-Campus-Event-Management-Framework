@@ -28,6 +28,8 @@ storage/uploads/*
 !storage/uploads/.gitkeep
 storage/certificates/*
 !storage/certificates/.gitkeep
+# development email fallback (certificate emails saved instead of sent)
+storage/outbox/
 
 # --- Logs ---
 *.log

@@ -1,4 +1,4 @@
-"""Club and club-access schemas."""
+"""Club, club profile and club-access schemas."""
 
 from datetime import datetime
 from typing import Annotated
@@ -6,10 +6,34 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from services.club_service.schemas.users import UserBrief
+from shared.auth import ClubRole
 from shared.schemas import ClubAccessInfo
 
 ClubName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=150)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=150)]
+FoundedYear = Annotated[int, Field(ge=1900, le=2100)]
+MAX_PROFILE_ITEMS = 50
+
+
+class Achievement(BaseModel):
+    """A club achievement or milestone."""
+
+    year: Annotated[int, Field(ge=1900, le=2100)] | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
+
+
+class PastLeader(BaseModel):
+    """A past leader, including leaders from before the club used CEMF."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=150)]
+    role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)] = (
+        "President"
+    )
+    term: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = Field(
+        default="", description='e.g. "2023–2024"'
+    )
 
 
 class ClubCreate(BaseModel):
@@ -18,15 +42,28 @@ class ClubCreate(BaseModel):
     name: ClubName
     description: LongText = ""
     activities: LongText = ""
+    founded_year: FoundedYear | None = None
+    college: ShortText = ""
+    department: ShortText = ""
+    achievements: list[Achievement] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
+    leadership_history: list[PastLeader] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
     president_user_id: int | None = None
 
 
 class ClubUpdate(BaseModel):
-    """Club profile update. `is_active` may only be changed by an admin."""
+    """Club profile update; only provided fields change. `is_active` is admin-only.
+
+    Send `founded_year: null` to clear it; lists replace the stored list.
+    """
 
     name: ClubName | None = None
     description: LongText | None = None
     activities: LongText | None = None
+    founded_year: FoundedYear | None = None
+    college: ShortText | None = None
+    department: ShortText | None = None
+    achievements: list[Achievement] | None = Field(default=None, max_length=MAX_PROFILE_ITEMS)
+    leadership_history: list[PastLeader] | None = Field(default=None, max_length=MAX_PROFILE_ITEMS)
     is_active: bool | None = None
 
 
@@ -41,7 +78,27 @@ class ClubOut(BaseModel):
     is_active: bool
     member_count: int
     president: UserBrief | None
+    founded_year: int | None
+    college: str
+    department: str
+    achievements: list[Achievement]
+    leadership_history: list[PastLeader]
     created_at: datetime
+
+
+class Leader(BaseModel):
+    """A current club leader (name and role only; no contact details)."""
+
+    user_id: int
+    full_name: str
+    club_role: ClubRole
+    since: datetime | None
+
+
+class ClubProfileOut(ClubOut):
+    """The full club profile page: club data plus its current leadership team."""
+
+    leaders: list[Leader] = Field(description="Current president first, then committee leaders")
 
 
 class PresidentAssign(BaseModel):

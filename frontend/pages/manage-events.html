@@ -14,7 +14,7 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-3xl font-semibold tracking-tight">Manage events</h1>
-        <p class="mt-1 text-slate-600">Create, edit and publish events for the clubs you organise.</p>
+        <p class="mt-1 text-slate-600">Create, edit and publish events for the clubs you organise. <a id="club-feedback-link" class="font-medium text-indigo-600 hover:underline">Club feedback report →</a></p>
       </div>
       <div>
         <label for="club-select" class="block text-sm font-medium">Club</label>
@@ -138,6 +138,7 @@
       }
 
       async function loadEvents() {
+        document.getElementById("club-feedback-link").href = `/pages/club-feedback.html?club_id=${select.value}`;
         const rows = document.getElementById("event-rows");
         rows.innerHTML = `<tr><td colspan="4" class="px-4 py-6 text-slate-500">Loading…</td></tr>`;
         const query = new URLSearchParams({

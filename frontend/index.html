@@ -110,14 +110,14 @@
           <div class="flex items-center gap-3">
             ${logo}
             <div class="min-w-0">
-              <h3 class="truncate font-semibold">${escapeHtml(club.name)}</h3>
+              <h3 class="truncate font-semibold"><a href="/pages/club.html?id=${club.id}" class="hover:text-indigo-700 hover:underline">${escapeHtml(club.name)}</a></h3>
               <p class="text-xs text-slate-500">${club.member_count} member${club.member_count === 1 ? "" : "s"}${
                 club.president ? " · President: " + escapeHtml(club.president.full_name) : ""}</p>
             </div>
           </div>
           <p class="mt-3 line-clamp-3 text-sm text-slate-700">${escapeHtml(club.description) || "No description yet."}</p>
           ${club.activities ? `<p class="mt-2 line-clamp-2 text-xs text-slate-500"><span class="font-medium">Activities:</span> ${escapeHtml(club.activities)}</p>` : ""}
-          <div class="mt-auto flex items-center justify-between gap-2 pt-4"><a href="/pages/events.html?club_id=${club.id}" class="text-sm font-medium text-indigo-600 hover:underline">View events</a>${actionFor(club)}</div>
+          <div class="mt-auto flex items-center justify-between gap-2 pt-4"><a href="/pages/club.html?id=${club.id}" class="text-sm font-medium text-indigo-600 hover:underline" aria-label="View ${escapeHtml(club.name)} profile">View club</a>${actionFor(club)}</div>
         </article>`;
     }
 

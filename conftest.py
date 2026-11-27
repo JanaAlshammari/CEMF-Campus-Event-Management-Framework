@@ -25,6 +25,7 @@ def _use_test_settings() -> None:
     os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
     os.environ["INTERNAL_SERVICE_KEY"] = "test-internal-service-key"
     os.environ["BCRYPT_ROUNDS"] = "4"  # fast hashing for tests
+    os.environ["EMAIL_BACKEND"] = "memory"  # emails are captured, never sent
     os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="cemf-test-storage-")
     get_settings.cache_clear()
 

@@ -47,23 +47,66 @@ DEMO_USERS: list[DemoUser] = [
     DemoUser("member", "member@example.edu", "Fahad Aldossary", GlobalRole.STUDENT, "2210004"),
 ]
 
-DEMO_CLUBS: list[dict[str, str]] = [
+# Demo data only - replace it with the real club data (Manage club -> Profile, or the
+# Clubs admin page). Profile fields: founded_year, college, department,
+# achievements [{year, title, description}], leadership_history [{name, role, term}].
+DEMO_CLUBS: list[dict] = [
     {
         "name": "Computer Science Club",
         "description": "A community for students who love programming, AI and building software.",
         "activities": "Hackathons, coding workshops, tech talks, competitive programming practice.",
+        "founded_year": 2015,
+        "college": "College of Computer Science and Information Technology",
+        "department": "Computer Science",
+        "achievements": [
+            {
+                "year": 2025,
+                "title": "1st place, national university hackathon",
+                "description": "A team of four members built an accessibility app in 36 hours.",
+            },
+            {
+                "year": 2024,
+                "title": "Hosted the first campus AI week",
+                "description": "Five days of talks and workshops with 400+ attendees.",
+            },
+            {"year": 2019, "title": "Reached 100 active members", "description": ""},
+        ],
+        "leadership_history": [
+            {"name": "Reem Alzahrani", "role": "President", "term": "2023–2024"},
+            {"name": "Khalid Alotaibi", "role": "President", "term": "2021–2023"},
+            {"name": "Huda Almutairi", "role": "Founding President", "term": "2015–2017"},
+        ],
     },
     {
         "name": "Photography Club",
         "description": "Learn photography and share your work with fellow students.",
         "activities": "Photo walks, editing workshops, campus exhibitions.",
+        "founded_year": 2018,
+        "college": "College of Architecture and Planning",
+        "department": "",
+        "achievements": [
+            {"year": 2024, "title": "Annual campus exhibition: 60 photographs", "description": ""},
+        ],
+        "leadership_history": [{"name": "Lama Alharthi", "role": "President", "term": "2018–2022"}],
     },
     {
         "name": "Debate Club",
         "description": "Sharpen your public speaking and critical thinking skills.",
         "activities": "Weekly debates, inter-university tournaments, speaking workshops.",
+        "founded_year": 2012,
+        "college": "Deanship of Student Affairs",
+        "department": "",
+        "achievements": [
+            {
+                "year": 2023,
+                "title": "Semi-finalists, inter-university debate league",
+                "description": "",
+            },
+        ],
+        "leadership_history": [],
     },
 ]
+PROFILE_FIELDS = ("founded_year", "college", "department", "achievements", "leadership_history")
 
 # (user key, club name, status, club role)
 DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
@@ -92,10 +135,18 @@ def get_or_create_user(db: Session, spec: DemoUser, password_hash: str) -> tuple
     return user, True
 
 
-def get_or_create_club(db: Session, data: dict[str, str]) -> tuple[Club, bool]:
-    """Return the existing club with this name, or create it."""
+def get_or_create_club(db: Session, data: dict) -> tuple[Club, bool]:
+    """Return the existing club with this name, or create it.
+
+    An existing club whose profile is still empty (e.g. created before the profile
+    fields existed) gets the demo profile; profiles someone already filled in are
+    never overwritten.
+    """
     club = db.scalar(select(Club).where(func.lower(Club.name) == data["name"].lower()))
     if club is not None:
+        if club.founded_year is None and not club.college and not club.achievements:
+            for field in PROFILE_FIELDS:
+                setattr(club, field, data[field])
         return club, False
     club = Club(**data, is_active=True)
     db.add(club)
@@ -160,6 +211,7 @@ def main() -> int:
     seed_bookings(events, resources, cs_club_id, organiser_id)
     seed_registrations(events["Intro to Python Workshop"], cs_club_id, attendee_ids)
     seed_past_event(cs_club_id, organiser_id, attendee_ids)
+    seed_feedback_history(cs_club_id, organiser_id, attendee_ids)
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
@@ -459,6 +511,114 @@ def seed_past_event(club_id: int, organiser_id: int, attendees: dict[str, int]) 
         )
         fdb.commit()
     print(f"[new] past event  {PAST_EVENT_TITLE} (attendance, certificates, survey)")
+
+
+# Older finished events of the Computer Science Club with attendance and feedback, so
+# the club feedback page has a timeline. Ratings dip on purpose to show the
+# "declining" trend flag. (title, days ago, student rating, member rating)
+FEEDBACK_HISTORY = [
+    ("Git & GitHub Basics", 150, 5, 5),
+    ("Web Development Night", 115, 5, 4),
+    ("Algorithms Study Circle", 80, 4, 4),
+    ("Cloud Computing Talk", 45, 3, 3),
+]
+
+
+def seed_feedback_history(club_id: int, organiser_id: int, attendees: dict[str, int]) -> None:
+    """Write the FEEDBACK_HISTORY events across the Event, Registration, Attendance and
+    Feedback schemas (consistent data: every response comes from a checked-in student)."""
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import Attendance, CheckInMethod
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event, EventStatus
+    from services.feedback_service.database import db as feedback_db
+    from services.feedback_service.models import Survey, SurveyResponse
+    from services.registration_service.database import db as registration_db
+    from services.registration_service.models import Registration, RegistrationStatus, Ticket
+    from services.registration_service.services.tickets import new_ticket_code
+
+    student_id = attendees["student@example.edu"]
+    member_id = attendees["member@example.edu"]
+    created = 0
+    for title, days_ago, student_rating, member_rating in FEEDBACK_HISTORY:
+        with event_db.session() as edb:
+            if edb.scalar(select(Event.id).where(Event.club_id == club_id, Event.title == title)):
+                continue
+            start = _days_ahead(-days_ago, 13)
+            end = start + timedelta(hours=2)
+            event = Event(
+                club_id=club_id,
+                title=title,
+                description=f"{title} (demo history).",
+                location="Computer Lab 3",
+                start_time=start,
+                end_time=end,
+                capacity=40,
+                status=EventStatus.PUBLISHED,
+                created_by_user_id=organiser_id,
+                published_at=start - timedelta(days=10),
+            )
+            edb.add(event)
+            edb.commit()
+            event_id = event.id
+        with registration_db.session() as rdb, attendance_db.session() as adb:
+            for user_id in (student_id, member_id):
+                registration = Registration(
+                    event_id=event_id,
+                    club_id=club_id,
+                    user_id=user_id,
+                    status=RegistrationStatus.CONFIRMED,
+                )
+                registration.ticket = Ticket(
+                    ticket_code=new_ticket_code(),
+                    is_valid=True,
+                    checked_in_at=start - timedelta(minutes=5),
+                )
+                rdb.add(registration)
+                rdb.flush()
+                adb.add(
+                    Attendance(
+                        event_id=event_id,
+                        club_id=club_id,
+                        registration_id=registration.id,
+                        user_id=user_id,
+                        ticket_code=registration.ticket.ticket_code,
+                        method=CheckInMethod.QR,
+                        checked_in_at=start - timedelta(minutes=5),
+                        checked_in_by_user_id=organiser_id,
+                    )
+                )
+            rdb.commit()
+            adb.commit()
+        with feedback_db.session() as fdb:
+            survey = Survey(
+                event_id=event_id,
+                club_id=club_id,
+                title=f"How was {title}?",
+                description="",
+                questions=[],
+                is_open=False,
+                created_by_user_id=organiser_id,
+                event_title=title,
+                club_name="Computer Science Club",
+                event_end=end,
+            )
+            fdb.add(survey)
+            fdb.flush()
+            for user_id, rating in ((student_id, student_rating), (member_id, member_rating)):
+                fdb.add(
+                    SurveyResponse(
+                        survey_id=survey.id,
+                        event_id=event_id,
+                        user_id=user_id,
+                        rating=rating,
+                        answers={},
+                    )
+                )
+            fdb.commit()
+        created += 1
+    status = "new" if created else "ok "
+    print(f"[{status}] feedback history  {len(FEEDBACK_HISTORY)} past events with ratings")
 
 
 if __name__ == "__main__":

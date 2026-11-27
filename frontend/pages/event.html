@@ -84,6 +84,27 @@
         </form>
       </div>
 
+      <!-- Certificates (after the event has ended) -->
+      <div id="certificates-card" class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-semibold">Certificates</h2>
+            <p class="mt-1 text-sm text-slate-600">Finalise attendance and email each verified attendee their PDF certificate at their registered address. Running it again only sends what hasn't been sent yet.</p>
+          </div>
+          <button id="issue-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">Issue &amp; email certificates</button>
+        </div>
+        <p id="cert-summary" class="mt-3 text-sm text-slate-700" aria-live="polite"></p>
+        <div class="mt-3 overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <caption class="sr-only">Certificate and email status per attendee</caption>
+            <thead class="text-left text-slate-500">
+              <tr><th scope="col" class="py-2 pr-4 font-medium">Attendee</th><th scope="col" class="py-2 pr-4 font-medium">Checked in</th><th scope="col" class="py-2 pr-4 font-medium">Certificate</th><th scope="col" class="py-2 font-medium">Email</th></tr>
+            </thead>
+            <tbody id="cert-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">Registrations</h2>
@@ -182,9 +203,70 @@
         }
       }
 
+      // ---------------- certificates (organisers, after the event)
+      let certPoll = null;
+      async function loadCertificates() {
+        const card = document.getElementById("certificates-card");
+        const ended = event.status === "published" && event.has_ended;
+        card.classList.toggle("hidden", !ended);
+        if (!ended) return null;
+        try {
+          const data = await api.get("attendance", `/certificates/events/${eventId}`);
+          const pending = data.rows.filter((r) => r.eligible && r.email_status !== "sent" && r.email_status !== "failed" && r.certificate_uid).length;
+          document.getElementById("cert-summary").textContent = data.attendees === 0
+            ? "Nobody checked in at this event."
+            : `${data.emailed} of ${data.rows.filter((r) => r.eligible).length} verified attendees emailed`
+              + (data.failed ? ` · ${data.failed} failed` : "")
+              + (pending && data.finalized_at ? ` · sending ${pending}…` : "")
+              + (data.finalized_at ? ` · attendance finalised ${formatDateTime(data.finalized_at)}` : "");
+          const emailCell = (r) => !r.eligible
+            ? `<span class="text-slate-500">Not eligible (late)</span>`
+            : r.email_status === "sent" ? statusBadge("published", "Sent")
+            : r.email_status === "failed" ? `${statusBadge("cancelled", "Failed")}<div class="mt-1 text-xs text-red-700">${escapeHtml(r.email_error ?? "")}</div>`
+            : r.certificate_uid && data.finalized_at ? statusBadge("draft", "Sending…") : `<span class="text-slate-500">Not sent</span>`;
+          document.getElementById("cert-rows").innerHTML = data.rows.length
+            ? data.rows.map((r) => `
+                <tr>
+                  <td class="py-2 pr-4"><div class="font-medium">${escapeHtml(r.student_name ?? "Student #" + r.user_id)}</div>
+                    <div class="text-xs text-slate-500">${escapeHtml(r.email ?? "")}</div></td>
+                  <td class="whitespace-nowrap py-2 pr-4 text-slate-600">${escapeHtml(new Date(r.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</td>
+                  <td class="py-2 pr-4 font-mono text-xs">${escapeHtml(r.certificate_uid ?? "—")}</td>
+                  <td class="py-2">${emailCell(r)}</td>
+                </tr>`).join("")
+            : `<tr><td colspan="4" class="py-3 text-slate-500">No attendees.</td></tr>`;
+          return pending;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+          return null;
+        }
+      }
+
+      document.getElementById("issue-btn").addEventListener("click", async (e) => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          const result = await api.post("attendance", `/certificates/events/${eventId}/issue`);
+          showAlert(alertBox, result.queued
+            ? `Sending ${result.queued} certificate${result.queued === 1 ? "" : "s"} by email…`
+              + (result.skipped_late ? ` ${result.skipped_late} late arrival${result.skipped_late === 1 ? "" : "s"} skipped.` : "")
+            : "Everyone eligible has already been emailed.", "success");
+          clearInterval(certPoll);
+          let rounds = 0;
+          certPoll = setInterval(async () => {  // follow progress until the queue is done
+            const pending = await loadCertificates();
+            if (!pending || ++rounds > 30) clearInterval(certPoll);
+          }, 2000);
+          await loadCertificates();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
       async function refreshOrganiserData() {
         renderOrganiser();
-        await Promise.all([loadBookings(), loadAttendees()]);
+        await Promise.all([loadBookings(), loadAttendees(), loadCertificates()]);
         if (isOpen()) await loadAvailableResources();
       }
 
@@ -273,6 +355,8 @@
         try {
           const status = await api.get("feedback", `/events/${eventId}/survey/eligibility`);
           if (!status.survey_exists || status.reason === "event_cancelled") return panel.classList.add("hidden");
+          // organisers who didn't attend don't need the "only attendees" notice
+          if (status.reason === "not_attended" && cemfAuth.canOrganise(event.club_id)) return panel.classList.add("hidden");
           panel.classList.remove("hidden");
           if (status.reason === "already_submitted") {
             body.innerHTML = `<p class="text-sm text-green-800">Thank you! You rated this event ${status.response.rating} / 5.</p>`;

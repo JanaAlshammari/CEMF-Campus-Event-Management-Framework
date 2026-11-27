@@ -341,6 +341,27 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
     assert report["response_rate_percent"] == 100.0
     system = api.call("admin", "GET", "feedback", "/reports/feedback")
     assert any(e["event_id"] == event["id"] for e in system["events"])
+    club_report = api.call("leader", "GET", "feedback", f"/clubs/{club['id']}/feedback/report")
+    assert club_report["survey_count"] == 1 and club_report["overall"]["average"] == 4.0
+    assert any(
+        c["club_id"] == club["id"]
+        for c in api.call("admin", "GET", "feedback", "/reports/feedback/clubs")
+    )
+
+    # --- Post-event certificates: finalise attendance and email every attendee -------
+    issued = api.call(
+        "leader", "POST", "attendance", f"/certificates/events/{event['id']}/issue", expect=202
+    )
+    # both checked in on time: both are verified attendees, neither emailed yet
+    assert issued["attendees"] == 2 and issued["queued"] == 2 and issued["skipped_late"] == 0
+    delivered = None
+    for _ in range(50):
+        delivered = api.call("leader", "GET", "attendance", f"/certificates/events/{event['id']}")
+        if delivered["emailed"] + delivered["failed"] == 2:
+            break
+        time.sleep(0.2)
+    assert delivered["emailed"] == 2 and delivered["failed"] == 0
+    assert delivered["finalized_at"] is not None
 
     # --- Cancellation cascade on a second event --------------------------------------
     later = datetime.now(timezone.utc) + timedelta(days=3)

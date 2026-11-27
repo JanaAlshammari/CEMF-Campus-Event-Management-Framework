@@ -43,7 +43,7 @@ from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFou
 from shared.schemas import ClubAccessInfo
 
 
-def _organiser_event(
+def organiser_event(
     event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> tuple[EventInfo, ClubAccessInfo]:
     """Load the event and make sure the caller may run its check-in."""
@@ -86,7 +86,7 @@ def get_state(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
     """Organisers: is check-in open?"""
-    event, _ = _organiser_event(event_gw, club_gw, user, event_id)
+    event, _ = organiser_event(event_gw, club_gw, user, event_id)
     return _state(event, db.get(EventCheckIn, event_id))
 
 
@@ -94,7 +94,7 @@ def open_check_in(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
     """Organisers open check-in (from N minutes before the start until the event ends)."""
-    event, _ = _organiser_event(event_gw, club_gw, user, event_id)
+    event, _ = organiser_event(event_gw, club_gw, user, event_id)
     if event.status != "published":
         raise ConflictError("Only published events can open check-in", reason="not_published")
     opens, closes = _window(event)
@@ -122,7 +122,7 @@ def close_check_in(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
     """Organisers close check-in; it can be opened again while the event is running."""
-    event, _ = _organiser_event(event_gw, club_gw, user, event_id)
+    event, _ = organiser_event(event_gw, club_gw, user, event_id)
     row = db.get(EventCheckIn, event_id)
     if row is None or not row.is_open:
         raise ConflictError("Check-in is not open for this event", reason="check_in_closed")
@@ -147,7 +147,7 @@ def check_in(
 ) -> tuple[CheckInOut, int | None]:
     """Check a ticket in. Returns the scanner response and, if a certificate is due,
     the id of the certificate to render in the background."""
-    event, access = _organiser_event(event_gw, club_gw, user, event_id)
+    event, access = organiser_event(event_gw, club_gw, user, event_id)
     if event.status == "cancelled":
         raise ConflictError("This event has been cancelled", reason="event_cancelled")
     if not _state(event, db.get(EventCheckIn, event_id)).is_open:
@@ -246,7 +246,7 @@ def summary(
     event_id: int,
 ) -> CheckInSummary:
     """Live counters for the organiser's scanner screen."""
-    event, _ = _organiser_event(event_gw, club_gw, user, event_id)
+    event, _ = organiser_event(event_gw, club_gw, user, event_id)
     state = _state(event, db.get(EventCheckIn, event_id))
     by_method = dict(
         db.execute(
@@ -272,7 +272,7 @@ def list_attendance(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> list[AttendanceOut]:
     """Organisers: everyone checked in, newest first, with names."""
-    _organiser_event(event_gw, club_gw, user, event_id)
+    organiser_event(event_gw, club_gw, user, event_id)
     rows = db.scalars(
         select(Attendance)
         .options(joinedload(Attendance.certificate))

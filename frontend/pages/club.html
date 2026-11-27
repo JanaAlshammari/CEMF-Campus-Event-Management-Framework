@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Club · CEMF</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-size=%2716%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EC%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-white"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-5xl px-4 py-8">
+    <a href="/index.html" class="text-sm font-medium text-indigo-600 hover:underline">← All clubs</a>
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+
+    <div id="profile" class="hidden">
+      <!-- Header -->
+      <section class="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div id="logo" class="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-indigo-50 text-4xl font-semibold text-indigo-700"></div>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h1 id="club-name" class="text-2xl font-semibold tracking-tight"></h1>
+                <p id="affiliation" class="mt-1 text-slate-600"></p>
+              </div>
+              <div id="join-area" class="flex flex-wrap items-center gap-2"></div>
+            </div>
+            <dl class="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+              <div><dt class="text-slate-500">Founded</dt><dd id="founded" class="font-medium"></dd></div>
+              <div><dt class="text-slate-500">Members</dt><dd id="members" class="font-medium"></dd></div>
+              <div><dt class="text-slate-500">President</dt><dd id="president" class="font-medium"></dd></div>
+              <div><dt class="text-slate-500">Achievements</dt><dd id="achievement-count" class="font-medium"></dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <div role="tablist" aria-label="Club profile" class="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
+        <button role="tab" id="tab-about" data-tab="about" aria-controls="panel-about" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">About</button>
+        <button role="tab" id="tab-achievements" data-tab="achievements" aria-controls="panel-achievements" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Achievements</button>
+        <button role="tab" id="tab-leadership" data-tab="leadership" aria-controls="panel-leadership" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Leadership</button>
+        <button role="tab" id="tab-events" data-tab="events" aria-controls="panel-events" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Events</button>
+      </div>
+
+      <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" class="mt-6">
+        <div class="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <h2 class="font-semibold">About the club</h2>
+            <p id="description" class="mt-2 whitespace-pre-line text-slate-700"></p>
+          </div>
+          <div>
+            <h2 class="font-semibold">Activities</h2>
+            <p id="activities" class="mt-2 whitespace-pre-line text-slate-700"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-achievements" role="tabpanel" aria-labelledby="tab-achievements" class="mt-6" hidden>
+        <ol id="achievements" class="relative space-y-4 border-s-2 border-indigo-100 ps-6"></ol>
+      </section>
+
+      <section id="panel-leadership" role="tabpanel" aria-labelledby="tab-leadership" class="mt-6" hidden>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 class="font-semibold">Current leadership</h2>
+          <ul id="leaders" class="mt-4 grid gap-3 sm:grid-cols-2"></ul>
+        </div>
+        <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 class="font-semibold">Past leaders</h2>
+          <ul id="history" class="mt-4 divide-y divide-slate-100"></ul>
+        </div>
+      </section>
+
+      <section id="panel-events" role="tabpanel" aria-labelledby="tab-events" class="mt-6" hidden>
+        <h2 class="font-semibold">Upcoming events</h2>
+        <div id="upcoming" class="mt-3 grid gap-3 sm:grid-cols-2"></div>
+        <h2 class="mt-8 font-semibold">Past events</h2>
+        <div id="past" class="mt-3 grid gap-3 sm:grid-cols-2"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const clubId = Number(new URLSearchParams(location.search).get("id"));
+      const alertBox = document.getElementById("page-alert");
+      const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader" };
+      let club = null;
+
+      // ---------------------------------------------------------- tabs
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      function showTab(name) {
+        for (const tab of tabs) {
+          const active = tab.dataset.tab === name;
+          tab.setAttribute("aria-selected", String(active));
+          tab.tabIndex = active ? 0 : -1;
+          tab.className = `whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${active
+            ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`;
+          document.getElementById(`panel-${tab.dataset.tab}`).hidden = !active;
+        }
+        history.replaceState(null, "", `?id=${clubId}#${name}`);
+      }
+      tabs.forEach((tab, i) => {
+        tab.addEventListener("click", () => showTab(tab.dataset.tab));
+        tab.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus();
+          showTab(next.dataset.tab);
+        });
+      });
+
+      // ---------------------------------------------------------- render
+      function renderProfile() {
+        document.title = `${club.name} · CEMF`;
+        document.getElementById("club-name").textContent = club.name;
+        document.getElementById("affiliation").textContent =
+          [club.college, club.department].filter(Boolean).join(" · ") || "College not specified yet";
+        document.getElementById("logo").innerHTML = club.logo_url
+          ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}" alt="${escapeHtml(club.name)} logo" class="h-full w-full object-cover" />`
+          : escapeHtml(club.name.charAt(0));
+        document.getElementById("founded").textContent = club.founded_year ?? "—";
+        document.getElementById("members").textContent = club.member_count;
+        document.getElementById("president").textContent = club.president?.full_name ?? "Not assigned";
+        document.getElementById("achievement-count").textContent = club.achievements.length;
+        document.getElementById("description").textContent = club.description || "No description yet.";
+        document.getElementById("activities").textContent = club.activities || "No activities listed yet.";
+
+        document.getElementById("achievements").innerHTML = club.achievements.length
+          ? club.achievements.map((a) => `
+              <li class="relative">
+                <span class="absolute -start-[1.95rem] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-500" aria-hidden="true"></span>
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  ${a.year ? `<p class="text-xs font-semibold uppercase tracking-wide text-indigo-700">${a.year}</p>` : ""}
+                  <p class="font-medium">${escapeHtml(a.title)}</p>
+                  ${a.description ? `<p class="mt-1 text-sm text-slate-600">${escapeHtml(a.description)}</p>` : ""}
+                </div>
+              </li>`).join("")
+          : `<li class="text-sm text-slate-500">No achievements added yet.</li>`;
+
+        document.getElementById("leaders").innerHTML = club.leaders.length
+          ? club.leaders.map((l) => `
+              <li class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-100 font-semibold text-indigo-700" aria-hidden="true">${escapeHtml(l.full_name.charAt(0))}</span>
+                <div class="min-w-0">
+                  <p class="truncate font-medium">${escapeHtml(l.full_name)}</p>
+                  <p class="text-xs text-slate-500">${ROLE_LABELS[l.club_role]}${l.since ? " since " + new Date(l.since).getFullYear() : ""}</p>
+                </div>
+              </li>`).join("")
+          : `<li class="text-sm text-slate-500">No leaders assigned yet.</li>`;
+
+        document.getElementById("history").innerHTML = club.leadership_history.length
+          ? club.leadership_history.map((h) => `
+              <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span class="font-medium">${escapeHtml(h.name)}</span>
+                <span class="text-sm text-slate-600">${escapeHtml(h.role)}${h.term ? " · " + escapeHtml(h.term) : ""}</span>
+              </li>`).join("")
+          : `<li class="py-2 text-sm text-slate-500">No past leaders recorded yet.</li>`;
+      }
+
+      async function renderJoin() {
+        const area = document.getElementById("join-area");
+        const user = cemfAuth.getUser();
+        if (user.role !== "student") return (area.innerHTML = "");
+        try {
+          const mine = (await api.get("club", "/memberships/me")).find((m) => m.club_id === clubId);
+          if (mine && mine.status === "accepted") {
+            const role = mine.club_role === "member" ? "Member" : ROLE_LABELS[mine.club_role];
+            area.innerHTML = statusBadge("published", `You're a ${role}`);
+          } else if (mine && mine.status === "pending") {
+            area.innerHTML = statusBadge("draft", "Application pending");
+          } else if (club.is_active) {
+            area.innerHTML = `<button id="join-btn" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Join club</button>`;
+          }
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      function eventCard(e) {
+        return `
+          <a href="/pages/event.html?id=${e.id}" class="block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-300">
+            <p class="font-medium">${escapeHtml(e.title)}</p>
+            <p class="mt-1 text-sm text-slate-600">${escapeHtml(formatRange(e.start_time, e.end_time))}</p>
+            <p class="text-sm text-slate-500">${escapeHtml(e.location)}</p>
+          </a>`;
+      }
+
+      async function renderEvents() {
+        try {
+          const [upcoming, all] = await Promise.all([
+            api.get("event", `/events?club_id=${clubId}&limit=50`),
+            api.get("event", `/events?club_id=${clubId}&upcoming=false&limit=50`),
+          ]);
+          const past = all.items.filter((e) => e.has_ended).reverse();
+          document.getElementById("upcoming").innerHTML = upcoming.items.length
+            ? upcoming.items.map(eventCard).join("") : `<p class="text-sm text-slate-500">No upcoming events.</p>`;
+          document.getElementById("past").innerHTML = past.length
+            ? past.map(eventCard).join("") : `<p class="text-sm text-slate-500">No past events yet.</p>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("join-area").addEventListener("click", async (e) => {
+        if (!e.target.closest("#join-btn")) return;
+        e.target.disabled = true;
+        try {
+          await api.post("club", `/clubs/${clubId}/applications`, {});
+          showAlert(alertBox, "Application sent. The club president will review it.", "success");
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        renderJoin();
+      });
+
+      (async () => {
+        if (!clubId) return showAlert(alertBox, "No club selected.");
+        try {
+          club = await api.get("club", `/clubs/${clubId}`);
+        } catch (err) {
+          return showAlert(alertBox, err.status === 404 ? "This club doesn't exist or is inactive." : err.message);
+        }
+        document.getElementById("profile").classList.remove("hidden");
+        renderProfile();
+        const initial = location.hash.slice(1);
+        showTab(tabs.some((t) => t.dataset.tab === initial) ? initial : "about");
+        renderJoin();
+        renderEvents();
+      })();
+    }
+  </script>
+</body>
+</html>

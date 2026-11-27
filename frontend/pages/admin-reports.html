@@ -38,6 +38,20 @@
       </div>
 
       <div class="mt-6">
+        <h2 class="font-semibold">By club</h2>
+        <p class="text-sm text-slate-500">Trend compares each club's latest 3 events with the 3 before them; a drop of half a star or more is flagged. Declining clubs are listed first.</p>
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table class="min-w-full text-sm">
+            <caption class="sr-only">Feedback per club</caption>
+            <thead class="bg-slate-50 text-left text-slate-500">
+              <tr><th scope="col" class="px-4 py-3 font-medium">Club</th><th scope="col" class="px-4 py-3 text-right font-medium">Events</th><th scope="col" class="px-4 py-3 text-right font-medium">Responses</th><th scope="col" class="px-4 py-3 text-right font-medium">Average</th><th scope="col" class="px-4 py-3 font-medium">Trend</th></tr>
+            </thead>
+            <tbody id="club-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="mt-6">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">By event</h2>
           <label for="club-filter" class="sr-only">Club</label>
@@ -102,6 +116,25 @@
             [...clubs].map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`).join(""));
           document.getElementById("club-filter").addEventListener("change", renderRows);
           renderRows();
+          const TREND = {
+            declining: ["▼", "Declining", "text-red-700"], improving: ["▲", "Improving", "text-green-700"],
+            stable: ["▬", "Stable", "text-slate-700"], insufficient_data: ["…", "Not enough data", "text-slate-500"],
+          };
+          const clubSummaries = await api.get("feedback", "/reports/feedback/clubs");
+          document.getElementById("club-rows").innerHTML = clubSummaries.length
+            ? clubSummaries.map((c) => {
+                const [icon, label, cls] = TREND[c.trend.direction];
+                const change = c.trend.change !== null ? ` (${c.trend.change > 0 ? "+" : ""}${c.trend.change})` : "";
+                return `
+                  <tr>
+                    <td class="px-4 py-3"><a href="/pages/club-feedback.html?club_id=${c.club_id}" class="font-medium text-indigo-700 hover:underline">${escapeHtml(c.club_name)}</a></td>
+                    <td class="px-4 py-3 text-right">${c.survey_count}</td>
+                    <td class="px-4 py-3 text-right">${c.response_count}</td>
+                    <td class="px-4 py-3 text-right font-medium">${c.average_rating ?? "–"}</td>
+                    <td class="whitespace-nowrap px-4 py-3 ${cls}"><span aria-hidden="true">${icon}</span> ${label}${change}</td>
+                  </tr>`;
+              }).join("")
+            : `<tr><td colspan="5" class="px-4 py-6 text-slate-500">No club feedback yet.</td></tr>`;
         } catch (err) {
           showAlert(alertBox, err.message);
         }

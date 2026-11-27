@@ -5,7 +5,15 @@ from services.attendance_service.models.attendance import (
     Certificate,
     CertificateStatus,
     CheckInMethod,
+    EmailStatus,
     EventCheckIn,
 )
 
-__all__ = ["Attendance", "Certificate", "CertificateStatus", "CheckInMethod", "EventCheckIn"]
+__all__ = [
+    "Attendance",
+    "Certificate",
+    "CertificateStatus",
+    "CheckInMethod",
+    "EmailStatus",
+    "EventCheckIn",
+]
