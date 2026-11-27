@@ -4,17 +4,27 @@ Rendering runs as a FastAPI background task after the check-in response has been
 sent, so producing a PDF never slows down the scanner. If a background render
 fails, the certificate is marked `failed` and is rendered on demand the next time
 its owner downloads it.
+
+Arabic (and any other non-Latin-1) text is drawn with the bundled Amiri font
+(SIL Open Font License, see assets/fonts/OFL-Amiri.txt). ReportLab doesn't shape
+Arabic itself, so letters are first joined (arabic-reshaper) and put into
+right-to-left display order (python-bidi).
 """
 
 import io
 import logging
+import re
 import secrets
 from datetime import datetime
 from pathlib import Path
 
+import arabic_reshaper
+from bidi.algorithm import get_display
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import cm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -31,6 +41,48 @@ from shared.storage import resolve_path, save_bytes
 logger = logging.getLogger("cemf.certificates")
 
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+_FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+pdfmetrics.registerFont(TTFont("Amiri", str(_FONT_DIR / "Amiri-Regular.ttf")))
+pdfmetrics.registerFont(TTFont("Amiri-Bold", str(_FONT_DIR / "Amiri-Bold.ttf")))
+
+_ARABIC = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]")
+
+
+def prepare_text(text: str, bold: bool = False) -> tuple[str, str]:
+    """Return ``(display_text, font_name)`` for drawing `text` on the certificate.
+
+    Plain Latin-1 text keeps Helvetica. Anything else uses Amiri, and Arabic is
+    shaped and reordered so it reads correctly right-to-left.
+    """
+    if all(ord(ch) < 256 for ch in text):
+        return text, "Helvetica-Bold" if bold else "Helvetica"
+    if _ARABIC.search(text):
+        text = get_display(arabic_reshaper.reshape(text))
+    return text, "Amiri-Bold" if bold else "Amiri"
+
+
+def _draw_centred_parts(
+    pdf: canvas.Canvas, x: float, y: float, parts: list[str], size: float
+) -> None:
+    """Draw several text segments on one centred line, each in its own suitable font
+    (e.g. "organised by " in Helvetica followed by an Arabic club name in Amiri)."""
+    prepared = [prepare_text(part) for part in parts]
+    widths = [pdfmetrics.stringWidth(text, font, size) for text, font in prepared]
+    cursor = x - sum(widths) / 2
+    for (text, font), width in zip(prepared, widths):
+        pdf.setFont(font, size)
+        pdf.drawString(cursor, y, text)
+        cursor += width
+
+
+def _draw_centred(
+    pdf: canvas.Canvas, x: float, y: float, text: str, size: float, bold: bool = False
+) -> None:
+    """Draw centred text with the right font and Arabic shaping."""
+    display, font = prepare_text(text, bold)
+    pdf.setFont(font, size)
+    pdf.drawCentredString(x, y, display)
 
 
 def new_certificate_uid() -> str:
@@ -69,22 +121,19 @@ def render_pdf(certificate: Certificate) -> bytes:
     pdf.setFont("Helvetica", 15)
     pdf.drawCentredString(center, height - 6.6 * cm, "This is to certify that")
     pdf.setFillColor(colors.black)
-    pdf.setFont("Helvetica-Bold", 28)
-    pdf.drawCentredString(center, height - 8.3 * cm, certificate.student_name)
+    _draw_centred(pdf, center, height - 8.3 * cm, certificate.student_name, 28, bold=True)
 
     pdf.setFillColor(slate)
     pdf.setFont("Helvetica", 15)
     pdf.drawCentredString(center, height - 10.0 * cm, "attended the event")
     pdf.setFillColor(colors.black)
-    pdf.setFont("Helvetica-Bold", 20)
-    pdf.drawCentredString(center, height - 11.5 * cm, certificate.event_title)
+    _draw_centred(pdf, center, height - 11.5 * cm, certificate.event_title, 20, bold=True)
     pdf.setFillColor(slate)
-    pdf.setFont("Helvetica", 14)
-    pdf.drawCentredString(
-        center,
-        height - 12.8 * cm,
-        f"organised by {certificate.club_name} on {_format_date(certificate.event_start)}",
+    _draw_centred_parts(
+        pdf, center, height - 12.8 * cm, ["organised by ", certificate.club_name], 14
     )
+    pdf.setFont("Helvetica", 14)
+    pdf.drawCentredString(center, height - 13.6 * cm, f"on {_format_date(certificate.event_start)}")
 
     pdf.setFont("Helvetica", 10)
     pdf.drawString(2.4 * cm, 2.4 * cm, f"Certificate ID: {certificate.certificate_uid}")

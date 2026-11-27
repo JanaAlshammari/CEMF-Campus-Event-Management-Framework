@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # PostgreSQL
     database_url: str = "postgresql+psycopg2://cemf_user:password@localhost:5432/cemf"
     test_database_url: str = "postgresql+psycopg2://cemf_user:password@localhost:5432/cemf_test"
+    db_pool_size: int = 5  # connections kept open per service
+    db_max_overflow: int = 35  # extra connections under load (5 + 35 = 40 = worker threads)
 
     # JWT
     jwt_secret_key: str = "CHANGE_ME_LONG_RANDOM_SECRET"

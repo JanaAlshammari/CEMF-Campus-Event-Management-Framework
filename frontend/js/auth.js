@@ -156,7 +156,12 @@ function renderHeader() {
   const header = document.getElementById("site-header");
   if (!header) return;
   const user = cemfAuth.getUser();
-  const roleLabel = user?.role === "admin" ? "Administrator" : "Student";
+  // Show the most relevant role: account role for admins, otherwise the highest club role.
+  const clubRoles = cemfAuth.managedClubs().map((c) => c.club_role);
+  const roleLabel = user?.role === "admin" ? "Administrator"
+    : clubRoles.includes("president") ? "Club President"
+    : clubRoles.includes("committee_leader") ? "Committee Leader"
+    : "Student";
 
   const links = [];
   if (user) {
@@ -165,14 +170,16 @@ function renderHeader() {
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }
-    if (cemfAuth.isAdmin()) {
-      links.push(["Resources", "/pages/admin-resources.html"], ["Reports", "/pages/admin-reports.html"]);
+    if (!cemfAuth.isAdmin() && cemfAuth.managedClubs().some((c) => c.club_role === "president")) {
+      links.push(["Manage club", "/pages/manage-club.html"]);
     }
+    if (cemfAuth.isAdmin()) links.push(["Admin", "/pages/admin.html"]);
   }
   const current = location.pathname === "/" ? "/index.html" : location.pathname;
+  const adminPages = ["/pages/admin-users.html", "/pages/admin-clubs.html", "/pages/admin-resources.html", "/pages/admin-reports.html"];
   const nav = links
     .map(([label, href]) => {
-      const active = href === current;
+      const active = href === current || (href === "/pages/admin.html" && adminPages.includes(current));
       return `<a href="${href}" ${active ? 'aria-current="page"' : ""}
         class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
     })
@@ -198,7 +205,26 @@ function renderHeader() {
   document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
 }
 
+// Accessibility helpers shared by every page: a "skip to content" link for keyboard
+// and screen-reader users, and a clearly visible focus outline.
+function installAccessibilityHelpers() {
+  const style = document.createElement("style");
+  style.textContent = `
+    :focus-visible { outline: 3px solid #4f46e5; outline-offset: 2px; }
+    #main:focus { outline: none; }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }`;
+  document.head.appendChild(style);
+  if (document.getElementById("main")) {
+    const skip = document.createElement("a");
+    skip.href = "#main";
+    skip.textContent = "Skip to main content";
+    skip.className = "sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:text-indigo-700 focus:shadow";
+    document.body.prepend(skip);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  installAccessibilityHelpers();
   renderHeader();
   if (cemfAuth.isLoggedIn()) {
     cemfAuth.refreshProfile().then(renderHeader).catch(() => {});

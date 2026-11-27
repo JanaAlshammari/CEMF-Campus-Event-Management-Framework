@@ -29,14 +29,40 @@ def test_cascade_cancel_invalidates_all_tickets(client):
     assert client.post(url, headers=SERVICE_KEY_HEADERS).json() == {"cancelled": 0}
 
 
-def test_capacity_check(client):
+def test_set_capacity(client):
     register(client, STUDENT)
     register(client, STUDENT2)
-    url = f"/api/v1/internal/events/{PUBLISHED}/capacity-check"
-    ok = client.post(url, headers=SERVICE_KEY_HEADERS, json={"capacity": 2})
+    url = f"/api/v1/internal/events/{PUBLISHED}/capacity"
+    ok = client.put(url, headers=SERVICE_KEY_HEADERS, json={"capacity": 2})
     assert ok.status_code == 200
     assert ok.json()["registered"] == 2
-    too_small = client.post(url, headers=SERVICE_KEY_HEADERS, json={"capacity": 1})
+    too_small = client.put(url, headers=SERVICE_KEY_HEADERS, json={"capacity": 1})
     assert too_small.status_code == 409
     assert "2 students are already registered" in too_small.json()["detail"]
-    assert client.post(url, json={"capacity": 5}).status_code == 403
+    assert client.put(url, json={"capacity": 5}).status_code == 403
+
+
+def test_seat_limit_set_here_is_enforced_and_shown(client):
+    """After the Event service sets capacity 1, the 2nd student is turned away,
+    even though the (fake) Event service still reports capacity 50."""
+    client.put(
+        f"/api/v1/internal/events/{PUBLISHED}/capacity",
+        headers=SERVICE_KEY_HEADERS,
+        json={"capacity": 1},
+    )
+    assert register(client, STUDENT).status_code == 201
+    full = register(client, STUDENT2)
+    assert full.status_code == 400 and full.json()["detail"] == "This event is full"
+    seats = client.get(f"/api/v1/events/{PUBLISHED}/seats", headers=STUDENT).json()
+    assert seats["capacity"] == 1 and seats["is_full"] is True
+
+
+def test_no_registration_after_cancellation_cascade(client):
+    """The cascade closes the event's seats, so a registration can't slip in before the
+    Event service marks the event cancelled (the fake still says 'published')."""
+    client.post(
+        f"/api/v1/internal/events/{PUBLISHED}/registrations/cancel", headers=SERVICE_KEY_HEADERS
+    )
+    late = register(client, STUDENT)
+    assert late.status_code == 400
+    assert late.json()["detail"] == "This event has been cancelled"

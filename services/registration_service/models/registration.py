@@ -82,3 +82,24 @@ class Ticket(TimestampMixin, Base):
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     registration: Mapped[Registration] = relationship(back_populates="ticket")
+
+
+class EventSeats(TimestampMixin, Base):
+    """Registration's own record of an event's seat limit (one row per event).
+
+    Every operation that depends on the number of seats locks this row
+    (``SELECT ... FOR UPDATE``), so concurrent registrations, capacity changes and
+    cancellations of the same event happen one at a time - with no calls to other
+    services while the lock is held.
+
+    `capacity` starts as the Event service's value (on the first registration) and is
+    kept in sync by the Event service through the internal set-capacity endpoint.
+    `is_closed` is set when the event is cancelled, so no registration can slip in
+    between the cancellation cascade and the event being marked cancelled.
+    """
+
+    __tablename__ = "event_seats"
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    capacity: Mapped[int] = mapped_column(Integer)
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=False)

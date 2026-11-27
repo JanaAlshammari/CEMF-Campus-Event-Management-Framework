@@ -5,7 +5,7 @@
 * Resource & Equipment: book, list, cancel and reschedule an event's resources
   (internal endpoints, authenticated with ``X-Service-Key``)
 * Registration & Ticketing: cancel an event's registrations and check that a
-  lower capacity still fits everyone registered (internal endpoints)
+  capacity change still fits everyone registered (internal endpoints)
 
 Routes receive gateways through FastAPI dependencies, so tests can swap in fakes.
 """
@@ -87,10 +87,12 @@ class RegistrationGateway:
         )
         return int(data["cancelled"])
 
-    def check_capacity(self, event_id: int, capacity: int) -> None:
-        """409 if more students are registered than `capacity`."""
-        self.client.post(
-            f"{API_PREFIX}/internal/events/{event_id}/capacity-check",
+    def set_capacity(self, event_id: int, capacity: int) -> None:
+        """Set the event's seat limit in the Registration service (409 if more students
+        are already registered than `capacity`)."""
+        self.client.request(
+            "PUT",
+            f"{API_PREFIX}/internal/events/{event_id}/capacity",
             internal=True,
             json={"capacity": capacity},
         )

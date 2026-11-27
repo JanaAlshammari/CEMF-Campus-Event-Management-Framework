@@ -28,12 +28,15 @@ def cancel_event_registrations(event_id: int, db: Session = Depends(get_db)) -> 
     return CancelResult(cancelled=registration_service.cancel_event_registrations(db, event_id))
 
 
-@router.post("/events/{event_id}/capacity-check", response_model=CapacityCheckOut)
-def capacity_check(
+@router.put("/events/{event_id}/capacity", response_model=CapacityCheckOut)
+def set_capacity(
     event_id: int, data: CapacityCheck, db: Session = Depends(get_db)
 ) -> CapacityCheckOut:
-    """`409` if more students are registered than the proposed capacity."""
-    registered = registration_service.check_capacity(db, event_id, data.capacity)
+    """Set the event's seat limit (called by the Event service on every capacity change).
+
+    `409` if more students are already registered than the new capacity.
+    """
+    registered = registration_service.set_capacity(db, event_id, data.capacity)
     return CapacityCheckOut(event_id=event_id, capacity=data.capacity, registered=registered)
 
 

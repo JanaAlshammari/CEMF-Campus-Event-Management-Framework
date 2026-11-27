@@ -63,13 +63,13 @@ class SeatsOut(BaseModel):
 
 
 class CapacityCheck(BaseModel):
-    """Internal: can the event's capacity be lowered to this value?"""
+    """Internal: the event's new seat limit."""
 
     capacity: int = Field(gt=0)
 
 
 class CapacityCheckOut(BaseModel):
-    """Internal: result of a successful capacity check."""
+    """Internal: result of a successful capacity change."""
 
     event_id: int
     capacity: int

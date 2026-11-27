@@ -136,8 +136,8 @@ class FakeRegistrationGateway:
             raise self.fail_with
         return self.registered
 
-    def check_capacity(self, event_id: int, capacity: int) -> None:
-        self.calls.append(("check_capacity", event_id, capacity))
+    def set_capacity(self, event_id: int, capacity: int) -> None:
+        self.calls.append(("set_capacity", event_id, capacity))
         if self.registered > capacity:
             raise ConflictError(f"{self.registered} students are already registered")
 

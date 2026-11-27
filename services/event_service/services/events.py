@@ -171,26 +171,6 @@ def create_event(db: Session, club_gw: ClubGateway, user: CurrentUser, data: Eve
     return event
 
 
-def _lower_capacity(
-    db: Session, registration_gw: RegistrationGateway, event: Event, capacity: int
-) -> None:
-    """Lower an event's capacity only if everyone already registered still fits.
-
-    The new value is saved *first*, so registrations made from now on already
-    respect it; then the Registration service counts the confirmed seats under
-    its per-event lock. If they don't fit, the old capacity is restored (409).
-    """
-    old_capacity = event.capacity
-    event.capacity = capacity
-    db.commit()
-    try:
-        registration_gw.check_capacity(event.id, capacity)
-    except AppError:
-        event.capacity = old_capacity
-        db.commit()
-        raise
-
-
 def update_event(
     db: Session,
     club_gw: ClubGateway,
@@ -200,12 +180,13 @@ def update_event(
     event_id: int,
     data: EventUpdate,
 ) -> Event:
-    """Edit an event.
+    """Edit an event. If any step fails, the event (and other services) are left as they were.
 
-    * Lowering the capacity below the number of registered students -> 409.
+    * Capacity changes go to the Registration service first, which enforces seats
+      under its own lock and refuses a capacity below the number already registered
+      (409). Only then is the event's own copy saved.
     * A time change moves all resource bookings with it (all-or-nothing, 409 if a
       resource is taken at the new time).
-    If any step fails, the event is left exactly as it was.
     """
     event = get_event(db, event_id)
     require_organiser(club_gw, user, event.club_id)
@@ -221,10 +202,11 @@ def update_event(
         _ensure_future(new_start)
 
     old_capacity = event.capacity
-    capacity_lowered = data.capacity is not None and data.capacity < old_capacity
-    if capacity_lowered:
-        _lower_capacity(db, registration_gw, event, data.capacity)
+    capacity_changed = data.capacity is not None and data.capacity != old_capacity
+    if capacity_changed:
+        registration_gw.set_capacity(event.id, data.capacity)  # 409 -> nothing changed yet
 
+    rescheduled = False
     try:
         for field in ("title", "description", "location", "capacity"):
             value = getattr(data, field)
@@ -233,22 +215,21 @@ def update_event(
         event.start_time, event.end_time = new_start, new_end
         if time_changed:
             resource_gw.reschedule(event.id, new_start, new_end)
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-            if time_changed:  # compensate: put the bookings back to the original time
-                try:
-                    resource_gw.reschedule(event.id, old_start, old_end)
-                except AppError:
-                    logger.exception("Could not restore bookings of event %s", event.id)
-            raise
+            rescheduled = True
+        db.commit()
     except Exception:
         db.rollback()
-        if capacity_lowered:  # undo the capacity change that was already saved
-            event = get_event(db, event_id)
-            event.capacity = old_capacity
-            db.commit()
+        # compensate the changes already made in other services
+        if rescheduled:
+            try:
+                resource_gw.reschedule(event.id, old_start, old_end)
+            except AppError:
+                logger.exception("Could not restore bookings of event %s", event.id)
+        if capacity_changed:
+            try:
+                registration_gw.set_capacity(event.id, old_capacity)
+            except AppError:
+                logger.exception("Could not restore the seat limit of event %s", event.id)
         raise
     db.refresh(event)
     return event

@@ -2,25 +2,34 @@
 
 Capacity under concurrency
 --------------------------
-Every operation that depends on the number of confirmed seats of an event runs
-in a transaction that first takes a PostgreSQL *advisory lock* for that event
-(``pg_advisory_xact_lock``). Registrations for the same event therefore happen
-one at a time: the event's current capacity and status are read from the Event
-service *inside* the lock, the seats are counted, and the new registration is
-saved before the lock is released at commit. Two students can never both take
-the last seat. Registrations for different events don't wait for each other.
+Each event has a seat row in this service (``EventSeats``: capacity + closed flag).
+Every operation that depends on the number of confirmed seats - registering,
+changing capacity, cancelling the event - runs in one transaction that locks that
+row with ``SELECT ... FOR UPDATE``, then counts and writes. Two students can never
+both take the last seat, and no call to another service happens while the lock is
+held, so each critical section is only a few milliseconds of database work.
 
-The Event service lowers capacity by saving the new value first and then calling
-`check_capacity` (same lock). Any registration that read the old capacity has
-already committed by the time the check counts, so the check sees it.
+Inside one service process, requests for the same event also queue on an
+in-process lock *before* taking a database connection. Without this, a burst of
+registrations parks every pooled connection in a lock wait and starves all other
+requests (found by the 100-user load test). The row lock still protects
+correctness across several processes.
+
+The Event service supplies the capacity: the seat row is created from the event's
+capacity on the first registration, and every later change goes through
+`set_capacity`, which refuses a capacity below the number already registered.
 """
 
-from sqlalchemy import func, select, text, update
+import threading
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from services.registration_service.models import (
     CancelReason,
+    EventSeats,
     Registration,
     RegistrationStatus,
     Ticket,
@@ -44,8 +53,6 @@ from shared.auth import CurrentUser, GlobalRole
 from shared.database import utcnow
 from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
-# First key of the two-part advisory lock, so these locks can't clash with others.
-_LOCK_NAMESPACE = 3305
 _DUPLICATE = "You are already registered for this event"
 _TICKET_CODE_ATTEMPTS = 3
 
@@ -53,12 +60,25 @@ _TICKET_CODE_ATTEMPTS = 3
 # ---------------------------------------------------------------- helpers
 
 
-def lock_event(db: Session, event_id: int) -> None:
-    """Take the per-event advisory lock until the current transaction ends."""
+# Striped in-process locks: requests for the same event wait here (without holding a
+# database connection) before taking the row lock.
+_PROCESS_LOCKS = [threading.Lock() for _ in range(64)]
+
+
+def process_lock(event_id: int) -> threading.Lock:
+    """The in-process lock that serialises work on one event inside this process."""
+    return _PROCESS_LOCKS[event_id % len(_PROCESS_LOCKS)]
+
+
+def lock_seats(db: Session, event_id: int, capacity: int) -> EventSeats:
+    """Create the event's seat row if needed (with `capacity`) and lock it until the
+    current transaction ends."""
     db.execute(
-        text("SELECT pg_advisory_xact_lock(:namespace, :event_id)"),
-        {"namespace": _LOCK_NAMESPACE, "event_id": event_id},
+        insert(EventSeats)
+        .values(event_id=event_id, capacity=capacity, is_closed=False)
+        .on_conflict_do_nothing(index_elements=["event_id"])
     )
+    return db.scalar(select(EventSeats).where(EventSeats.event_id == event_id).with_for_update())
 
 
 def count_confirmed(db: Session, event_id: int) -> int:
@@ -130,39 +150,19 @@ def register(db: Session, event_gw: EventGateway, user: CurrentUser, event_id: i
     if user.role != GlobalRole.STUDENT:
         raise ForbiddenError("Only students can register for events")
 
+    event = event_gw.get_event(event_id, user.token)  # 404 for drafts the student can't see
+    if event.status == "cancelled":
+        raise BadRequestError("This event has been cancelled")
+    if event.status != "published":
+        raise BadRequestError("Registration is not open for this event")
+    if event.start_time <= utcnow():
+        raise BadRequestError("Registration has closed because the event has started")
+
     for attempt in range(_TICKET_CODE_ATTEMPTS):
         try:
-            lock_event(db, event_id)
-            event = event_gw.get_event(event_id, user.token)  # read inside the lock
-            if event.status == "cancelled":
-                raise BadRequestError("This event has been cancelled")
-            if event.status != "published":
-                raise BadRequestError("Registration is not open for this event")
-            if event.start_time <= utcnow():
-                raise BadRequestError("Registration has closed because the event has started")
-
-            already = db.scalar(
-                select(Registration.id).where(
-                    Registration.event_id == event_id,
-                    Registration.user_id == user.id,
-                    Registration.status == RegistrationStatus.CONFIRMED,
-                )
-            )
-            if already is not None:
-                raise ConflictError(_DUPLICATE)
-            if count_confirmed(db, event_id) >= event.capacity:
-                raise BadRequestError("This event is full")
-
-            registration = Registration(
-                event_id=event_id,
-                club_id=event.club_id,
-                user_id=user.id,
-                status=RegistrationStatus.CONFIRMED,
-            )
-            registration.ticket = Ticket(ticket_code=new_ticket_code(), is_valid=True)
-            db.add(registration)
-            db.commit()  # releases the lock
-            return _load(db, registration.id)
+            with process_lock(event_id):
+                # The committed objects are complete (ticket included), so no re-query.
+                return _register_locked(db, event_id, event.club_id, event.capacity, user)
         except IntegrityError as exc:
             db.rollback()
             if "uq_registrations_one_active_per_student" in str(exc.orig):
@@ -173,6 +173,49 @@ def register(db: Session, event_gw: EventGateway, user: CurrentUser, event_id: i
             db.rollback()
             raise
     raise AssertionError("unreachable")
+
+
+def _register_locked(
+    db: Session, event_id: int, club_id: int, capacity: int, user: CurrentUser
+) -> Registration:
+    """The critical section of `register`: lock the seat row, check, insert, commit.
+
+    Any failure rolls back here, so the row lock is released before the next request
+    for this event is let through.
+    """
+    try:
+        return _insert_registration(db, event_id, club_id, capacity, user)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _insert_registration(
+    db: Session, event_id: int, club_id: int, capacity: int, user: CurrentUser
+) -> Registration:
+    """Lock the seat row, check duplicates and capacity, insert and commit."""
+    seats_row = lock_seats(db, event_id, capacity)
+    if seats_row.is_closed:
+        raise BadRequestError("This event has been cancelled")
+    already = db.scalar(
+        select(Registration.id).where(
+            Registration.event_id == event_id,
+            Registration.user_id == user.id,
+            Registration.status == RegistrationStatus.CONFIRMED,
+        )
+    )
+    if already is not None:
+        raise ConflictError(_DUPLICATE)
+    if count_confirmed(db, event_id) >= seats_row.capacity:
+        raise BadRequestError("This event is full")
+
+    registration = Registration(
+        event_id=event_id, club_id=club_id, user_id=user.id, status=RegistrationStatus.CONFIRMED
+    )
+    registration.ticket = Ticket(ticket_code=new_ticket_code(), is_valid=True)
+    db.add(registration)
+    db.commit()  # releases the row lock
+    return registration
 
 
 def list_my_registrations(
@@ -241,10 +284,12 @@ def seats(db: Session, event_gw: EventGateway, user: CurrentUser, event_id: int)
     """Capacity, seats taken and seats left for an event the user can see."""
     event = event_gw.get_event(event_id, user.token)
     registered = count_confirmed(db, event_id)
-    left = max(event.capacity - registered, 0)
+    seats_row = db.get(EventSeats, event_id)
+    capacity = seats_row.capacity if seats_row else event.capacity
+    left = max(capacity - registered, 0)
     return SeatsOut(
         event_id=event_id,
-        capacity=event.capacity,
+        capacity=capacity,
         registered=registered,
         seats_left=left,
         is_full=left == 0,
@@ -294,39 +339,50 @@ def list_attendees(
 
 
 def cancel_event_registrations(db: Session, event_id: int) -> int:
-    """Cascade: the event was cancelled, so cancel every confirmed registration and
-    invalidate its ticket. Safe to call repeatedly. Returns how many were cancelled."""
-    try:
-        lock_event(db, event_id)
-        registrations = db.scalars(
-            select(Registration)
-            .options(joinedload(Registration.ticket))
-            .where(
-                Registration.event_id == event_id,
-                Registration.status == RegistrationStatus.CONFIRMED,
-            )
-        ).all()
-        for registration in registrations:
-            _cancel(registration, CancelReason.EVENT_CANCELLED)
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+    """Cascade: the event was cancelled. Close its seats, cancel every confirmed
+    registration and invalidate the tickets. Safe to repeat. Returns how many."""
+    with process_lock(event_id):
+        try:
+            seats_row = lock_seats(db, event_id, capacity=0)
+            seats_row.is_closed = True
+            registrations = db.scalars(
+                select(Registration)
+                .options(joinedload(Registration.ticket))
+                .where(
+                    Registration.event_id == event_id,
+                    Registration.status == RegistrationStatus.CONFIRMED,
+                )
+            ).all()
+            for registration in registrations:
+                _cancel(registration, CancelReason.EVENT_CANCELLED)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
     return len(registrations)
 
 
-def check_capacity(db: Session, event_id: int, capacity: int) -> int:
-    """Confirm that `capacity` still fits everyone registered (409 otherwise)."""
-    try:
-        lock_event(db, event_id)
-        registered = count_confirmed(db, event_id)
-    finally:
-        db.rollback()  # read-only: just release the lock
-    if registered > capacity:
-        raise ConflictError(
-            f"{registered} students are already registered, so capacity can't be "
-            f"lower than {registered}"
-        )
+def set_capacity(db: Session, event_id: int, capacity: int) -> int:
+    """Set the event's seat limit; 409 if more students are already registered.
+
+    Called by the Event service for every capacity change (before it saves its own
+    copy), under the same row lock as registrations, so no registration can slip
+    in between the check and the change. Returns the number registered.
+    """
+    with process_lock(event_id):
+        try:
+            seats_row = lock_seats(db, event_id, capacity)
+            registered = count_confirmed(db, event_id)
+            if registered > capacity:
+                raise ConflictError(
+                    f"{registered} students are already registered, so capacity can't be "
+                    f"lower than {registered}"
+                )
+            seats_row.capacity = capacity
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
     return registered
 
 

@@ -100,3 +100,28 @@ def test_render_pdf_produces_a_document():
     )
     pdf = certificate_service.render_pdf(certificate)
     assert pdf.startswith(b"%PDF") and len(pdf) > 1000
+
+
+def test_arabic_names_use_the_bundled_font_and_are_shaped():
+    from datetime import datetime, timezone
+
+    name = "نورة الشمري"  # Arabic name
+    text, font = certificate_service.prepare_text(name, bold=True)
+    assert font == "Amiri-Bold"
+    assert text != name  # letters joined into presentation forms and reordered
+    assert all("ﹰ" <= ch <= "﻿" or ch == " " for ch in text)
+    assert certificate_service.prepare_text("Noura Alshammari") == ("Noura Alshammari", "Helvetica")
+
+    certificate = Certificate(
+        certificate_uid="CEMF-2026-ABCD-EFGH",
+        event_id=1,
+        user_id=1,
+        student_name=name,
+        event_title="Intro to Python",
+        club_name="نادي علوم الحاسب",
+        event_start=datetime(2026, 12, 10, 13, tzinfo=timezone.utc),
+        event_end=datetime(2026, 12, 10, 15, tzinfo=timezone.utc),
+    )
+    pdf = certificate_service.render_pdf(certificate)
+    assert pdf.startswith(b"%PDF")
+    assert b"Amiri" in pdf  # the Arabic-capable font is embedded
