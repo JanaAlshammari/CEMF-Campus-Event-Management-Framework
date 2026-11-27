@@ -32,7 +32,7 @@
           <table class="min-w-full text-sm">
             <caption class="sr-only">All clubs</caption>
             <thead class="bg-slate-50 text-left text-slate-500">
-              <tr><th scope="col" class="px-4 py-3 font-medium">Club</th><th scope="col" class="px-4 py-3 font-medium">President</th><th scope="col" class="px-4 py-3 font-medium">Members</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
+              <tr><th scope="col" class="px-4 py-3 font-medium">Club</th><th scope="col" class="px-4 py-3 font-medium">College</th><th scope="col" class="px-4 py-3 font-medium">President</th><th scope="col" class="px-4 py-3 font-medium">Members</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody id="rows" class="divide-y divide-slate-100"></tbody>
           </table>
@@ -56,12 +56,49 @@
             <textarea id="activities" rows="2" maxlength="5000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
           </div>
           <div>
+            <label for="college" class="block text-sm font-medium">College</label>
+            <select id="college" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></select>
+          </div>
+          <div>
             <label for="president" class="block text-sm font-medium">President <span class="font-normal text-slate-500">(optional)</span></label>
             <input id="president" list="student-options" placeholder="Type a student's name or email" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
             <datalist id="student-options"></datalist>
           </div>
           <button class="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-on-brand hover:bg-brand-700">Create club</button>
         </form>
+
+        <section class="mt-6 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" aria-labelledby="colleges-title">
+          <h2 id="colleges-title" class="font-semibold">Colleges</h2>
+          <p class="mt-1 text-sm text-slate-500">The tabs on the Clubs page, in this order.</p>
+          <div id="college-alert" role="alert" class="mt-3" hidden></div>
+          <ul id="college-list" class="mt-3 divide-y divide-slate-100 text-sm"></ul>
+          <form id="college-form" class="mt-4 space-y-3 border-t border-slate-200 pt-4" novalidate>
+            <h3 id="college-form-title" class="text-sm font-semibold">Add a college</h3>
+            <input type="hidden" id="college-id" />
+            <div>
+              <label for="college-name" class="block text-sm font-medium">Full name</label>
+              <input id="college-name" maxlength="150" placeholder="College of Medicine" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+            <div class="grid grid-cols-[1fr_5rem] gap-3">
+              <div>
+                <label for="college-short" class="block text-sm font-medium">Tab label</label>
+                <input id="college-short" maxlength="60" placeholder="Medicine" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </div>
+              <div>
+                <label for="college-order" class="block text-sm font-medium">Order</label>
+                <input id="college-order" type="number" min="0" max="1000" value="0" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label for="college-ar" class="block text-sm font-medium">Arabic name <span class="font-normal text-slate-500">(optional)</span></label>
+              <input id="college-ar" maxlength="150" lang="ar" dir="rtl" placeholder="كلية الطب" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+            <div class="flex gap-2">
+              <button id="college-submit" class="flex-1 rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Add college</button>
+              <button id="college-cancel" type="button" class="hidden rounded-lg border border-slate-300 px-4 py-2 font-medium hover:bg-slate-100">Cancel</button>
+            </div>
+          </form>
+        </section>
       </section>
     </div>
   </main>
@@ -87,6 +124,7 @@
             ? clubs.map((c) => `
                 <tr class="${c.is_active ? "" : "text-slate-500"}">
                   <td class="px-4 py-3 font-medium">${escapeHtml(c.name)}</td>
+                  <td class="px-4 py-3">${c.college_short_name || c.college ? escapeHtml(c.college_short_name || c.college) : '<span class="text-slate-500">Not set</span>'}</td>
                   <td class="px-4 py-3">${c.president ? escapeHtml(c.president.full_name) : '<span class="text-amber-700">None assigned</span>'}</td>
                   <td class="px-4 py-3">${c.member_count}</td>
                   <td class="px-4 py-3">${c.is_active ? statusBadge("published", "Active") : statusBadge("cancelled", "Inactive")}</td>
@@ -95,7 +133,7 @@
                     <button data-toggle="${c.id}" class="rounded-lg px-2 py-1 ${c.is_active ? "text-red-700 hover:bg-red-50" : "text-green-700 hover:bg-green-50"}">${c.is_active ? "Deactivate" : "Reactivate"}</button>
                   </td>
                 </tr>`).join("")
-            : `<tr><td colspan="5" class="px-4 py-6 text-slate-500">No clubs found.</td></tr>`;
+            : `<tr><td colspan="6" class="px-4 py-6 text-slate-500">No clubs found.</td></tr>`;
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -121,12 +159,13 @@
         try {
           await api.post("club", "/clubs", {
             name, description: form.description.value.trim(), activities: form.activities.value.trim(),
+            college_id: form.college.value ? Number(form.college.value) : null,
             president_user_id: president?.id ?? null,
           });
           showAlert(alertBox, `${name} was created.`, "success");
           form.reset();
           formAlert.hidden = true;
-          await loadClubs();
+          await Promise.all([loadClubs(), loadCollegeList()]);
         } catch (err) {
           showAlert(formAlert, err.message);
         }
@@ -147,6 +186,92 @@
       });
       document.getElementById("filters").addEventListener("submit", (e) => { e.preventDefault(); loadClubs(); });
 
+      // ---------------------------------------------------------- colleges
+      const collegeForm = document.getElementById("college-form");
+      const collegeAlert = document.getElementById("college-alert");
+      let colleges = [];
+
+      async function loadCollegeList() {
+        try {
+          colleges = await loadColleges({ refresh: true });
+        } catch (err) {
+          return showAlert(collegeAlert, err.message);
+        }
+        document.getElementById("college").innerHTML = collegeOptions(colleges, null, "Choose later");
+        document.getElementById("college-list").innerHTML = colleges.length
+          ? colleges.map((c) => `
+              <li class="flex items-start justify-between gap-2 py-2">
+                <div class="min-w-0">
+                  <p class="font-medium">${escapeHtml(c.short_name || c.name)} <span class="font-normal text-slate-500">· ${c.club_count} club${c.club_count === 1 ? "" : "s"}</span></p>
+                  <p class="truncate text-xs text-slate-500">${escapeHtml(c.name)}</p>
+                  ${c.name_ar ? `<p class="text-xs text-slate-500" lang="ar" dir="auto">${escapeHtml(c.name_ar)}</p>` : ""}
+                </div>
+                <div class="flex shrink-0 gap-1">
+                  <button type="button" data-edit-college="${c.id}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50" aria-label="Edit ${escapeHtml(c.name)}">Edit</button>
+                  <button type="button" data-delete-college="${c.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50" aria-label="Delete ${escapeHtml(c.name)}">Delete</button>
+                </div>
+              </li>`).join("")
+          : `<li class="py-2 text-slate-500">No colleges yet. Add the first one below.</li>`;
+      }
+
+      function resetCollegeForm() {
+        collegeForm.reset();
+        document.getElementById("college-id").value = "";
+        document.getElementById("college-order").value = colleges.length + 1;
+        document.getElementById("college-form-title").textContent = "Add a college";
+        document.getElementById("college-submit").textContent = "Add college";
+        document.getElementById("college-cancel").classList.add("hidden");
+      }
+
+      document.getElementById("college-list").addEventListener("click", async (e) => {
+        const edit = e.target.closest("[data-edit-college]");
+        const del = e.target.closest("[data-delete-college]");
+        if (edit) {
+          const c = colleges.find((x) => x.id === Number(edit.dataset.editCollege));
+          document.getElementById("college-id").value = c.id;
+          document.getElementById("college-name").value = c.name;
+          document.getElementById("college-short").value = c.short_name;
+          document.getElementById("college-ar").value = c.name_ar;
+          document.getElementById("college-order").value = c.sort_order;
+          document.getElementById("college-form-title").textContent = `Edit ${c.short_name || c.name}`;
+          document.getElementById("college-submit").textContent = "Save college";
+          document.getElementById("college-cancel").classList.remove("hidden");
+          document.getElementById("college-name").focus();
+        } else if (del) {
+          const c = colleges.find((x) => x.id === Number(del.dataset.deleteCollege));
+          if (!confirm(`Delete ${c.name}?`)) return;
+          try {
+            await api.del("club", `/colleges/${c.id}`);
+            showAlert(collegeAlert, `${c.name} was deleted.`, "success");
+            await loadCollegeList();
+          } catch (err) {
+            showAlert(collegeAlert, err.message);
+          }
+        }
+      });
+      document.getElementById("college-cancel").addEventListener("click", resetCollegeForm);
+
+      collegeForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("college-id").value;
+        const body = {
+          name: document.getElementById("college-name").value.trim(),
+          short_name: document.getElementById("college-short").value.trim(),
+          name_ar: document.getElementById("college-ar").value.trim(),
+          sort_order: Number(document.getElementById("college-order").value) || 0,
+        };
+        if (body.name.length < 2) return showAlert(collegeAlert, "Enter the college's full name.");
+        try {
+          if (id) await api.patch("club", `/colleges/${id}`, body);
+          else await api.post("club", "/colleges", body);
+          showAlert(collegeAlert, `${body.short_name || body.name} was ${id ? "saved" : "added"}.`, "success");
+          await Promise.all([loadCollegeList(), loadClubs()]);
+          resetCollegeForm();
+        } catch (err) {
+          showAlert(collegeAlert, err.message);
+        }
+      });
+
       if (!cemfAuth.isAdmin()) {
         showAlert(alertBox, "This page is only available to system administrators.");
       } else {
@@ -154,6 +279,7 @@
         area.classList.remove("hidden");
         area.classList.add("lg:grid");
         loadClubs();
+        loadCollegeList().then(resetCollegeForm);
       }
     }
   </script>

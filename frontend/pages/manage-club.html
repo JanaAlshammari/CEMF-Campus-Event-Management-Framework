@@ -92,7 +92,8 @@
             </div>
             <div class="sm:col-span-2">
               <label for="club-college" class="block text-sm font-medium">College</label>
-              <input id="club-college" maxlength="150" placeholder="e.g. College of Computer Science and Information Technology" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              <select id="club-college" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></select>
+              <p class="mt-1 text-xs text-slate-500">The club is listed under this college's tab on the Clubs page.</p>
             </div>
           </div>
           <div>
@@ -305,12 +306,28 @@
         if (e.target.closest("[data-remove-row]")) e.target.closest("li").remove();
       });
 
+      // College picker: the admin-managed list. A club that still has an old free-text
+      // college (and no linked one) keeps it until a college is chosen.
+      async function fillCollegeSelect() {
+        const picker = document.getElementById("club-college");
+        try {
+          const colleges = await loadColleges();
+          let options = collegeOptions(colleges, club.college_id, "Not set");
+          if (!club.college_id && club.college) {
+            options = `<option value="legacy" selected>${escapeHtml(club.college)} (please choose from the list)</option>` + options;
+          }
+          picker.innerHTML = options;
+        } catch (err) {
+          picker.innerHTML = `<option value="legacy">Couldn't load colleges</option>`;
+        }
+      }
+
       function renderProfile() {
         document.getElementById("club-name").value = club.name;
         document.getElementById("club-description").value = club.description;
         document.getElementById("club-activities").value = club.activities;
         document.getElementById("club-founded").value = club.founded_year ?? "";
-        document.getElementById("club-college").value = club.college;
+        fillCollegeSelect();
         document.getElementById("club-department").value = club.department;
         document.getElementById("achievement-rows").innerHTML = club.achievements.map(achievementRow).join("");
         document.getElementById("history-rows").innerHTML = club.leadership_history.map(historyRow).join("");
@@ -320,6 +337,12 @@
           ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}?v=${Date.now()}" alt="${escapeHtml(club.name)} logo" class="h-full w-full object-cover" />`
           : escapeHtml(club.name.charAt(0));
         document.getElementById("toggle-active").textContent = club.is_active ? "Deactivate club" : "Reactivate club";
+      }
+
+      function collegeChoice() {
+        const value = document.getElementById("club-college").value;
+        if (value === "legacy") return {};  // keep the current free-text college
+        return { college_id: value ? Number(value) : null };
       }
 
       document.getElementById("profile-form").addEventListener("submit", async (e) => {
@@ -341,7 +364,7 @@
             description: document.getElementById("club-description").value.trim(),
             activities: document.getElementById("club-activities").value.trim(),
             founded_year: founded ? Number(founded) : null,
-            college: document.getElementById("club-college").value.trim(),
+            ...collegeChoice(),
             department: document.getElementById("club-department").value.trim(),
             achievements,
             leadership_history: history.map((h) => ({ name: h.name, role: h.role || "President", term: h.term })),

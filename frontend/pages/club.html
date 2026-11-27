@@ -30,8 +30,12 @@
               <div class="min-w-0">
                 <h1 id="club-name" class="text-2xl font-semibold tracking-tight"></h1>
                 <p id="affiliation" class="mt-1 text-slate-600"></p>
+                <p id="affiliation-ar" class="text-sm text-slate-500" lang="ar" dir="auto" hidden></p>
               </div>
-              <div id="join-area" class="flex flex-wrap items-center gap-2"></div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div id="join-area" class="flex flex-wrap items-center gap-2"></div>
+                <div id="favorite-area"></div>
+              </div>
             </div>
             <dl class="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
               <div><dt class="text-slate-500">Founded</dt><dd id="founded" class="font-medium"></dd></div>
@@ -127,6 +131,10 @@
         document.getElementById("club-name").textContent = club.name;
         document.getElementById("affiliation").textContent =
           [club.college, club.department].filter(Boolean).join(" · ") || "College not specified yet";
+        const arabic = document.getElementById("affiliation-ar");
+        arabic.textContent = club.college_name_ar;
+        arabic.hidden = !club.college_name_ar;
+        document.getElementById("favorite-area").innerHTML = favoriteButton(club, { large: true });
         document.getElementById("logo").innerHTML = club.logo_url
           ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}" alt="${escapeHtml(club.name)} logo" class="h-full w-full object-cover" />`
           : escapeHtml(club.name.charAt(0));
@@ -212,6 +220,17 @@
           showAlert(alertBox, err.message);
         }
       }
+
+      document.getElementById("favorite-area").addEventListener("click", async (e) => {
+        const star = e.target.closest("[data-favorite]");
+        if (!star) return;
+        const on = await toggleFavorite(star, alertBox);
+        if (on !== null) {
+          showAlert(alertBox, on
+            ? `${club.name} was added to your favorites. You'll get its announcements and new events.`
+            : `${club.name} was removed from your favorites.`, "success");
+        }
+      });
 
       document.getElementById("join-area").addEventListener("click", async (e) => {
         if (!e.target.closest("#join-btn")) return;

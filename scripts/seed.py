@@ -1,4 +1,4 @@
-"""Create demo accounts, clubs, resources, events and a booking. Safe to re-run.
+"""Create demo accounts, colleges, clubs, resources, events and a booking. Safe to re-run.
 
 Usage (after `python -m scripts.init_db`):
     python -m scripts.seed
@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 from services.club_service.database import db as club_db
 from services.club_service.models import (
     Club,
+    ClubFavorite,
     ClubRole,
+    College,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -45,6 +47,23 @@ DEMO_USERS: list[DemoUser] = [
     DemoUser("leader", "leader@example.edu", "Omar Alharbi", GlobalRole.STUDENT, "2210002"),
     DemoUser("student", "student@example.edu", "Noura Alshammari", GlobalRole.STUDENT, "2210003"),
     DemoUser("member", "member@example.edu", "Fahad Aldossary", GlobalRole.STUDENT, "2210004"),
+]
+
+# Placeholder colleges (Clubs page tabs) until the real list is imported.
+# (name, short tab label, Arabic name, tab order)
+DEMO_COLLEGES: list[tuple[str, str, str, int]] = [
+    (
+        "College of Computer Science and Information Technology",
+        "Computer Science",
+        "كلية علوم الحاسب وتقنية المعلومات",
+        1,
+    ),
+    ("College of Engineering", "Engineering", "كلية الهندسة", 2),
+    ("College of Medicine", "Medicine", "كلية الطب", 3),
+    ("College of Business Administration", "Business", "كلية إدارة الأعمال", 4),
+    ("College of Science", "Science", "كلية العلوم", 5),
+    ("College of Architecture and Planning", "Architecture", "كلية العمارة والتخطيط", 6),
+    ("Deanship of Student Affairs", "Student Affairs", "عمادة شؤون الطلاب", 7),
 ]
 
 # Demo data only - replace it with the real club data (Manage club -> Profile, or the
@@ -111,8 +130,35 @@ DEMO_CLUBS: list[dict] = [
         ],
         "leadership_history": [],
     },
+    {
+        "name": "Medical Society",
+        "description": "Health awareness campaigns and talks with practising doctors.",
+        "activities": "Awareness days, first-aid training, hospital visits.",
+        "founded_year": 2016,
+        "college": "College of Medicine",
+        "department": "",
+        "achievements": [],
+        "leadership_history": [],
+    },
+    {
+        "name": "Robotics Club",
+        "description": "Design, build and program robots for local and national competitions.",
+        "activities": "Build nights, Arduino workshops, robotics competitions.",
+        "founded_year": 2019,
+        "college": "College of Engineering",
+        "department": "Electrical Engineering",
+        "achievements": [],
+        "leadership_history": [],
+    },
 ]
 PROFILE_FIELDS = ("founded_year", "college", "department", "achievements", "leadership_history")
+
+# Favorite clubs (no membership needed): (user key, club name)
+DEMO_FAVORITES: list[tuple[str, str]] = [
+    ("student", "Photography Club"),
+    ("student", "Debate Club"),
+    ("member", "Robotics Club"),
+]
 
 # (user key, club name, status, club role)
 DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
@@ -141,23 +187,48 @@ def get_or_create_user(db: Session, spec: DemoUser, password_hash: str) -> tuple
     return user, True
 
 
-def get_or_create_club(db: Session, data: dict) -> tuple[Club, bool]:
+def get_or_create_college(db: Session, spec: tuple[str, str, str, int]) -> tuple[College, bool]:
+    """Return the existing college with this name, or create it."""
+    name, short_name, name_ar, sort_order = spec
+    college = db.scalar(select(College).where(func.lower(College.name) == name.lower()))
+    if college is not None:
+        return college, False
+    college = College(name=name, short_name=short_name, name_ar=name_ar, sort_order=sort_order)
+    db.add(college)
+    db.flush()
+    return college, True
+
+
+def get_or_create_club(db: Session, data: dict, colleges: dict[str, College]) -> tuple[Club, bool]:
     """Return the existing club with this name, or create it.
 
     An existing club whose profile is still empty (e.g. created before the profile
-    fields existed) gets the demo profile; profiles someone already filled in are
-    never overwritten.
+    fields existed) gets the demo profile, and a club without a college is linked to
+    its demo college; data someone already filled in is never overwritten.
     """
+    college = colleges.get(data["college"].lower())
     club = db.scalar(select(Club).where(func.lower(Club.name) == data["name"].lower()))
     if club is not None:
         if club.founded_year is None and not club.college and not club.achievements:
             for field in PROFILE_FIELDS:
                 setattr(club, field, data[field])
+        if club.college_id is None and college is not None and club.college in ("", college.name):
+            club.college_id, club.college = college.id, ""
         return club, False
-    club = Club(**data, is_active=True)
+    fields = {**data, "college": "" if college else data["college"]}
+    club = Club(**fields, college_id=college.id if college else None, is_active=True)
     db.add(club)
     db.flush()
     return club, True
+
+
+def ensure_favorite(db: Session, user: User, club: Club) -> bool:
+    """Add the favorite unless it already exists."""
+    if db.get(ClubFavorite, (user.id, club.id)) is not None:
+        return False
+    db.add(ClubFavorite(user_id=user.id, club_id=club.id))
+    db.flush()
+    return True
 
 
 def ensure_membership(
@@ -197,10 +268,22 @@ def main() -> int:
             users[spec.key], created = get_or_create_user(db, spec, password_hash)
             print(f"[{'new' if created else 'ok '}] user  {spec.email:<24} ({spec.role.value})")
 
+        colleges: dict[str, College] = {}
+        for spec in DEMO_COLLEGES:
+            college, created = get_or_create_college(db, spec)
+            colleges[college.name.lower()] = college
+            print(f"[{'new' if created else 'ok '}] college  {college.name}")
+
         clubs: dict[str, Club] = {}
         for data in DEMO_CLUBS:
-            clubs[data["name"]], created = get_or_create_club(db, data)
+            clubs[data["name"]], created = get_or_create_club(db, data, colleges)
             print(f"[{'new' if created else 'ok '}] club  {data['name']}")
+
+        for user_key, club_name in DEMO_FAVORITES:
+            created = ensure_favorite(db, users[user_key], clubs[club_name])
+            print(
+                f"[{'new' if created else 'ok '}] favorite  {users[user_key].email} -> {club_name}"
+            )
 
         for user_key, club_name, status, role in DEMO_MEMBERSHIPS:
             created = ensure_membership(db, users[user_key], clubs[club_name], status, role)

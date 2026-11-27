@@ -43,7 +43,8 @@ class ClubCreate(BaseModel):
     description: LongText = ""
     activities: LongText = ""
     founded_year: FoundedYear | None = None
-    college: ShortText = ""
+    college_id: int | None = Field(default=None, description="From GET /colleges")
+    college: ShortText = Field(default="", description="Free-text college, if no college_id")
     department: ShortText = ""
     achievements: list[Achievement] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
     leadership_history: list[PastLeader] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
@@ -53,13 +54,15 @@ class ClubCreate(BaseModel):
 class ClubUpdate(BaseModel):
     """Club profile update; only provided fields change. `is_active` is admin-only.
 
-    Send `founded_year: null` to clear it; lists replace the stored list.
+    Send `founded_year: null` or `college_id: null` to clear them; lists replace the
+    stored list. Choosing a `college_id` clears the old free-text `college`.
     """
 
     name: ClubName | None = None
     description: LongText | None = None
     activities: LongText | None = None
     founded_year: FoundedYear | None = None
+    college_id: int | None = None
     college: ShortText | None = None
     department: ShortText | None = None
     achievements: list[Achievement] | None = Field(default=None, max_length=MAX_PROFILE_ITEMS)
@@ -79,10 +82,14 @@ class ClubOut(BaseModel):
     member_count: int
     president: UserBrief | None
     founded_year: int | None
-    college: str
+    college_id: int | None
+    college: str = Field(description="College name (linked college, else the free-text one)")
+    college_short_name: str = ""
+    college_name_ar: str = ""
     department: str
     achievements: list[Achievement]
     leadership_history: list[PastLeader]
+    is_favorite: bool = Field(default=False, description="Whether the caller favorited this club")
     created_at: datetime
 
 
@@ -99,6 +106,13 @@ class ClubProfileOut(ClubOut):
     """The full club profile page: club data plus its current leadership team."""
 
     leaders: list[Leader] = Field(description="Current president first, then committee leaders")
+
+
+class FavoriteOut(BaseModel):
+    """Result of adding or removing a favorite."""
+
+    club_id: int
+    is_favorite: bool
 
 
 class PresidentAssign(BaseModel):

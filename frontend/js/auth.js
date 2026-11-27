@@ -145,8 +145,65 @@ function showAlert(element, message, kind = "error") {
   element.hidden = false;
 }
 
+// ---------------------------------------------------------------- colleges & favorites
+
+// The college list (Clubs page tabs, college pickers), fetched once per page.
+let collegesPromise = null;
+function loadColleges({ refresh = false } = {}) {
+  if (refresh || !collegesPromise) {
+    collegesPromise = api.get("club", "/colleges").catch((err) => {
+      collegesPromise = null;
+      throw err;
+    });
+  }
+  return collegesPromise;
+}
+
+// <option>s for a college <select>; the first one means "no college".
+function collegeOptions(colleges, selectedId, emptyLabel = "Not set") {
+  return [`<option value="">${escapeHtml(emptyLabel)}</option>`]
+    .concat(colleges.map((c) => `<option value="${c.id}" ${c.id === selectedId ? "selected" : ""}>${escapeHtml(c.name)}</option>`))
+    .join("");
+}
+
+// Star toggle for favoriting a club (no membership needed). Pressed = favorite.
+function favoriteButton(club, { large = false } = {}) {
+  const on = Boolean(club.is_favorite);
+  const size = large ? "h-10 w-10" : "h-9 w-9";
+  return `<button type="button" data-favorite="${club.id}" aria-pressed="${on}"
+      aria-label="Favorite ${escapeHtml(club.name)}" title="${on ? "Remove from favorites" : "Add to favorites"}"
+      class="grid ${size} shrink-0 place-items-center rounded-lg ${large ? "border border-slate-300" : ""} hover:bg-slate-100">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true" stroke-width="1.8" stroke-linejoin="round"
+        fill="${on ? "rgb(var(--accent))" : "none"}" stroke="${on ? "rgb(var(--on-accent))" : "rgb(var(--slate-500))"}">
+        <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>
+      </svg>
+    </button>`;
+}
+
+// Toggle a favorite from a star button; returns the new state (or null on error).
+async function toggleFavorite(button, alertBox) {
+  const clubId = button.dataset.favorite;
+  const wasOn = button.getAttribute("aria-pressed") === "true";
+  button.disabled = true;
+  try {
+    const result = wasOn
+      ? await api.del("club", `/clubs/${clubId}/favorite`)
+      : await api.put("club", `/clubs/${clubId}/favorite`, {});
+    const name = button.getAttribute("aria-label").replace(/^Favorite /, "");
+    button.outerHTML = favoriteButton({ id: Number(clubId), name, is_favorite: result.is_favorite }, {
+      large: button.classList.contains("h-10"),
+    });
+    return result.is_favorite;
+  } catch (err) {
+    button.disabled = false;
+    if (alertBox) showAlert(alertBox, err.message);
+    return null;
+  }
+}
+
 Object.assign(window, {
   escapeHtml, formatDateTime, formatRange, localInputToIso, isoToLocalInput, statusBadge, showAlert,
+  loadColleges, collegeOptions, favoriteButton, toggleFavorite,
 });
 
 // ---------------------------------------------------------------- header
@@ -223,7 +280,7 @@ function renderHeader() {
 // English. Any element whose own text contains Arabic gets dir="auto", so it reads and
 // aligns right-to-left while the English interface around it stays left-to-right. Text
 // fields get dir="auto" too, so typing Arabic switches the field to right-to-left.
-const RTL_CHARS = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const RTL_CHARS = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const TEXT_FIELDS = 'textarea, input:not([type]), input[type="text"], input[type="search"]';
 
 function markBidi(rootNode) {
@@ -241,10 +298,15 @@ function markBidi(rootNode) {
     if (mixed) {
       // Arabic next to an English label ("Activities: ..."): isolate just the Arabic part
       // so its punctuation and word order stay right-to-left inside the English line.
+      // Keep surrounding spaces outside the isolate so they stay where they were typed.
+      const text = rootNode.data;
+      const lead = text.match(/^\s*/)[0];
+      const trail = text.slice(lead.length).match(/\s*$/)[0];
       const bdi = document.createElement("bdi");
       bdi.setAttribute("dir", "auto");
-      parent.replaceChild(bdi, rootNode);
-      bdi.appendChild(rootNode);
+      bdi.textContent = text.slice(lead.length, text.length - trail.length);
+      const parts = [lead && document.createTextNode(lead), bdi, trail && document.createTextNode(trail)];
+      rootNode.replaceWith(...parts.filter(Boolean));
     } else {
       parent.setAttribute("dir", "auto");
     }

@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from services.club_service.models import (
     Club,
+    ClubFavorite,
     ClubRole,
+    College,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -37,11 +39,27 @@ LOGO_MAX_MB: int = 2
 _DUPLICATE_NAME = "A club with this name already exists"
 
 
-def to_club_out(db: Session, clubs: list[Club]) -> list[ClubOut]:
-    """Build ClubOut responses with member counts and presidents (2 queries for any page size)."""
+def favorite_ids(db: Session, user_id: int, club_ids: list[int] | None = None) -> set[int]:
+    """Ids of the clubs this user has favorited (optionally only among `club_ids`)."""
+    query = select(ClubFavorite.club_id).where(ClubFavorite.user_id == user_id)
+    if club_ids is not None:
+        query = query.where(ClubFavorite.club_id.in_(club_ids))
+    return set(db.scalars(query).all())
+
+
+def ensure_college_exists(db: Session, college_id: int) -> None:
+    """Validate a college id sent with a club (400 if it does not exist)."""
+    if db.get(College, college_id) is None:
+        raise BadRequestError("Unknown college", reason="unknown_college")
+
+
+def to_club_out(db: Session, clubs: list[Club], viewer_id: int | None = None) -> list[ClubOut]:
+    """Build ClubOut responses with member counts, presidents and the viewer's favorites
+    (a fixed number of queries for any page size)."""
     if not clubs:
         return []
     ids = [c.id for c in clubs]
+    favorites = favorite_ids(db, viewer_id, ids) if viewer_id is not None else set()
     counts = dict(
         db.execute(
             select(Membership.club_id, func.count())
@@ -72,17 +90,21 @@ def to_club_out(db: Session, clubs: list[Club]) -> list[ClubOut]:
             member_count=counts.get(c.id, 0),
             president=UserBrief.model_validate(presidents[c.id]) if c.id in presidents else None,
             founded_year=c.founded_year,
-            college=c.college,
+            college_id=c.college_id,
+            college=c.college_ref.name if c.college_ref else c.college,
+            college_short_name=c.college_ref.short_name if c.college_ref else "",
+            college_name_ar=c.college_ref.name_ar if c.college_ref else "",
             department=c.department,
             achievements=c.achievements or [],
             leadership_history=c.leadership_history or [],
+            is_favorite=c.id in favorites,
             created_at=c.created_at,
         )
         for c in clubs
     ]
 
 
-def to_club_profile(db: Session, club: Club) -> ClubProfileOut:
+def to_club_profile(db: Session, club: Club, viewer_id: int | None = None) -> ClubProfileOut:
     """The full profile: club data plus the current president and committee leaders."""
     rows = db.execute(
         select(Membership, User)
@@ -106,16 +128,31 @@ def to_club_profile(db: Session, club: Club) -> ClubProfileOut:
         ),
         key=lambda leader: (order[leader.club_role], leader.full_name.lower()),
     )
-    return ClubProfileOut(**to_club_out(db, [club])[0].model_dump(), leaders=leaders)
+    out = to_club_out(db, [club], viewer_id)[0]
+    return ClubProfileOut(**out.model_dump(), leaders=leaders)
 
 
 def list_clubs(
-    db: Session, *, q: str | None, include_inactive: bool, limit: int, offset: int
+    db: Session,
+    *,
+    q: str | None,
+    include_inactive: bool,
+    limit: int,
+    offset: int,
+    college_id: int | None = None,
+    favorites_of: int | None = None,
 ) -> tuple[list[Club], int]:
-    """Search clubs by name, description or activities."""
+    """Search clubs by name, description or activities, optionally within one college
+    and/or only the clubs a user has favorited."""
     query = select(Club)
     if not include_inactive:
         query = query.where(Club.is_active.is_(True))
+    if college_id is not None:
+        query = query.where(Club.college_id == college_id)
+    if favorites_of is not None:
+        query = query.where(
+            Club.id.in_(select(ClubFavorite.club_id).where(ClubFavorite.user_id == favorites_of))
+        )
     if q:
         pattern = like_pattern(q)
         query = query.where(
@@ -141,12 +178,15 @@ def get_visible_club(db: Session, club_id: int, viewer: User | None) -> Club:
 def create_club(db: Session, data: ClubCreate) -> Club:
     """Admin creates a club and optionally assigns its president in the same transaction."""
     _ensure_name_free(db, data.name)
+    if data.college_id is not None:
+        ensure_college_exists(db, data.college_id)
     club = Club(
         name=data.name,
         description=data.description,
         activities=data.activities,
         founded_year=data.founded_year,
-        college=data.college,
+        college_id=data.college_id,
+        college="" if data.college_id is not None else data.college,
         department=data.department,
         achievements=[a.model_dump() for a in data.achievements],
         leadership_history=[leader.model_dump() for leader in data.leadership_history],
@@ -182,6 +222,11 @@ def update_club(db: Session, club_id: int, data: ClubUpdate, actor: User) -> Clu
             setattr(club, field, value)
     if "founded_year" in data.model_fields_set:  # null clears it
         club.founded_year = data.founded_year
+    if "college_id" in data.model_fields_set:  # null unlinks the college
+        if data.college_id is not None:
+            ensure_college_exists(db, data.college_id)
+            club.college = ""  # the linked college replaces the old free-text name
+        club.college_id = data.college_id
     if data.achievements is not None:
         club.achievements = [a.model_dump() for a in data.achievements]
     if data.leadership_history is not None:

@@ -13,10 +13,12 @@ from services.club_service.schemas.clubs import (
     ClubOut,
     ClubProfileOut,
     ClubUpdate,
+    FavoriteOut,
     PresidentAssign,
 )
 from services.club_service.schemas.common import Page
 from services.club_service.services import clubs as club_service
+from services.club_service.services import colleges as college_service
 from services.club_service.services.access import ClubAccess, resolve_club_access
 from shared.errors import NotFoundError
 from shared.storage import resolve_path
@@ -43,21 +45,32 @@ def access_to_out(access: ClubAccess) -> ClubAccessOut:
 def list_clubs(
     q: str | None = Query(default=None, max_length=100, description="Search name/description"),
     include_inactive: bool = Query(default=False, description="Admins only"),
+    college_id: int | None = Query(default=None, description="Only clubs of this college"),
+    favorites: bool = Query(default=False, description="Only the caller's favorite clubs"),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     viewer: User = Depends(get_active_user),
     db: Session = Depends(get_db),
 ) -> Page[ClubOut]:
-    """Browse and search active clubs (logged-in users, FR-CLB-02).
-
-    Admins may also include inactive clubs.
+    """Browse and search active clubs (logged-in users, FR-CLB-02), optionally by
+    college (`college_id`) or only your favorites (`favorites=true`). Each club says
+    whether you favorited it (`is_favorite`). Admins may also include inactive clubs.
     """
     show_inactive = include_inactive and viewer.role == GlobalRole.ADMIN
     items, total = club_service.list_clubs(
-        db, q=q, include_inactive=show_inactive, limit=limit, offset=offset
+        db,
+        q=q,
+        include_inactive=show_inactive,
+        limit=limit,
+        offset=offset,
+        college_id=college_id,
+        favorites_of=viewer.id if favorites else None,
     )
     return Page[ClubOut](
-        items=club_service.to_club_out(db, items), total=total, limit=limit, offset=offset
+        items=club_service.to_club_out(db, items, viewer.id),
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -80,7 +93,28 @@ def get_club(
     achievements, current leadership and past leaders (logged-in users; inactive
     clubs are visible to admins only)."""
     club = club_service.get_visible_club(db, club_id, viewer)
-    return club_service.to_club_profile(db, club)
+    return club_service.to_club_profile(db, club, viewer.id)
+
+
+@router.put("/{club_id}/favorite", response_model=FavoriteOut)
+def add_favorite(
+    club_id: int, user: User = Depends(get_active_user), db: Session = Depends(get_db)
+) -> FavoriteOut:
+    """Add the club to your favorites. No membership needed; repeating it is harmless.
+
+    You will be notified about the announcements and events of your favorite clubs.
+    """
+    college_service.add_favorite(db, club_id, user)
+    return FavoriteOut(club_id=club_id, is_favorite=True)
+
+
+@router.delete("/{club_id}/favorite", response_model=FavoriteOut)
+def remove_favorite(
+    club_id: int, user: User = Depends(get_active_user), db: Session = Depends(get_db)
+) -> FavoriteOut:
+    """Remove the club from your favorites (harmless if it wasn't one)."""
+    college_service.remove_favorite(db, club_id, user)
+    return FavoriteOut(club_id=club_id, is_favorite=False)
 
 
 @router.patch("/{club_id}", response_model=ClubOut)

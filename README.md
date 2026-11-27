@@ -142,6 +142,7 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
 | Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
 | Event cancellation | 1) releases all resource bookings, 2) closes the event's seats and cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), so no registration can slip in afterwards, 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
+| Colleges & favorites | Clubs belong to a **college** (admin-managed list with English, short and Arabic names); the Clubs page has tabs **All** + one per college. Any student can **favorite** any club without being a member (star on club cards and profiles, *My favorites* filter); favorites will also drive notifications about the club's announcements and events. A college that still has clubs can't be deleted (`409`), so no club silently loses its college |
 | Club profiles | Every club has a profile page: description, activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
 | Club feedback trends | Feedback is also reported **per club** over time: every event in date order, monthly averages and a trend that compares the club's latest 3 events (with feedback) with the 3 before them. A drop of half a star or more is flagged **declining** (a rise of half a star, **improving**). Visible to the club's organisers and admins; admins also see all clubs side by side, declining first |
 | Certificates by email | After an event ends, an organiser clicks **Issue & email certificates**: attendance is finalised and every verified attendee (checked in within the attendance threshold) is emailed their PDF at the address registered on their account. It returns at once and sends in the background; each certificate records `sent` / `failed` (+ error). Running it again only sends what hasn't been sent (failed emails are retried). Certificates created at check-in are reused, not duplicated |
@@ -447,7 +448,9 @@ Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD
 
 Also created:
 
-- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, each with a demo profile (founded year, college, achievements, past leaders) to be replaced with the real club data
+- **Colleges (placeholders):** 7 colleges with English, short and Arabic names, to be replaced with the real list
+- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, *Medical Society*, *Robotics Club*, each linked to a college with a demo profile (founded year, achievements, past leaders) to be replaced with the real club data
+- **Favorites:** Noura (`student@`) has favorited Photography and Debate; Fahad (`member@`) Robotics
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
 - **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
@@ -548,7 +551,7 @@ pytest -k membership -v                  # tests whose name matches "membership"
 
 ### 5.5 Postman
 
-The collection is a runnable tour of all six services: 43 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
+The collection is a runnable tour of all six services: 52 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
 
 1. Seed the demo data and start all services.
 2. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
@@ -559,7 +562,7 @@ The collection is generated from `scripts/build_postman.py`. After changing an e
 
 ```bash
 python -m scripts.build_postman            # regenerate the JSON files
-python -m scripts.build_postman --check    # regenerate + run all 43 requests
+python -m scripts.build_postman --check    # regenerate + run all 52 requests
 ```
 
 ### 5.6 End-to-End Test (all six services)
@@ -757,10 +760,15 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `POST /users` | Admin | Create a user with any global role |
 | `GET /users/{id}` | Admin / self | View a user |
 | `PATCH /users/{id}` | Admin | Update, change role, reset password, deactivate (`is_active: false`) |
-| `GET /clubs` | Logged in | Browse/search active clubs (`q`, `limit`, `offset`; admins: `include_inactive`) |
-| `POST /clubs` | Admin | Create a club (optional `president_user_id`) |
+| `GET /clubs` | Logged in | Browse/search active clubs (`q`, `college_id`, `favorites=true`, `limit`, `offset`; admins: `include_inactive`). Each club includes `college_id`, `college_short_name`, `college_name_ar` and the caller's `is_favorite` |
+| `PUT /clubs/{id}/favorite` | Logged in | Add the club to your favorites (no membership needed; repeating is harmless) |
+| `DELETE /clubs/{id}/favorite` | Logged in | Remove it from your favorites |
+| `GET /colleges` | Logged in | Colleges in tab order with `name`, `short_name`, `name_ar`, `sort_order`, `club_count` |
+| `POST /colleges`, `PATCH /colleges/{id}` | Admin | Add / rename / reorder a college |
+| `DELETE /colleges/{id}` | Admin | Remove a college without clubs (`409 college_has_clubs` otherwise) |
+| `POST /clubs` | Admin | Create a club (optional `college_id`, `president_user_id`) |
 | `GET /clubs/{id}` | Logged in | Full club profile: everything above plus `founded_year`, `college`, `department`, `achievements`, `leadership_history` and the current `leaders` (inactive clubs: admins only) |
-| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities, `founded_year` (`null` clears it), `college`, `department`, `achievements` `[{year, title, description}]`, `leadership_history` `[{name, role, term}]` (lists replace the stored list; max 50 items). `is_active`: admin only |
+| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities, `founded_year` (`null` clears it), `college_id` (`null` unlinks it; choosing one replaces any old free-text `college`), `department`, `achievements` `[{year, title, description}]`, `leadership_history` `[{name, role, term}]` (lists replace the stored list; max 50 items). `is_active`: admin only |
 | `PUT /clubs/{id}/logo` | President / Admin | Upload logo (multipart `file`, PNG/JPEG, max 2 MB) |
 | `GET /clubs/{id}/logo` | Public | Logo image (public so `<img>` tags can load it) |
 | `PUT /clubs/{id}/president` | Admin | Assign president (previous president becomes a member) |
@@ -865,7 +873,7 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 
 | Page | Who | Purpose |
 |---|---|---|
-| `/index.html` | Logged in | Browse/search clubs and open a club's profile, apply to join, see application statuses. Visitors see a log-in prompt |
+| `/index.html` | Logged in | Browse/search clubs by **college tab** (All + each college, keyboard-navigable, kept in the URL), star clubs and filter **My favorites**, open a club's profile, apply to join, see application statuses. Visitors see a log-in prompt |
 | `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, join button; tabs for About, Achievements (timeline), Leadership (current + past) and Events (upcoming + past) |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
@@ -879,7 +887,7 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | `/pages/manage-club.html` | Presidents / Admin | Tabs: review membership applications (accept/reject), member list with **Make / remove Committee Leader**, edit profile and logo. Admins can also assign the president and (de)activate the club |
 | `/pages/admin.html` | Admin | Administration hub with live counts, linking to all admin pages |
 | `/pages/admin-users.html` | Admin | Search users; create accounts with a role; edit, reset password, deactivate |
-| `/pages/admin-clubs.html` | Admin | All clubs incl. inactive; create a club with a president; activate/deactivate; open club management |
+| `/pages/admin-clubs.html` | Admin | All clubs incl. inactive with their college; create a club with a college and president; activate/deactivate; open club management; **manage the colleges** (add, rename, Arabic name, tab order, delete empty ones) |
 | `/pages/club-feedback.html?club_id=…` | Club organisers / Admin | One club's feedback over time: average, responses, trend (declining / stable / improving), a rating-per-event chart with hover details, and tables by month and by event. Linked from Manage club, Manage events and admin Reports |
 
 **Accessibility:** every page has a *skip to main content* link, a visible keyboard focus outline, labelled form fields, `role="alert"` messages, keyboard-operable tabs and dialogs, table captions, and text contrast that meets WCAG AA. Layouts were checked down to phone width (390 px) with no sideways scrolling.
@@ -923,6 +931,6 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 **Verification at the end of Sprint 6:**
 - `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.
 - `pytest tests_e2e`: one complete lifecycle across all six running services.
-- `python -m scripts.build_postman --check`: all 43 Postman requests.
+- `python -m scripts.build_postman --check`: all 52 Postman requests.
 - `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors.
 - Every user role's main flows clicked through in a real browser (Microsoft Edge), at desktop and phone widths, with no script errors.

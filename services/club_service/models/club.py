@@ -2,14 +2,25 @@
 
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Integer, String, Text, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from services.club_service.database import Base
+from services.club_service.database import Base, table_ref
 from shared.database import TimestampMixin
 
 if TYPE_CHECKING:
+    from services.club_service.models.college import College
     from services.club_service.models.membership import Membership
 
 
@@ -31,6 +42,12 @@ class Club(TimestampMixin, Base):
 
     # --- profile ---------------------------------------------------------------
     founded_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The college the club belongs to (Clubs page tabs). Removing a college unlinks its clubs.
+    college_id: Mapped[int | None] = mapped_column(
+        ForeignKey(table_ref("colleges.id"), ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Free-text college name from before colleges were a list; shown only when no
+    # college is linked, and cleared when one is chosen.
     college: Mapped[str] = mapped_column(String(150), default="", server_default="")
     department: Mapped[str] = mapped_column(String(150), default="", server_default="")
     # [{"year": 2024, "title": "...", "description": "..."}], newest first
@@ -42,6 +59,7 @@ class Club(TimestampMixin, Base):
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
 
+    college_ref: Mapped["College | None"] = relationship(lazy="selectin")
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="club", cascade="all, delete-orphan"
     )

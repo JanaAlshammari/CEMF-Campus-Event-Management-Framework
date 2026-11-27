@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, Engine, MetaData, create_engine, inspect, text
-from sqlalchemy.schema import CreateColumn
+from sqlalchemy.schema import AddConstraint, CreateColumn, CreateIndex
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from shared.config import get_settings
@@ -135,14 +135,24 @@ class ServiceDatabase:
                 existing = {
                     c["name"] for c in inspector.get_columns(table.name, schema=self.schema)
                 }
+                new_columns = {c.name for c in table.columns if c.name not in existing}
                 for column in table.columns:
-                    if column.name in existing:
+                    if column.name not in new_columns:
                         continue
                     ddl = CreateColumn(column).compile(dialect=self.engine.dialect)
                     conn.execute(
                         text(f'ALTER TABLE "{self.schema}"."{table.name}" ADD COLUMN {ddl}')
                     )
                     added.append(f"{table.name}.{column.name}")
+                if not new_columns:
+                    continue
+                # foreign keys and indexes that involve a new column (e.g. clubs.college_id)
+                for fk in table.foreign_key_constraints:
+                    if new_columns & {c.name for c in fk.columns}:
+                        conn.execute(AddConstraint(fk))
+                for index in table.indexes:
+                    if new_columns & {c.name for c in index.columns}:
+                        conn.execute(CreateIndex(index))
         return added
 
     def drop_schema(self) -> None:

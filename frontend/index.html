@@ -45,9 +45,20 @@
                class="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
         <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Search</button>
       </form>
+
+      <!-- College tabs (All + each college) and the Favorites filter -->
+      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div id="college-tabs" role="tablist" aria-label="Clubs by college"
+             class="relative -mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 pb-1"></div>
+        <button id="favorites-filter" type="button" aria-pressed="false"
+                class="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:text-on-accent">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+          My favorites
+        </button>
+      </div>
       <div id="page-alert" role="alert" class="mt-4" hidden></div>
       <p id="result-count" class="mt-4 text-sm text-slate-500"></p>
-      <div id="club-grid" class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite"></div>
+      <div id="club-grid" role="tabpanel" class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite"></div>
       <div class="mt-6 flex justify-center gap-2">
         <button id="prev-btn" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Previous</button>
         <button id="next-btn" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Next</button>
@@ -60,7 +71,12 @@
   <script src="/js/api.js"></script>
   <script>
     const PAGE_SIZE = 12;
-    const state = { q: "", offset: 0, total: 0, memberships: new Map() };
+    const urlParams = new URLSearchParams(location.search);
+    const state = {
+      q: "", offset: 0, total: 0, memberships: new Map(), colleges: [],
+      collegeId: Number(urlParams.get("college")) || null,  // null = All
+      favorites: urlParams.get("favorites") === "1",
+    };
     const grid = document.getElementById("club-grid");
     const alertBox = document.getElementById("page-alert");
 
@@ -111,20 +127,106 @@
       const logo = club.logo_url
         ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}" alt="" class="h-12 w-12 rounded-lg object-cover" />`
         : `<div class="grid h-12 w-12 place-items-center rounded-lg bg-brand-100 font-semibold text-brand-700">${escapeHtml(club.name.charAt(0))}</div>`;
+      const college = club.college_short_name || club.college;
       return `
         <article class="flex flex-col rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
-          <div class="flex items-center gap-3">
+          <div class="flex items-start gap-3">
             ${logo}
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <h3 class="truncate font-semibold"><a href="/pages/club.html?id=${club.id}" class="hover:text-brand-700 hover:underline">${escapeHtml(club.name)}</a></h3>
               <p class="text-xs text-slate-500">${club.member_count} member${club.member_count === 1 ? "" : "s"}${
                 club.president ? " · President: " + escapeHtml(club.president.full_name) : ""}</p>
+              ${college ? `<p class="mt-1"><span class="inline-flex max-w-full truncate rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700" title="${escapeHtml(club.college)}">${escapeHtml(college)}</span></p>` : ""}
             </div>
+            ${favoriteButton(club)}
           </div>
           <p class="mt-3 line-clamp-3 text-sm text-slate-700">${escapeHtml(club.description) || "No description yet."}</p>
           ${club.activities ? `<p class="mt-2 line-clamp-2 text-xs text-slate-500"><span class="font-medium">Activities:</span> ${escapeHtml(club.activities)}</p>` : ""}
           <div class="mt-auto flex items-center justify-between gap-2 pt-4"><a href="/pages/club.html?id=${club.id}" class="text-sm font-medium text-brand-600 hover:underline" aria-label="View ${escapeHtml(club.name)} profile">View club</a>${actionFor(club)}</div>
         </article>`;
+    }
+
+    // ------------------------------------------------------------ college tabs
+    function tabLabel(c) { return c.short_name || c.name; }
+
+    function renderTabs() {
+      const tabs = [{ id: null, label: "All", title: "All colleges" }].concat(
+        state.colleges.map((c) => ({
+          id: c.id, label: tabLabel(c), count: c.club_count,
+          title: [c.name, c.name_ar].filter(Boolean).join(" | "),
+        })));
+      document.getElementById("college-tabs").innerHTML = tabs.map((t) => {
+        const selected = t.id === state.collegeId;
+        return `<button type="button" role="tab" id="tab-${t.id ?? "all"}" data-college="${t.id ?? ""}"
+            aria-selected="${selected}" aria-controls="club-grid" tabindex="${selected ? 0 : -1}" title="${escapeHtml(t.title)}"
+            aria-label="${escapeHtml(t.count !== undefined ? `${t.label}, ${t.count} club${t.count === 1 ? "" : "s"}` : t.label)}"
+            class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium ${selected
+              ? "bg-brand-600 text-on-brand" : "border border-slate-300 text-slate-700 hover:bg-slate-100"}">
+            ${escapeHtml(t.label)}${t.count !== undefined ? `<span class="text-xs ${selected ? "opacity-80" : "text-slate-500"}">${t.count}</span>` : ""}
+          </button>`;
+      }).join("");
+      grid.setAttribute("aria-labelledby", `tab-${state.collegeId ?? "all"}`);
+    }
+
+    function selectCollege(id, { focus = false } = {}) {
+      state.collegeId = id;
+      state.offset = 0;
+      renderTabs();
+      if (focus) document.getElementById(`tab-${id ?? "all"}`).focus();
+      syncUrl();
+      loadClubs();
+    }
+
+    function syncUrl() {
+      const params = new URLSearchParams();
+      if (state.collegeId) params.set("college", state.collegeId);
+      if (state.favorites) params.set("favorites", "1");
+      history.replaceState(null, "", params.size ? `?${params}` : location.pathname);
+    }
+
+    const tabBar = document.getElementById("college-tabs");
+    tabBar.addEventListener("click", (e) => {
+      const tab = e.target.closest("[role=tab]");
+      if (tab) selectCollege(Number(tab.dataset.college) || null);
+    });
+    // Arrow keys / Home / End move between tabs (WAI-ARIA tabs pattern).
+    tabBar.addEventListener("keydown", (e) => {
+      const ids = [null, ...state.colleges.map((c) => c.id)];
+      const i = ids.indexOf(state.collegeId);
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      selectCollege(ids[(next + ids.length) % ids.length], { focus: true });
+    });
+
+    const favFilter = document.getElementById("favorites-filter");
+    favFilter.addEventListener("click", () => {
+      state.favorites = !state.favorites;
+      favFilter.setAttribute("aria-pressed", String(state.favorites));
+      state.offset = 0;
+      syncUrl();
+      loadClubs();
+    });
+
+    async function loadCollegeTabs() {
+      try {
+        state.colleges = await loadColleges();
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      }
+      if (state.collegeId && !state.colleges.some((c) => c.id === state.collegeId)) state.collegeId = null;
+      renderTabs();
+    }
+
+    function emptyMessage() {
+      const college = state.colleges.find((c) => c.id === state.collegeId);
+      if (state.q) return "No clubs match your search.";
+      if (state.favorites) {
+        return college
+          ? `None of your favorite clubs are in ${escapeHtml(tabLabel(college))}.`
+          : "You haven't added any favorites yet. Tap the star on a club to add it here and get its news.";
+      }
+      return college ? `No clubs in ${escapeHtml(tabLabel(college))} yet.` : "No clubs yet.";
     }
 
     async function loadClubs() {
@@ -133,13 +235,18 @@
       try {
         const params = new URLSearchParams({ limit: PAGE_SIZE, offset: state.offset });
         if (state.q) params.set("q", state.q);
+        if (state.collegeId) params.set("college_id", state.collegeId);
+        if (state.favorites) params.set("favorites", "true");
         const page = await api.get("club", `/clubs?${params}`);
         state.total = page.total;
         grid.innerHTML = page.items.length
           ? page.items.map(clubCard).join("")
-          : `<p class="text-sm text-slate-500">No clubs match your search.</p>`;
+          : `<p class="text-sm text-slate-500 sm:col-span-2 lg:col-span-3">${emptyMessage()}</p>`;
+        const college = state.colleges.find((c) => c.id === state.collegeId);
         document.getElementById("result-count").textContent =
-          `${page.total} club${page.total === 1 ? "" : "s"}${state.q ? ` matching "${state.q}"` : ""}`;
+          `${page.total} ${state.favorites ? "favorite " : ""}club${page.total === 1 ? "" : "s"}`
+          + (college ? ` in ${tabLabel(college)}` : "")
+          + (state.q ? ` matching "${state.q}"` : "");
         document.getElementById("prev-btn").disabled = state.offset === 0;
         document.getElementById("next-btn").disabled = state.offset + PAGE_SIZE >= page.total;
       } catch (err) {
@@ -149,6 +256,12 @@
     }
 
     grid.addEventListener("click", async (event) => {
+      const star = event.target.closest("[data-favorite]");
+      if (star) {
+        const on = await toggleFavorite(star, alertBox);
+        if (on === false && state.favorites) loadClubs();  // un-favorited inside the Favorites view
+        return;
+      }
       const button = event.target.closest("[data-apply]");
       if (!button) return;
       button.disabled = true;
@@ -186,7 +299,8 @@
         return;
       }
       document.getElementById("club-browser").classList.remove("hidden");
-      await loadMemberships();
+      favFilter.setAttribute("aria-pressed", String(state.favorites));
+      await Promise.all([loadMemberships(), loadCollegeTabs()]);
       await loadClubs();
     })();
   </script>
