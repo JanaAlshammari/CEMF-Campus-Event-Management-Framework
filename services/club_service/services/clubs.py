@@ -13,7 +13,13 @@ from services.club_service.models import (
     MembershipStatus,
     User,
 )
-from services.club_service.schemas.clubs import ClubCreate, ClubOut, ClubUpdate
+from services.club_service.schemas.clubs import (
+    ClubCreate,
+    ClubOut,
+    ClubProfileOut,
+    ClubUpdate,
+    Leader,
+)
 from services.club_service.schemas.users import UserBrief
 from services.club_service.services.access import (
     ClubPermission,
@@ -65,10 +71,42 @@ def to_club_out(db: Session, clubs: list[Club]) -> list[ClubOut]:
             is_active=c.is_active,
             member_count=counts.get(c.id, 0),
             president=UserBrief.model_validate(presidents[c.id]) if c.id in presidents else None,
+            founded_year=c.founded_year,
+            college=c.college,
+            department=c.department,
+            achievements=c.achievements or [],
+            leadership_history=c.leadership_history or [],
             created_at=c.created_at,
         )
         for c in clubs
     ]
+
+
+def to_club_profile(db: Session, club: Club) -> ClubProfileOut:
+    """The full profile: club data plus the current president and committee leaders."""
+    rows = db.execute(
+        select(Membership, User)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.club_id == club.id,
+            Membership.status == MembershipStatus.ACCEPTED,
+            Membership.club_role.in_([ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER]),
+        )
+    ).all()
+    order = {ClubRole.PRESIDENT: 0, ClubRole.COMMITTEE_LEADER: 1}
+    leaders = sorted(
+        (
+            Leader(
+                user_id=user.id,
+                full_name=user.full_name,
+                club_role=membership.club_role,
+                since=membership.role_since or membership.decided_at,
+            )
+            for membership, user in rows
+        ),
+        key=lambda leader: (order[leader.club_role], leader.full_name.lower()),
+    )
+    return ClubProfileOut(**to_club_out(db, [club])[0].model_dump(), leaders=leaders)
 
 
 def list_clubs(
@@ -103,7 +141,16 @@ def get_visible_club(db: Session, club_id: int, viewer: User | None) -> Club:
 def create_club(db: Session, data: ClubCreate) -> Club:
     """Admin creates a club and optionally assigns its president in the same transaction."""
     _ensure_name_free(db, data.name)
-    club = Club(name=data.name, description=data.description, activities=data.activities)
+    club = Club(
+        name=data.name,
+        description=data.description,
+        activities=data.activities,
+        founded_year=data.founded_year,
+        college=data.college,
+        department=data.department,
+        achievements=[a.model_dump() for a in data.achievements],
+        leadership_history=[leader.model_dump() for leader in data.leadership_history],
+    )
     db.add(club)
     try:
         db.flush()
@@ -129,10 +176,16 @@ def update_club(db: Session, club_id: int, data: ClubUpdate, actor: User) -> Clu
 
     if data.name is not None and data.name.lower() != club.name.lower():
         _ensure_name_free(db, data.name)
-    for field in ("name", "description", "activities", "is_active"):
+    for field in ("name", "description", "activities", "college", "department", "is_active"):
         value = getattr(data, field)
         if value is not None:
             setattr(club, field, value)
+    if "founded_year" in data.model_fields_set:  # null clears it
+        club.founded_year = data.founded_year
+    if data.achievements is not None:
+        club.achievements = [a.model_dump() for a in data.achievements]
+    if data.leadership_history is not None:
+        club.leadership_history = [leader.model_dump() for leader in data.leadership_history]
     try:
         db.commit()
     except IntegrityError as exc:
@@ -185,7 +238,9 @@ def _set_president(db: Session, club: Club, user_id: int) -> None:
     if current is not None and current.user_id == user_id:
         return
     if current is not None:
+        _record_past_president(db, club, current)
         current.club_role = ClubRole.MEMBER
+        current.role_since = utcnow()
         db.flush()  # free the "one president per club" slot before assigning the new one
 
     membership = db.scalar(
@@ -201,7 +256,22 @@ def _set_president(db: Session, club: Club, user_id: int) -> None:
     membership.status = MembershipStatus.ACCEPTED
     membership.club_role = ClubRole.PRESIDENT
     membership.decided_at = membership.decided_at or utcnow()
+    membership.role_since = utcnow()
     db.flush()
+
+
+def _record_past_president(db: Session, club: Club, membership: Membership) -> None:
+    """Add the outgoing president to the club's leadership history (newest first)."""
+    person = db.get(User, membership.user_id)
+    started = (membership.role_since or membership.decided_at or utcnow()).year
+    ended = utcnow().year
+    term = str(started) if started == ended else f"{started}–{ended}"
+    entry = {
+        "name": person.full_name if person else "Former president",
+        "role": "President",
+        "term": term,
+    }
+    club.leadership_history = [entry, *(club.leadership_history or [])]
 
 
 def _ensure_name_free(db: Session, name: str) -> None:

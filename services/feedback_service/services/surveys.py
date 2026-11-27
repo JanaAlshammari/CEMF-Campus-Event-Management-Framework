@@ -15,8 +15,13 @@ from sqlalchemy.orm import Session
 
 from services.feedback_service.models import Survey, SurveyResponse
 from services.feedback_service.schemas.surveys import (
+    ClubEventPoint,
+    ClubFeedbackReport,
+    ClubFeedbackSummary,
+    ClubTrend,
     EligibilityOut,
     EventFeedbackSummary,
+    MonthPoint,
     QuestionIn,
     QuestionReport,
     RatingStats,
@@ -414,3 +419,138 @@ def submit(
         raise ConflictError(_ERRORS["already_submitted"][1], reason="already_submitted") from exc
     db.refresh(response)
     return response
+
+
+# ---------------------------------------------------------------- club-level reports
+
+TREND_WINDOW = 3  # events compared on each side
+TREND_THRESHOLD = 0.5  # a change of half a star or more counts as a trend
+
+
+def club_trend(points: list[ClubEventPoint]) -> ClubTrend:
+    """Compare the latest events' average rating with the events before them.
+
+    `points` must be oldest first; events without responses are ignored.
+    """
+    rated = [p for p in points if p.average_rating is not None]
+    if len(rated) < 2:
+        return ClubTrend(
+            direction="insufficient_data",
+            recent_average=None,
+            previous_average=None,
+            change=None,
+            events_compared=len(rated),
+        )
+    window = min(TREND_WINDOW, len(rated) // 2)
+    recent = rated[-window:]
+    previous = rated[-2 * window : -window]
+
+    def weighted(group: list[ClubEventPoint]) -> float:
+        responses = sum(p.response_count for p in group)
+        return sum(p.average_rating * p.response_count for p in group) / responses
+
+    recent_avg, previous_avg = weighted(recent), weighted(previous)
+    change = round(recent_avg - previous_avg, 2)
+    if change <= -TREND_THRESHOLD:
+        direction = "declining"
+    elif change >= TREND_THRESHOLD:
+        direction = "improving"
+    else:
+        direction = "stable"
+    return ClubTrend(
+        direction=direction,
+        recent_average=round(recent_avg, 2),
+        previous_average=round(previous_avg, 2),
+        change=change,
+        events_compared=len(recent) + len(previous),
+    )
+
+
+def _event_points(db: Session, club_id: int | None = None) -> list[tuple[Survey, ClubEventPoint]]:
+    """Every survey (optionally of one club) with its response count and average, oldest first."""
+    query = (
+        select(Survey, func.count(SurveyResponse.id), func.avg(SurveyResponse.rating))
+        .outerjoin(SurveyResponse, SurveyResponse.survey_id == Survey.id)
+        .group_by(Survey.id)
+        .order_by(Survey.event_end, Survey.id)
+    )
+    if club_id is not None:
+        query = query.where(Survey.club_id == club_id)
+    return [
+        (
+            survey,
+            ClubEventPoint(
+                event_id=survey.event_id,
+                event_title=survey.event_title,
+                event_end=survey.event_end,
+                response_count=count,
+                average_rating=round(float(avg), 2) if avg is not None else None,
+            ),
+        )
+        for survey, count, avg in db.execute(query).all()
+    ]
+
+
+def club_report(
+    db: Session, club_gw: ClubGateway, user: CurrentUser, club_id: int
+) -> ClubFeedbackReport:
+    """Feedback of one club over time: overall stats, event timeline, months, trend.
+
+    For the club's President / Committee Leaders and admins.
+    """
+    access = club_gw.get_access(club_id, user.token)
+    if not access.can_manage_events:
+        raise ForbiddenError("Only the club's organisers can view its feedback report")
+    rows = _event_points(db, club_id)
+    points = [point for _, point in rows]
+    ratings = db.execute(
+        select(SurveyResponse.rating, Survey.event_end)
+        .join(Survey, Survey.id == SurveyResponse.survey_id)
+        .where(Survey.club_id == club_id)
+    ).all()
+
+    by_month: dict[str, list[int]] = {}
+    for rating, event_end in ratings:
+        by_month.setdefault(event_end.strftime("%Y-%m"), []).append(rating)
+    months = [
+        MonthPoint(
+            month=month,
+            response_count=len(values),
+            average_rating=round(sum(values) / len(values), 2),
+        )
+        for month, values in sorted(by_month.items())
+    ]
+    return ClubFeedbackReport(
+        club_id=club_id,
+        club_name=access.club_name,
+        survey_count=len(rows),
+        overall=rating_stats([rating for rating, _ in ratings]),
+        trend=club_trend(points),
+        events=points,
+        months=months,
+    )
+
+
+def clubs_overview(db: Session) -> list[ClubFeedbackSummary]:
+    """Admin: every club with feedback, its average and its trend (declining first)."""
+    per_club: dict[int, list[tuple[Survey, ClubEventPoint]]] = {}
+    for survey, point in _event_points(db):
+        per_club.setdefault(survey.club_id, []).append((survey, point))
+    summaries = []
+    for club_id, rows in per_club.items():
+        points = [point for _, point in rows]
+        responses = sum(p.response_count for p in points)
+        total = sum((p.average_rating or 0) * p.response_count for p in points)
+        summaries.append(
+            ClubFeedbackSummary(
+                club_id=club_id,
+                club_name=rows[-1][0].club_name,
+                survey_count=len(rows),
+                response_count=responses,
+                average_rating=round(total / responses, 2) if responses else None,
+                last_event_end=points[-1].event_end,
+                trend=club_trend(points),
+            )
+        )
+    order = {"declining": 0, "stable": 1, "improving": 2, "insufficient_data": 3}
+    return sorted(summaries, key=lambda s: (order[s.trend.direction], s.club_name.lower()))

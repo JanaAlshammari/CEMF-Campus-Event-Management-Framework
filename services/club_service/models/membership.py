@@ -40,6 +40,8 @@ class Membership(TimestampMixin, Base):
     )
     motivation: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the current club_role was given (used for "President since 2025").
+    role_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey(table_ref("users.id"), ondelete="SET NULL"), nullable=True
     )

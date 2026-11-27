@@ -147,7 +147,9 @@ def set_member_role(
         raise BadRequestError(
             "The president's role can't be changed here; an administrator reassigns presidents"
         )
-    membership.club_role = ClubRole(club_role)
+    if membership.club_role != ClubRole(club_role):
+        membership.club_role = ClubRole(club_role)
+        membership.role_since = utcnow()
     db.commit()
     return _load(db, membership.id)
 

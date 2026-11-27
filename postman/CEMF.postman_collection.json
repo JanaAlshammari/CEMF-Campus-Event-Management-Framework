@@ -258,7 +258,7 @@
           ]
         },
         {
-          "name": "Club profile",
+          "name": "Club profile (founded year, college, achievements, leadership)",
           "request": {
             "method": "GET",
             "header": [
@@ -1361,6 +1361,87 @@
             ],
             "url": {
               "raw": "{{feedback_url}}/api/v1/reports/feedback"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Club feedback over time + trend (organiser)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{feedback_url}}/api/v1/clubs/{{club_id}}/feedback/report"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Feedback per club, declining first (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{feedback_url}}/api/v1/reports/feedback/clubs"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Certificate & email status of the finished event (organiser)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/events/{{past_event_id}}"
             },
             "description": ""
           },

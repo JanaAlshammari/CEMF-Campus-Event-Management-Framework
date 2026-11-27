@@ -142,6 +142,10 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
 | Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
 | Event cancellation | 1) releases all resource bookings, 2) closes the event's seats and cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), so no registration can slip in afterwards, 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
+| Club profiles | Every club has a profile page: description, activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
+| Club feedback trends | Feedback is also reported **per club** over time: every event in date order, monthly averages and a trend that compares the club's latest 3 events (with feedback) with the 3 before them. A drop of half a star or more is flagged **declining** (a rise of half a star, **improving**). Visible to the club's organisers and admins; admins also see all clubs side by side, declining first |
+| Certificates by email | After an event ends, an organiser clicks **Issue & email certificates**: attendance is finalised and every verified attendee (checked in within the attendance threshold) is emailed their PDF at the address registered on their account. It returns at once and sends in the background; each certificate records `sent` / `failed` (+ error). Running it again only sends what hasn't been sent (failed emails are retried). Certificates created at check-in are reused, not duplicated |
+| Standard certificate template | One layout for every club; only the **student name**, **event title & date** and **club name** change. Long names and titles shrink to fit their line, so the layout never breaks |
 | Certificates with Arabic names | Names, event titles and club names in Arabic (or any non-Latin script) are drawn with the bundled **Amiri** font (SIL Open Font License) after joining the letters (`arabic-reshaper`) and right-to-left ordering (`python-bidi`); Latin text keeps Helvetica |
 
 ### 1.5 Performance Targets
@@ -393,6 +397,9 @@ Open `.env` and replace every `CHANGE_ME` value:
 | `BCRYPT_ROUNDS` *(optional)* | Password-hashing cost, default `12`. Tests use `4` automatically |
 | `CHECKIN_OPENS_MINUTES_BEFORE` | How early organisers may open check-in (default `60` minutes before the start) |
 | `CERTIFICATE_MAX_LATE_MINUTES` | Attendance threshold for certificates (default `30` minutes after the start) |
+| `EMAIL_BACKEND` | `auto` (default): real SMTP if `SMTP_HOST` is set, otherwise **no email is sent**: each message is saved as an `.eml` file in `storage/outbox/` (open it with any mail program) and logged. Also `smtp`, `console`, `memory` (used by the tests) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Your mail server, e.g. port `587` with STARTTLS (`SMTP_USE_TLS=true`) or `465` with `SMTP_USE_SSL=true`. Leave `SMTP_HOST` empty during development |
+| `SMTP_FROM` | Sender shown on certificate emails, e.g. `CEMF Certificates <no-reply@your-university.edu>` |
 
 Generate random secrets:
 
@@ -422,6 +429,7 @@ With the virtual environment active, from the project root:
 
 ```bash
 python -m scripts.init_db     # creates the 6 schemas, all tables and the btree_gist extension (safe to re-run)
+                              # and adds new columns to existing tables after an upgrade (data is kept)
 python -m scripts.seed        # creates demo accounts and sample data
 ```
 
@@ -437,10 +445,11 @@ Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD
 
 Also created:
 
-- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*
+- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, each with a demo profile (founded year, college, achievements, past leaders) to be replaced with the real club data
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
 - **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
+- **Feedback history:** 4 older finished Computer Science Club events with attendance and ratings that dip, so the club feedback page shows a timeline and the **declining** flag
 - **A finished event:** *Data Science Bootcamp* (3 days ago). Both students attended and have a certificate (the PDF is created on first download). It has a survey: `member` already answered, and **`student` can still give feedback**, so the feedback form, the event report and the admin **Reports** page can be demoed straight away. This event is written directly by the seed; through the API, events can't be created in the past
 
 > **`btree_gist`:** the Resource service needs this PostgreSQL extension for its no-double-booking constraint. `init_db` creates it automatically. It is a *trusted* extension, so this works as long as `cemf_user` **owns** the database, as in step 4.1. If you see `permission denied to create extension`, run as the `postgres` user: `psql -U postgres -d cemf -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"`
@@ -746,8 +755,8 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `PATCH /users/{id}` | Admin | Update, change role, reset password, deactivate (`is_active: false`) |
 | `GET /clubs` | Logged in | Browse/search active clubs (`q`, `limit`, `offset`; admins: `include_inactive`) |
 | `POST /clubs` | Admin | Create a club (optional `president_user_id`) |
-| `GET /clubs/{id}` | Logged in | Club profile (inactive clubs: admins only) |
-| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities (`is_active`: admin only) |
+| `GET /clubs/{id}` | Logged in | Full club profile: everything above plus `founded_year`, `college`, `department`, `achievements`, `leadership_history` and the current `leaders` (inactive clubs: admins only) |
+| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities, `founded_year` (`null` clears it), `college`, `department`, `achievements` `[{year, title, description}]`, `leadership_history` `[{name, role, term}]` (lists replace the stored list; max 50 items). `is_active`: admin only |
 | `PUT /clubs/{id}/logo` | President / Admin | Upload logo (multipart `file`, PNG/JPEG, max 2 MB) |
 | `GET /clubs/{id}/logo` | Public | Logo image (public so `<img>` tags can load it) |
 | `PUT /clubs/{id}/president` | Admin | Assign president (previous president becomes a member) |
@@ -827,6 +836,8 @@ Clubs never call the booking endpoints directly. They book through the Event ser
 | `GET /events/{event_id}/check-ins/summary` | Organisers / Admin | Live counts: `checked_in`, `registered`, `qr_count`, `manual_count`, `last_check_in_at`, open state |
 | `GET /certificates/me` | Logged in | Your certificates (`status`: `pending` / `issued` / `failed`, `download_url`) |
 | `GET /certificates/{certificate_uid}/download` | Owner only | The PDF (`404` for anyone else) |
+| `POST /certificates/events/{event_id}/issue` | Organisers / Admin | After the event: finalise attendance and email every verified attendee's certificate → `202` with `attendees`, `queued`, `already_emailed`, `skipped_late` (`400 event_not_ended` before the end) |
+| `GET /certificates/events/{event_id}` | Organisers / Admin | Each attendee's certificate and email status (`sent` / `failed` + error) |
 
 Registration service addition (internal): `POST /internal/tickets/check-in` with `{"ticket_code", "event_id"}` → always `200` with `result`: `accepted`, `already_checked_in`, `wrong_event`, `cancelled` or `not_found`.
 
@@ -841,6 +852,8 @@ Registration service addition (internal): `POST /internal/tickets/check-in` with
 | `POST /events/{event_id}/survey/responses` | Students who attended | `{"rating": 1-5, "comment": "...", "answers": {"q1": 4, "q2": "text"}}`, once, after the event |
 | `GET /events/{event_id}/survey/report` | Organisers / Admin | Average, count, distribution (+%), response rate, per-question results, anonymous comments |
 | `GET /reports/feedback` | Admin | System-wide: totals, overall distribution, average and response count per event |
+| `GET /reports/feedback/clubs` | Admin | Per club: events, responses, average and trend (`declining` first) |
+| `GET /clubs/{club_id}/feedback/report` | Club organisers / Admin | One club over time: overall stats, `events` (oldest first), `months`, `trend` (`direction`, `recent_average`, `previous_average`, `change`) |
 
 Attendance service addition (internal): `GET /internal/events/{event_id}/attendance/{user_id}` → `{"attended": true/false, "checked_in_at": ...}`.
 
@@ -848,7 +861,8 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 
 | Page | Who | Purpose |
 |---|---|---|
-| `/index.html` | Logged in | Browse/search clubs, apply to join, see application statuses, jump to a club's events. Visitors see a log-in prompt |
+| `/index.html` | Logged in | Browse/search clubs and open a club's profile, apply to join, see application statuses. Visitors see a log-in prompt |
+| `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, join button; tabs for About, Achievements (timeline), Leadership (current + past) and Events (upcoming + past) |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
 | `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. After an event, attendees get a star-rating feedback form. Organisers also get publish/cancel actions, **Run check-in**, **Feedback & report**, resource booking with live availability, and the registration list |
@@ -862,6 +876,7 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | `/pages/admin.html` | Admin | Administration hub with live counts, linking to all admin pages |
 | `/pages/admin-users.html` | Admin | Search users; create accounts with a role; edit, reset password, deactivate |
 | `/pages/admin-clubs.html` | Admin | All clubs incl. inactive; create a club with a president; activate/deactivate; open club management |
+| `/pages/club-feedback.html?club_id=…` | Club organisers / Admin | One club's feedback over time: average, responses, trend (declining / stable / improving), a rating-per-event chart with hover details, and tables by month and by event. Linked from Manage club, Manage events and admin Reports |
 
 **Accessibility:** every page has a *skip to main content* link, a visible keyboard focus outline, labelled form fields, `role="alert"` messages, keyboard-operable tabs and dialogs, table captions, and text contrast that meets WCAG AA. Layouts were checked down to phone width (390 px) with no sideways scrolling.
 
@@ -881,7 +896,8 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | The browser shows CORS errors | Serve the frontend at an origin listed in `CORS_ORIGINS` (default `http://localhost:5500`) |
 | Camera doesn't start on the check-in page | Browsers allow the camera only on `localhost` or HTTPS, and only after permission. Use manual code entry otherwise |
 | Logged out unexpectedly | Tokens expire after 8 hours, and a deactivated account is signed out immediately |
-| New columns/tables missing after pulling | `init_db` only creates *missing* tables. For local data: `python -m scripts.init_db --reset` then `python -m scripts.seed` |
+| New columns/tables missing after pulling | Run `python -m scripts.init_db`: it creates missing tables **and adds missing columns** while keeping your data. Only renamed or removed columns need `--reset` (local data is lost) |
+| Certificate emails don't arrive | Without `SMTP_HOST` nothing is sent: look in `storage/outbox/` for the `.eml` files. With SMTP configured, the event's Certificates card shows the error of each failed email; fix the settings, restart the Attendance service and click **Issue & email certificates** again (only failed/unsent ones are sent) |
 | `Address already in use` / port busy | Another copy of the service is running. Close it, or find it with `netstat -ano \| findstr :8001` (Windows) / `lsof -i :8001` |
 | Many requests time out at exactly 30 s under heavy load | Database pool exhaustion. Keep `DB_POOL_SIZE + DB_MAX_OVERFLOW` ≥ 40 (the defaults). This was the cause of a deadlock found by the load test, now fixed by making the session dependency async |
 
@@ -898,6 +914,7 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | 4 | **Attendance & Certification** (QR/manual check-in, PDF certificates) | ✅ Done |
 | 5 | **Feedback & Evaluation** (surveys, rating reports) | ✅ Done |
 | 6 | Arabic certificates, club & admin management UI, accessibility, Postman collection, 100-user load test, end-to-end test | ✅ Done |
+| + | Club profile pages, per-club feedback trends, post-event certificate emailing (SMTP with outbox fallback), standard certificate template, column-preserving `init_db` upgrades | ✅ Done |
 
 **Verification at the end of Sprint 6:**
 - `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.

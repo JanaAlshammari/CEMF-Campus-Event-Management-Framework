@@ -8,7 +8,8 @@ join each other's tables.
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Engine, MetaData, create_engine, text
+from sqlalchemy import DateTime, Engine, MetaData, create_engine, inspect, text
+from sqlalchemy.schema import CreateColumn
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from shared.config import get_settings
@@ -110,13 +111,39 @@ class ServiceDatabase:
         finally:
             db.close()
 
-    def create_schema_and_tables(self) -> None:
-        """Create the schema and any missing tables. Safe to run repeatedly."""
+    def create_schema_and_tables(self) -> list[str]:
+        """Create the schema, any missing tables and any missing columns.
+
+        Safe to run repeatedly and never deletes data: columns added to a model
+        after its table was created are added with ``ALTER TABLE ... ADD COLUMN``
+        (new NOT NULL columns must have a ``server_default`` for existing rows).
+        Renamed or removed columns are not handled. Returns the columns added.
+        """
         with self.engine.begin() as conn:
             for extension in self.extensions:
                 conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{extension}"'))
             conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"'))
         self.Base.metadata.create_all(self.engine)
+        return self._add_missing_columns()
+
+    def _add_missing_columns(self) -> list[str]:
+        """Add model columns that are missing from existing tables."""
+        added: list[str] = []
+        inspector = inspect(self.engine)
+        with self.engine.begin() as conn:
+            for table in self.Base.metadata.sorted_tables:
+                existing = {
+                    c["name"] for c in inspector.get_columns(table.name, schema=self.schema)
+                }
+                for column in table.columns:
+                    if column.name in existing:
+                        continue
+                    ddl = CreateColumn(column).compile(dialect=self.engine.dialect)
+                    conn.execute(
+                        text(f'ALTER TABLE "{self.schema}"."{table.name}" ADD COLUMN {ddl}')
+                    )
+                    added.append(f"{table.name}.{column.name}")
+        return added
 
     def drop_schema(self) -> None:
         """Drop the whole schema and everything in it. Destroys data!"""

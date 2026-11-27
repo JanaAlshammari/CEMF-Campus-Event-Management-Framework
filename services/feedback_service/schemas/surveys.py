@@ -164,3 +164,59 @@ class AttendanceCheck(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     attended: bool
+
+
+class ClubTrend(BaseModel):
+    """Is the club's feedback getting better or worse?
+
+    Compares the average rating of its most recent events (up to 3 with feedback)
+    with the events before them.
+    """
+
+    direction: Literal["improving", "stable", "declining", "insufficient_data"]
+    recent_average: float | None
+    previous_average: float | None
+    change: float | None
+    events_compared: int
+
+
+class ClubEventPoint(BaseModel):
+    """One event on a club's feedback timeline."""
+
+    event_id: int
+    event_title: str
+    event_end: datetime
+    response_count: int
+    average_rating: float | None
+
+
+class MonthPoint(BaseModel):
+    """Feedback for a club's events that ended in one month."""
+
+    month: str = Field(description="YYYY-MM")
+    response_count: int
+    average_rating: float | None
+
+
+class ClubFeedbackReport(BaseModel):
+    """Feedback for one club over time (organisers of that club, or admins)."""
+
+    club_id: int
+    club_name: str
+    survey_count: int
+    overall: RatingStats
+    trend: ClubTrend
+    events: list[ClubEventPoint] = Field(description="Oldest first, so it reads as a timeline")
+    months: list[MonthPoint]
+
+
+class ClubFeedbackSummary(BaseModel):
+    """One club in the admin's all-clubs overview."""
+
+    club_id: int
+    club_name: str
+    survey_count: int
+    response_count: int
+    average_rating: float | None
+    last_event_end: datetime | None
+    trend: ClubTrend

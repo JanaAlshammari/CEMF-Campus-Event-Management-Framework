@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.attendance_service.models import CertificateStatus, CheckInMethod
+from services.attendance_service.models import CertificateStatus, CheckInMethod, EmailStatus
 
 
 class CheckInRequest(BaseModel):
@@ -89,3 +89,41 @@ class TicketCheck(BaseModel):
     registration_id: int | None = None
     user_id: int | None = None
     checked_in_at: datetime | None = None
+
+
+class IssueResult(BaseModel):
+    """What the post-event "issue & email certificates" action queued."""
+
+    event_id: int
+    attendees: int = Field(description="Students who checked in")
+    queued: int = Field(description="Certificates being rendered and emailed now")
+    already_emailed: int
+    skipped_late: int = Field(description="Checked in after the attendance threshold")
+    finalized_at: datetime
+
+
+class EventCertificateRow(BaseModel):
+    """Certificate and email status of one attendee."""
+
+    user_id: int
+    student_name: str | None
+    email: str | None
+    checked_in_at: datetime
+    eligible: bool
+    certificate_uid: str | None
+    certificate_status: CertificateStatus | None
+    email_status: EmailStatus | None
+    emailed_at: datetime | None
+    email_error: str | None
+
+
+class EventCertificatesOut(BaseModel):
+    """Organiser view of an event's certificates."""
+
+    event_id: int
+    event_ended: bool
+    finalized_at: datetime | None
+    attendees: int
+    emailed: int
+    failed: int
+    rows: list[EventCertificateRow]

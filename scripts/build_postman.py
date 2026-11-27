@@ -142,7 +142,13 @@ FOLDERS: dict[str, list[Req]] = {
             token="student_token",
             saves=[Save("club_id", "body.items[0].id", lambda b: b["items"][0]["id"])],
         ),
-        Req("Club profile", "GET", "club", "/clubs/{{club_id}}", token="student_token"),
+        Req(
+            "Club profile (founded year, college, achievements, leadership)",
+            "GET",
+            "club",
+            "/clubs/{{club_id}}",
+            token="student_token",
+        ),
         Req(
             "My global + club role (leader)",
             "GET",
@@ -433,6 +439,27 @@ FOLDERS: dict[str, list[Req]] = {
             "feedback",
             "/reports/feedback",
             token="admin_token",
+        ),
+        Req(
+            "Club feedback over time + trend (organiser)",
+            "GET",
+            "feedback",
+            "/clubs/{{club_id}}/feedback/report",
+            token="leader_token",
+        ),
+        Req(
+            "Feedback per club, declining first (admin)",
+            "GET",
+            "feedback",
+            "/reports/feedback/clubs",
+            token="admin_token",
+        ),
+        Req(
+            "Certificate & email status of the finished event (organiser)",
+            "GET",
+            "attendance",
+            "/certificates/events/{{past_event_id}}",
+            token="leader_token",
         ),
     ],
     "7. Clean-up": [

@@ -15,6 +15,7 @@ import io
 import logging
 import re
 import secrets
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -62,86 +63,130 @@ def prepare_text(text: str, bold: bool = False) -> tuple[str, str]:
     return text, "Amiri-Bold" if bold else "Amiri"
 
 
-def _draw_centred_parts(
-    pdf: canvas.Canvas, x: float, y: float, parts: list[str], size: float
-) -> None:
-    """Draw several text segments on one centred line, each in its own suitable font
-    (e.g. "organised by " in Helvetica followed by an Arabic club name in Amiri)."""
-    prepared = [prepare_text(part) for part in parts]
-    widths = [pdfmetrics.stringWidth(text, font, size) for text, font in prepared]
-    cursor = x - sum(widths) / 2
-    for (text, font), width in zip(prepared, widths):
-        pdf.setFont(font, size)
-        pdf.drawString(cursor, y, text)
-        cursor += width
-
-
-def _draw_centred(
-    pdf: canvas.Canvas, x: float, y: float, text: str, size: float, bold: bool = False
-) -> None:
-    """Draw centred text with the right font and Arabic shaping."""
-    display, font = prepare_text(text, bold)
-    pdf.setFont(font, size)
-    pdf.drawCentredString(x, y, display)
-
-
 def new_certificate_uid() -> str:
     """Return a unique-looking public id such as ``CEMF-2026-7KQ2-M9XA``."""
     raw = "".join(secrets.choice(_ALPHABET) for _ in range(8))
     return f"CEMF-{utcnow().year}-{raw[:4]}-{raw[4:]}"
 
 
-def _format_date(value: datetime) -> str:
+@dataclass(frozen=True)
+class CertificateFields:
+    """The only parts of a certificate that change. Everything else is the standard
+    CEMF template, identical for every club."""
+
+    student_name: str
+    event_title: str
+    event_date: datetime
+    club_name: str
+    certificate_uid: str
+    issued_at: datetime
+
+
+# ---- the standard template (one layout for all clubs) -----------------------------
+PAGE_WIDTH, PAGE_HEIGHT = landscape(A4)
+CENTER_X = PAGE_WIDTH / 2
+TEXT_MAX_WIDTH = PAGE_WIDTH - 6 * cm  # dynamic text never runs into the border
+BRAND = colors.HexColor("#4338ca")
+MUTED = colors.HexColor("#334155")
+INK = colors.black
+TITLE = "Certificate of Attendance"
+LINE_CERTIFY = "This is to certify that"
+LINE_ATTENDED = "attended the event"
+LINE_ORGANISED = "organised by "
+# baseline y and maximum font size of each dynamic field (shrinks to fit the width)
+NAME_Y, NAME_SIZE = PAGE_HEIGHT - 8.3 * cm, 28
+EVENT_Y, EVENT_SIZE = PAGE_HEIGHT - 11.5 * cm, 20
+DATE_Y, DATE_SIZE = PAGE_HEIGHT - 12.6 * cm, 14
+CLUB_Y, CLUB_SIZE = PAGE_HEIGHT - 13.6 * cm, 14
+MIN_SIZE = 10
+
+
+def _fitted_size(text: str, font: str, size: float, max_width: float) -> float:
+    """Largest font size <= `size` at which `text` fits in `max_width` (min MIN_SIZE)."""
+    while size > MIN_SIZE and pdfmetrics.stringWidth(text, font, size) > max_width:
+        size -= 0.5
+    return size
+
+
+def _draw_field(pdf: canvas.Canvas, y: float, text: str, size: float, bold: bool = False) -> None:
+    """Draw one centred dynamic field, shrinking it if needed (Arabic-aware)."""
+    display, font = prepare_text(text, bold)
+    pdf.setFont(font, _fitted_size(display, font, size, TEXT_MAX_WIDTH))
+    pdf.drawCentredString(CENTER_X, y, display)
+
+
+def _draw_parts(pdf: canvas.Canvas, y: float, parts: list[str], size: float) -> None:
+    """Draw segments on one centred line, each in a suitable font, shrinking together
+    (e.g. "organised by " in Helvetica followed by an Arabic club name in Amiri)."""
+    prepared = [prepare_text(part) for part in parts]
+
+    def total(at: float) -> float:
+        return sum(pdfmetrics.stringWidth(text, font, at) for text, font in prepared)
+
+    while size > MIN_SIZE and total(size) > TEXT_MAX_WIDTH:
+        size -= 0.5
+    cursor = CENTER_X - total(size) / 2
+    for text, font in prepared:
+        pdf.setFont(font, size)
+        pdf.drawString(cursor, y, text)
+        cursor += pdfmetrics.stringWidth(text, font, size)
+
+
+def render_certificate(fields: CertificateFields) -> bytes:
+    """Render the standard CEMF certificate with the given dynamic fields."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
+    pdf.setTitle(f"{TITLE} - {fields.certificate_uid}")
+    pdf.setAuthor("CEMF - Campus Event Management Framework")
+
+    # fixed frame and headings
+    pdf.setStrokeColor(BRAND)
+    pdf.setLineWidth(4)
+    pdf.rect(1.2 * cm, 1.2 * cm, PAGE_WIDTH - 2.4 * cm, PAGE_HEIGHT - 2.4 * cm)
+    pdf.setLineWidth(1)
+    pdf.rect(1.6 * cm, 1.6 * cm, PAGE_WIDTH - 3.2 * cm, PAGE_HEIGHT - 3.2 * cm)
+    pdf.setFillColor(BRAND)
+    pdf.setFont("Helvetica-Bold", 34)
+    pdf.drawCentredString(CENTER_X, PAGE_HEIGHT - 4.6 * cm, TITLE)
+    pdf.setFillColor(MUTED)
+    pdf.setFont("Helvetica", 15)
+    pdf.drawCentredString(CENTER_X, PAGE_HEIGHT - 6.6 * cm, LINE_CERTIFY)
+    pdf.drawCentredString(CENTER_X, PAGE_HEIGHT - 10.0 * cm, LINE_ATTENDED)
+
+    # dynamic fields: student name, event title & date, club name
+    pdf.setFillColor(INK)
+    _draw_field(pdf, NAME_Y, fields.student_name, NAME_SIZE, bold=True)
+    _draw_field(pdf, EVENT_Y, fields.event_title, EVENT_SIZE, bold=True)
+    pdf.setFillColor(MUTED)
+    _draw_field(pdf, DATE_Y, f"on {format_date(fields.event_date)}", DATE_SIZE)
+    _draw_parts(pdf, CLUB_Y, [LINE_ORGANISED, fields.club_name], CLUB_SIZE)
+
+    # footer: unique id + issue date
+    pdf.setFont("Helvetica", 10)
+    pdf.drawString(2.4 * cm, 2.4 * cm, f"Certificate ID: {fields.certificate_uid}")
+    pdf.drawRightString(PAGE_WIDTH - 2.4 * cm, 2.4 * cm, f"Issued: {format_date(fields.issued_at)}")
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def format_date(value: datetime) -> str:
     """Readable date for the certificate, e.g. ``10 December 2026``."""
     return f"{value.day} {value.strftime('%B %Y')}"
 
 
 def render_pdf(certificate: Certificate) -> bytes:
-    """Draw a one-page landscape certificate and return the PDF bytes."""
-    buffer = io.BytesIO()
-    width, height = landscape(A4)
-    pdf = canvas.Canvas(buffer, pagesize=(width, height))
-    pdf.setTitle(f"Certificate of Attendance - {certificate.certificate_uid}")
-    pdf.setAuthor("CEMF - Campus Event Management Framework")
-
-    indigo = colors.HexColor("#4338ca")
-    slate = colors.HexColor("#334155")
-    pdf.setStrokeColor(indigo)
-    pdf.setLineWidth(4)
-    pdf.rect(1.2 * cm, 1.2 * cm, width - 2.4 * cm, height - 2.4 * cm)
-    pdf.setLineWidth(1)
-    pdf.rect(1.6 * cm, 1.6 * cm, width - 3.2 * cm, height - 3.2 * cm)
-
-    center = width / 2
-    pdf.setFillColor(indigo)
-    pdf.setFont("Helvetica-Bold", 34)
-    pdf.drawCentredString(center, height - 4.6 * cm, "Certificate of Attendance")
-
-    pdf.setFillColor(slate)
-    pdf.setFont("Helvetica", 15)
-    pdf.drawCentredString(center, height - 6.6 * cm, "This is to certify that")
-    pdf.setFillColor(colors.black)
-    _draw_centred(pdf, center, height - 8.3 * cm, certificate.student_name, 28, bold=True)
-
-    pdf.setFillColor(slate)
-    pdf.setFont("Helvetica", 15)
-    pdf.drawCentredString(center, height - 10.0 * cm, "attended the event")
-    pdf.setFillColor(colors.black)
-    _draw_centred(pdf, center, height - 11.5 * cm, certificate.event_title, 20, bold=True)
-    pdf.setFillColor(slate)
-    _draw_centred_parts(
-        pdf, center, height - 12.8 * cm, ["organised by ", certificate.club_name], 14
+    """Render a stored certificate with the standard template."""
+    return render_certificate(
+        CertificateFields(
+            student_name=certificate.student_name,
+            event_title=certificate.event_title,
+            event_date=certificate.event_start,
+            club_name=certificate.club_name,
+            certificate_uid=certificate.certificate_uid,
+            issued_at=certificate.issued_at or utcnow(),
+        )
     )
-    pdf.setFont("Helvetica", 14)
-    pdf.drawCentredString(center, height - 13.6 * cm, f"on {_format_date(certificate.event_start)}")
-
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(2.4 * cm, 2.4 * cm, f"Certificate ID: {certificate.certificate_uid}")
-    issued = certificate.issued_at or utcnow()
-    pdf.drawRightString(width - 2.4 * cm, 2.4 * cm, f"Issued: {_format_date(issued)}")
-    pdf.showPage()
-    pdf.save()
-    return buffer.getvalue()
 
 
 def render_and_store(db: Session, certificate: Certificate) -> Certificate:

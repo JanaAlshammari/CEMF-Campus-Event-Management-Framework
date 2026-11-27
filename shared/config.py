@@ -74,6 +74,17 @@ class Settings(BaseSettings):
     checkin_opens_minutes_before: int = 60  # organisers may open check-in this early
     certificate_max_late_minutes: int = 30  # attendance threshold for a certificate
 
+    # Email (certificates). EMAIL_BACKEND: auto | smtp | console | memory
+    email_backend: str = "auto"  # auto = smtp if SMTP_HOST is set, otherwise console
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True  # STARTTLS (port 587)
+    smtp_use_ssl: bool = False  # implicit TLS (port 465)
+    smtp_from: str = "CEMF Certificates <no-reply@example.edu>"
+    smtp_timeout: float = 10.0
+
     # Seed data
     seed_default_password: str = "CHANGE_ME_Seed_Password_123"
 

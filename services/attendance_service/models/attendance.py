@@ -34,6 +34,14 @@ class CertificateStatus(StrEnum):
     FAILED = "failed"
 
 
+class EmailStatus(StrEnum):
+    """Delivery of a certificate by email."""
+
+    NOT_SENT = "not_sent"
+    SENT = "sent"
+    FAILED = "failed"
+
+
 class EventCheckIn(TimestampMixin, Base):
     """Whether organisers have opened check-in for an event (one row per event)."""
 
@@ -45,6 +53,9 @@ class EventCheckIn(TimestampMixin, Base):
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     opened_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Set when organisers finalise attendance after the event and issue certificates.
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalized_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Attendance(TimestampMixin, Base):
@@ -96,6 +107,16 @@ class Certificate(TimestampMixin, Base):
     file_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Email delivery (post-event issuance)
+    recipient_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email_status: Mapped[EmailStatus] = mapped_column(
+        enum_column_type(EmailStatus, "email_status"),
+        default=EmailStatus.NOT_SENT,
+        server_default=EmailStatus.NOT_SENT.value,
+    )
+    emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     student_name: Mapped[str] = mapped_column(String(150))
     event_title: Mapped[str] = mapped_column(String(200))

@@ -14,7 +14,7 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Manage club</h1>
-        <p class="text-slate-600">Profile, membership applications and members.</p>
+        <p class="text-slate-600">Profile, membership applications and members. <a id="feedback-link" class="font-medium text-indigo-600 hover:underline">Club feedback report →</a></p>
       </div>
       <div>
         <label for="club-select" class="block text-sm font-medium">Club</label>
@@ -79,7 +79,39 @@
             <label for="club-activities" class="block text-sm font-medium">Activities</label>
             <textarea id="club-activities" rows="3" maxlength="5000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
           </div>
-          <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Save profile</button>
+          <div class="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label for="club-founded" class="block text-sm font-medium">Founded year</label>
+              <input id="club-founded" type="number" min="1900" max="2100" placeholder="e.g. 2015" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="club-college" class="block text-sm font-medium">College</label>
+              <input id="club-college" maxlength="150" placeholder="e.g. College of Computer Science and Information Technology" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div>
+            <label for="club-department" class="block text-sm font-medium">Department <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="club-department" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+
+          <fieldset>
+            <legend class="text-sm font-medium">Achievements &amp; milestones</legend>
+            <p class="text-xs text-slate-500">Newest first. Shown on the club's public profile.</p>
+            <ul id="achievement-rows" class="mt-2 space-y-2"></ul>
+            <button type="button" id="add-achievement" class="mt-2 text-sm font-medium text-indigo-600 hover:underline">+ Add achievement</button>
+          </fieldset>
+
+          <fieldset>
+            <legend class="text-sm font-medium">Past leaders</legend>
+            <p class="text-xs text-slate-500">Including leaders from before the club used CEMF. When a president is replaced in CEMF, they're added here automatically.</p>
+            <ul id="history-rows" class="mt-2 space-y-2"></ul>
+            <button type="button" id="add-history" class="mt-2 text-sm font-medium text-indigo-600 hover:underline">+ Add past leader</button>
+          </fieldset>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700">Save profile</button>
+            <a id="view-profile" class="text-sm font-medium text-indigo-600 hover:underline">View public profile</a>
+          </div>
         </form>
 
         <div class="space-y-6">
@@ -233,10 +265,50 @@
       });
 
       // ---------------------------------------------------------- profile + logo
+      // repeatable rows for achievements and past leaders
+      const ROW_INPUT = "rounded-md border border-slate-300 px-2 py-1.5 text-sm";
+      function achievementRow(a = {}) {
+        return `
+          <li class="grid gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[6rem_1fr_auto]">
+            <input aria-label="Year" data-f="year" type="number" min="1900" max="2100" value="${a.year ?? ""}" placeholder="Year" class="${ROW_INPUT}" />
+            <div class="grid gap-2">
+              <input aria-label="Title" data-f="title" maxlength="200" value="${escapeHtml(a.title ?? "")}" placeholder="Title, e.g. 1st place at a national hackathon" class="${ROW_INPUT}" />
+              <input aria-label="Details" data-f="description" maxlength="1000" value="${escapeHtml(a.description ?? "")}" placeholder="Details (optional)" class="${ROW_INPUT}" />
+            </div>
+            <button type="button" data-remove-row class="self-start rounded-md px-2 py-1 text-sm text-red-700 hover:bg-red-50" aria-label="Remove achievement">✕</button>
+          </li>`;
+      }
+      function historyRow(h = {}) {
+        return `
+          <li class="grid gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[1fr_9rem_8rem_auto]">
+            <input aria-label="Name" data-f="name" maxlength="150" value="${escapeHtml(h.name ?? "")}" placeholder="Name" class="${ROW_INPUT}" />
+            <input aria-label="Role" data-f="role" maxlength="60" value="${escapeHtml(h.role ?? "President")}" placeholder="Role" class="${ROW_INPUT}" />
+            <input aria-label="Term" data-f="term" maxlength="40" value="${escapeHtml(h.term ?? "")}" placeholder="2023–2024" class="${ROW_INPUT}" />
+            <button type="button" data-remove-row class="rounded-md px-2 py-1 text-sm text-red-700 hover:bg-red-50" aria-label="Remove past leader">✕</button>
+          </li>`;
+      }
+      function readRows(listId) {
+        return [...document.querySelectorAll(`#${listId} li`)].map((li) =>
+          Object.fromEntries([...li.querySelectorAll("[data-f]")].map((input) => [input.dataset.f, input.value.trim()])));
+      }
+      document.getElementById("add-achievement").addEventListener("click", () =>
+        document.getElementById("achievement-rows").insertAdjacentHTML("beforeend", achievementRow()));
+      document.getElementById("add-history").addEventListener("click", () =>
+        document.getElementById("history-rows").insertAdjacentHTML("beforeend", historyRow()));
+      document.getElementById("profile-form").addEventListener("click", (e) => {
+        if (e.target.closest("[data-remove-row]")) e.target.closest("li").remove();
+      });
+
       function renderProfile() {
         document.getElementById("club-name").value = club.name;
         document.getElementById("club-description").value = club.description;
         document.getElementById("club-activities").value = club.activities;
+        document.getElementById("club-founded").value = club.founded_year ?? "";
+        document.getElementById("club-college").value = club.college;
+        document.getElementById("club-department").value = club.department;
+        document.getElementById("achievement-rows").innerHTML = club.achievements.map(achievementRow).join("");
+        document.getElementById("history-rows").innerHTML = club.leadership_history.map(historyRow).join("");
+        document.getElementById("view-profile").href = `/pages/club.html?id=${club.id}`;
         const preview = document.getElementById("logo-preview");
         preview.innerHTML = club.logo_url
           ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}?v=${Date.now()}" alt="${escapeHtml(club.name)} logo" class="h-full w-full object-cover" />`
@@ -249,17 +321,31 @@
         const profileAlert = document.getElementById("profile-alert");
         const name = document.getElementById("club-name").value.trim();
         if (name.length < 2) return showAlert(profileAlert, "The club name must be at least 2 characters.");
+        const founded = document.getElementById("club-founded").value.trim();
+        if (founded && !/^(19|20)\d\d$/.test(founded)) return showAlert(profileAlert, "Founded year must be a 4-digit year.");
+        const achievements = readRows("achievement-rows")
+          .filter((a) => a.title || a.description || a.year)
+          .map((a) => ({ title: a.title, description: a.description, year: a.year ? Number(a.year) : null }));
+        if (achievements.some((a) => a.title.length < 2)) return showAlert(profileAlert, "Every achievement needs a title.");
+        const history = readRows("history-rows").filter((h) => h.name || h.term);
+        if (history.some((h) => h.name.length < 2)) return showAlert(profileAlert, "Every past leader needs a name.");
         try {
           club = await api.patch("club", `/clubs/${clubId()}`, {
             name,
             description: document.getElementById("club-description").value.trim(),
             activities: document.getElementById("club-activities").value.trim(),
+            founded_year: founded ? Number(founded) : null,
+            college: document.getElementById("club-college").value.trim(),
+            department: document.getElementById("club-department").value.trim(),
+            achievements,
+            leadership_history: history.map((h) => ({ name: h.name, role: h.role || "President", term: h.term })),
           });
           renderProfile();
           select.selectedOptions[0].textContent = club.name;
           showAlert(profileAlert, "Profile saved.", "success");
         } catch (err) {
-          showAlert(profileAlert, err.message);
+          const details = err.errors.map((x) => `${x.field}: ${x.message}`).join(" · ");
+          showAlert(profileAlert, details ? `${err.message} - ${details}` : err.message);
         }
       });
 
@@ -319,6 +405,7 @@
 
       // ---------------------------------------------------------- load
       async function loadClub() {
+        document.getElementById("feedback-link").href = `/pages/club-feedback.html?club_id=${clubId()}`;
         try {
           club = await api.get("club", `/clubs/${clubId()}`);
           renderProfile();
