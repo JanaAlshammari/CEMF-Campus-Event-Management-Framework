@@ -17,6 +17,7 @@ from services.club_service.models import (
     GlobalRole,
     Membership,
     MembershipStatus,
+    NotificationKind,
     User,
 )
 from services.club_service.schemas.memberships import (
@@ -36,6 +37,7 @@ from services.club_service.services.access import (
     require_club_permission,
 )
 from services.club_service.services.clubs import ensure_college_exists
+from services.club_service.services.notifications import add_notifications
 from services.club_service.services.profiles import logo_url
 from shared.database import utcnow
 from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -242,9 +244,25 @@ def decide_application(
     membership.status = MembershipStatus(decision)
     membership.decided_at = utcnow()
     membership.decided_by_user_id = actor.id
+    _notify_decision(db, membership)
     db.commit()
     db.expire(membership, ["decided_by"])  # reload the reviewer for the response
     return _load(db, membership.id)
+
+
+def _notify_decision(db: Session, membership: Membership) -> None:
+    """Tell the applicant whether they were accepted (same transaction as the decision)."""
+    club = membership.club
+    link = f"/pages/club.html?id={club.id}"
+    if membership.status == MembershipStatus.ACCEPTED:
+        kind = NotificationKind.APPLICATION_ACCEPTED
+        title = f"Welcome to {club.name}! Your application was accepted"
+        body = "You're now a member: you can post in the club and see its member announcements."
+    else:
+        kind = NotificationKind.APPLICATION_REJECTED
+        title = f"Your application to {club.name} wasn't accepted"
+        body = "You can apply again later."
+    add_notifications(db, [membership.user_id], kind, title, body, link, club.id)
 
 
 # ---------------------------------------------------------------- members

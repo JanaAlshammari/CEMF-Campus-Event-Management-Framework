@@ -47,9 +47,9 @@
       </form>
 
       <!-- College tabs (All + each college) and the Favorites filter -->
-      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-start">
         <div id="college-tabs" role="tablist" aria-label="Clubs by college"
-             class="relative -mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 pb-1"></div>
+             class="flex min-w-0 flex-1 flex-wrap gap-2"></div>
         <button id="favorites-filter" type="button" aria-pressed="false"
                 class="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:text-on-accent">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
@@ -150,7 +150,7 @@
     function tabLabel(c) { return c.short_name || c.name; }
 
     function renderTabs() {
-      const tabs = [{ id: null, label: "All", title: "All colleges" }].concat(
+      const tabs = [{ id: null, label: "All colleges", title: "All colleges" }].concat(
         state.colleges.map((c) => ({
           id: c.id, label: tabLabel(c), count: c.club_count,
           title: [c.name, c.name_ar].filter(Boolean).join(" | "),

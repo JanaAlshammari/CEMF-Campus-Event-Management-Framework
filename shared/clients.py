@@ -52,6 +52,30 @@ class ClubGateway:
         )
         return {item["id"]: UserInfo.model_validate(item) for item in data}
 
+    def notify_event_published(
+        self,
+        club_id: int,
+        event_id: int,
+        title: str,
+        start_time: datetime,
+        location: str,
+        published_by_user_id: int | None,
+    ) -> int:
+        """Ask the Club service to notify the club's members and fans about a newly
+        published event (internal call). Returns how many users were notified."""
+        data = self.client.post(
+            f"{API_PREFIX}/internal/clubs/{club_id}/event-published",
+            internal=True,
+            json={
+                "event_id": event_id,
+                "title": title[:200],
+                "start_time": start_time.isoformat(),
+                "location": location[:200],
+                "published_by_user_id": published_by_user_id,
+            },
+        )
+        return int(data["notified"])
+
 
 def get_club_gateway() -> ClubGateway:
     """FastAPI dependency providing the Club gateway."""

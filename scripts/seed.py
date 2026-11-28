@@ -17,7 +17,10 @@ from sqlalchemy.orm import Session
 from services.club_service.application_questions import APPLICATION_QUESTIONS
 from services.club_service.database import db as club_db
 from services.club_service.models import (
+    AnnouncementAudience,
+    AnnouncementKind,
     Club,
+    ClubAnnouncement,
     ClubFavorite,
     ClubPost,
     ClubRole,
@@ -441,16 +444,104 @@ def main() -> int:
         cs_club_id = clubs["Computer Science Club"].id
         organiser_id = users["leader"].id
         attendee_ids = {users[k].email: users[k].id for k in ("student", "member")}
+        announcement_refs = {
+            "clubs": {name: club.id for name, club in clubs.items()},
+            "users": {key: user.id for key, user in users.items()},
+        }
 
     resources = seed_resources()
     events = seed_events(cs_club_id, organiser_id)
     seed_bookings(events, resources, cs_club_id, organiser_id)
     seed_registrations(events["Intro to Python Workshop"], cs_club_id, attendee_ids)
+    seed_announcements(announcement_refs, events["Intro to Python Workshop"])
     seed_past_event(cs_club_id, organiser_id, attendee_ids)
     seed_feedback_history(cs_club_id, organiser_id, attendee_ids)
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
+
+
+# (club, author key, audience, kind, title, body, link the workshop event?, hours ago)
+DEMO_ANNOUNCEMENTS: list[tuple[str, str, str, str, str, str, bool, int]] = [
+    (
+        "Computer Science Club",
+        "leader",
+        "public",
+        "workshop",
+        "Intro to Python Workshop: registration is open",
+        "A hands-on introduction to Python for beginners. Bring your laptop; seats are "
+        "limited, so register from the event page.",
+        True,
+        30,
+    ),
+    (
+        "Computer Science Club",
+        "president",
+        "members",
+        "general",
+        "اجتماع الأعضاء يوم الخميس",
+        "اجتماع الأعضاء يوم الخميس الساعة الواحدة ظهرًا في القاعة 2051. "
+        "سنناقش خطة الفصل القادم وتوزيع اللجان.",
+        False,
+        20,
+    ),
+    (
+        "Computer Science Club",
+        "president",
+        "public",
+        "volunteer_call",
+        "Volunteers needed for the spring hackathon",
+        "We need volunteers for registration, mentoring and logistics. Any student can "
+        "help, members or not. Reply to the club's president to sign up.",
+        False,
+        6,
+    ),
+    (
+        "Photography Club",
+        "admin",
+        "public",
+        "workshop",
+        "Campus photo walk this weekend",
+        "Join a guided photo walk around campus at sunset. Phones and cameras welcome.",
+        False,
+        3,
+    ),
+]
+
+
+def seed_announcements(refs: dict[str, dict[str, int]], workshop_event_id: int) -> None:
+    """Demo announcements (public and members-only) with the notifications they cause.
+
+    Added only when the Computer Science Club has no announcements yet, so re-seeding
+    never repeats them or their notifications.
+    """
+    from services.club_service.services.announcements import notify_announcement
+
+    with club_db.session() as db:
+        cs_id = refs["clubs"]["Computer Science Club"]
+        if db.scalar(select(ClubAnnouncement.id).where(ClubAnnouncement.club_id == cs_id)):
+            print("[ok ] announcements  already there")
+            return
+        for club_name, author_key, audience, kind, title, body, link, hours in DEMO_ANNOUNCEMENTS:
+            club = db.get(Club, refs["clubs"][club_name])
+            author = db.get(User, refs["users"][author_key])
+            when = utcnow() - timedelta(hours=hours)
+            announcement = ClubAnnouncement(
+                club_id=club.id,
+                author_id=author.id,
+                audience=AnnouncementAudience(audience),
+                kind=AnnouncementKind(kind),
+                title=title,
+                body=body,
+                event_id=workshop_event_id if link else None,
+                created_at=when,
+                updated_at=when,
+            )
+            db.add(announcement)
+            db.flush()
+            notify_announcement(db, announcement, club, author)
+            print(f"[new] announcement  {club_name}: {title} ({audience})")
+        db.commit()
 
 
 # --------------------------------------------------------------------------

@@ -11,6 +11,7 @@ from services.event_service.tests.conftest import (
     FUTURE,
     INACTIVE_CLUB_ID,
     LEADER,
+    LEADER_ID,
     OTHER_CLUB_ID,
     OTHER_LEADER,
     PRESIDENT,
@@ -146,6 +147,27 @@ def test_publish_flow(client, make_event):
     assert published.json()["status"] == "published"
     assert published.json()["published_at"] is not None
     assert client.post(url, headers=LEADER).status_code == 409
+
+
+def test_publishing_notifies_the_club_audience(client, make_event, club_gw):
+    draft = make_event(status=EventStatus.DRAFT, title="Robotics Workshop")
+    assert client.post(f"{EVENTS}/{draft.id}/publish", headers=LEADER).status_code == 200
+    assert club_gw.notified == [(CLUB_ID, draft.id, "Robotics Workshop", LEADER_ID)]
+
+
+def test_publish_succeeds_even_if_notifications_fail(client, make_event, club_gw):
+    club_gw.notify_fails = True
+    draft = make_event(status=EventStatus.DRAFT)
+    response = client.post(f"{EVENTS}/{draft.id}/publish", headers=LEADER)
+    assert response.status_code == 200
+    assert response.json()["status"] == "published"
+    assert club_gw.notified == []
+
+
+def test_failed_publish_sends_no_notification(client, make_event, club_gw):
+    draft = make_event(status=EventStatus.DRAFT)
+    assert client.post(f"{EVENTS}/{draft.id}/publish", headers=STUDENT).status_code == 403
+    assert club_gw.notified == []
 
 
 def test_cannot_publish_event_that_already_started(client, make_event):

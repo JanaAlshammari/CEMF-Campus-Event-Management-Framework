@@ -22,7 +22,7 @@ from services.event_service.services.gateways import (
 )
 from shared.auth import ClubRole
 from shared.database import utcnow
-from shared.errors import AppError, ConflictError, NotFoundError
+from shared.errors import AppError, ConflictError, NotFoundError, ServiceUnavailableError
 from shared.schemas import ClubAccessInfo
 from shared.security import decode_access_token
 from shared.testing import bearer, prepare_schema, truncate_all
@@ -51,6 +51,16 @@ class FakeClubGateway:
             (STUDENT_ID, CLUB_ID): ClubRole.MEMBER,
             (OTHER_LEADER_ID, OTHER_CLUB_ID): ClubRole.COMMITTEE_LEADER,
         }
+        self.notified: list[tuple] = []  # (club_id, event_id, title, publisher id)
+        self.notify_fails = False
+
+    def notify_event_published(
+        self, club_id, event_id, title, start_time, location, published_by_user_id
+    ) -> int:
+        if self.notify_fails:
+            raise ServiceUnavailableError("Club service is down")
+        self.notified.append((club_id, event_id, title, published_by_user_id))
+        return 3
 
     def get_access(self, club_id: int, token: str) -> ClubAccessInfo:
         claims = decode_access_token(token)

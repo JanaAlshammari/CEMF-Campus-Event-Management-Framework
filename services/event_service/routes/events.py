@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from services.event_service.database import get_db
@@ -126,12 +126,20 @@ def update_event(
 @router.post("/{event_id}/publish", response_model=EventOut)
 def publish_event(
     event_id: int,
+    background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(get_current_user),
     club_gw: ClubGateway = Depends(get_club_gateway),
     db: Session = Depends(get_db),
 ) -> EventOut:
-    """**Organisers:** publish a draft so students can see it."""
-    return event_service.to_event_out(event_service.publish_event(db, club_gw, user, event_id))
+    """**Organisers:** publish a draft so students can see it.
+
+    Afterwards, in the background, the club's members and the students who favorited
+    the club get a notification (a failure there never undoes the publish).
+    """
+    event = event_service.publish_event(db, club_gw, user, event_id)
+    out = event_service.to_event_out(event)
+    background_tasks.add_task(event_service.notify_published, club_gw, out, user.id)
+    return out
 
 
 @router.post("/{event_id}/cancel", response_model=EventOut)

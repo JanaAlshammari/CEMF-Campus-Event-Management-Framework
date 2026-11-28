@@ -50,11 +50,12 @@
       <!-- Tabs -->
       <div role="tablist" aria-label="Club profile" class="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
         <button role="tab" id="tab-about" data-tab="about" aria-controls="panel-about" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">About</button>
+        <button role="tab" id="tab-announcements" data-tab="announcements" aria-controls="panel-announcements" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Announcements</button>
         <button role="tab" id="tab-achievements" data-tab="achievements" aria-controls="panel-achievements" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Achievements</button>
         <button role="tab" id="tab-leadership" data-tab="leadership" aria-controls="panel-leadership" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Leadership</button>
         <button role="tab" id="tab-events" data-tab="events" aria-controls="panel-events" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Events</button>
         <button role="tab" id="tab-members" data-tab="members" aria-controls="panel-members" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Members</button>
-        <button role="tab" id="tab-posts" data-tab="posts" aria-controls="panel-posts" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Posts</button>
+        <button role="tab" id="tab-posts" data-tab="posts" aria-controls="panel-posts" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium">Member posts</button>
       </div>
 
       <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" class="mt-6">
@@ -68,6 +69,71 @@
             <p id="activities" class="mt-2 whitespace-pre-line text-slate-700"></p>
           </div>
         </div>
+      </section>
+
+      <section id="panel-announcements" role="tabpanel" aria-labelledby="tab-announcements" class="mt-6" hidden>
+        <p class="text-sm text-slate-600">Official news from the club. <strong class="font-medium">Public</strong> announcements are for every student and also appear in the campus <a href="/pages/announcements.html" class="font-medium text-brand-700 hover:underline">Announcements</a> feed; <strong class="font-medium">members only</strong> announcements are seen by the club's members only.</p>
+        <p id="ann-outsider-note" class="mt-3 hidden rounded-2xl border border-dashed border-slate-300 bg-surface p-4 text-center text-sm text-slate-600">
+          You're seeing this club's public announcements. Members also get announcements meant for members only.
+        </p>
+
+        <!-- Organisers: post (or edit) an announcement as the club -->
+        <form id="ann-form" class="mt-4 hidden space-y-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" novalidate>
+          <h2 id="ann-form-title" class="font-semibold">Post an announcement as the club</h2>
+          <div>
+            <label for="ann-title" class="block text-sm font-medium">Title</label>
+            <input id="ann-title" required minlength="2" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+          </div>
+          <div>
+            <label for="ann-body" class="block text-sm font-medium">Details</label>
+            <textarea id="ann-body" required rows="4" maxlength="4000" placeholder="Write in Arabic or English…" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></textarea>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="ann-kind" class="block text-sm font-medium">Type</label>
+              <select id="ann-kind" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+                <option value="workshop">Workshop / event</option>
+                <option value="volunteer_call">Volunteer call</option>
+                <option value="general">General announcement</option>
+              </select>
+            </div>
+            <div>
+              <label for="ann-event" class="block text-sm font-medium">Link an event <span class="font-normal text-slate-500">(optional)</span></label>
+              <select id="ann-event" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"><option value="">No event</option></select>
+            </div>
+          </div>
+          <fieldset>
+            <legend class="text-sm font-medium">Who can see it?</legend>
+            <div class="mt-2 grid gap-2 sm:grid-cols-2">
+              <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                <input type="radio" name="ann-audience" value="public" checked class="mt-1" />
+                <span><span class="block text-sm font-medium">Public · every student</span>
+                  <span class="block text-xs text-slate-600">On the club page and the campus feed. Members and students who favorited the club are notified.</span></span>
+              </label>
+              <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                <input type="radio" name="ann-audience" value="members" class="mt-1" />
+                <span><span class="block text-sm font-medium">Members only</span>
+                  <span class="block text-xs text-slate-600">Only the club's accepted members can see it, and only they are notified.</span></span>
+              </label>
+            </div>
+          </fieldset>
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="ann-submit" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Post announcement</button>
+            <button id="ann-cancel" type="button" class="hidden text-sm font-medium text-slate-600 hover:underline">Cancel editing</button>
+          </div>
+        </form>
+
+        <!-- Members and admins: show public, members-only, or both -->
+        <div id="ann-audience-box" class="mt-5 flex flex-wrap items-center gap-2" hidden>
+          <span id="ann-audience-label" class="text-sm text-slate-600">Show</span>
+          <div role="group" aria-labelledby="ann-audience-label" class="inline-flex rounded-lg border border-slate-300 bg-surface p-0.5 text-sm">
+            <button type="button" data-ann-audience="" aria-pressed="true" class="rounded-md px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">All</button>
+            <button type="button" data-ann-audience="public" aria-pressed="false" class="rounded-md px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Public</button>
+            <button type="button" data-ann-audience="members" aria-pressed="false" class="rounded-md px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Members only</button>
+          </div>
+        </div>
+        <div id="ann-list" class="mt-4 space-y-4"></div>
+        <button id="more-announcements" type="button" class="mt-3 hidden w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Show more announcements</button>
       </section>
 
       <section id="panel-achievements" role="tabpanel" aria-labelledby="tab-achievements" class="mt-6" hidden>
@@ -94,7 +160,7 @@
 
       <section id="panel-posts" role="tabpanel" aria-labelledby="tab-posts" class="mt-6" hidden>
         <p id="posts-join-note" class="hidden rounded-2xl border border-dashed border-slate-300 bg-surface p-4 text-center text-sm text-slate-600">
-          Anyone can read these posts. Only club members can post: join the club to share your own updates.
+          Posts written by members themselves (official club news is under Announcements). Anyone can read them; only members can post: join the club to share your own updates.
         </p>
         <form id="post-form" class="hidden rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
           <label for="post-body" class="block text-sm font-medium">Share an update with the club</label>
@@ -130,6 +196,11 @@
       let myMembership = null;
       let postsShown = 0;
       const POSTS_PAGE = 10;
+      let announcements = [];
+      let announcementsTotal = 0;
+      let editingAnnouncement = null;  // id while the form edits an existing announcement
+      let annAudience = "";  // "" (all), "public" or "members"; members and admins only
+      let upcomingEvents = [];
 
       // ---------------------------------------------------------- tabs
       const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -228,6 +299,118 @@
         renderProfile();  // leader cards use the members' photos
       }
 
+      // ---------------------------------------------------------- announcements
+      const annForm = document.getElementById("ann-form");
+      const annList = document.getElementById("ann-list");
+
+      async function loadAnnouncements({ more = false } = {}) {
+        const organiser = cemfAuth.canOrganise(clubId) && club.is_active;
+        annForm.classList.toggle("hidden", !organiser);
+        try {
+          const q = new URLSearchParams({ limit: 10, offset: more ? announcements.length : 0 });
+          if (annAudience) q.set("audience", annAudience);
+          const page = await api.get("club", `/clubs/${clubId}/announcements?${q}`);
+          announcements = more ? announcements.concat(page.items) : page.items;
+          announcementsTotal = page.total;
+          document.getElementById("ann-outsider-note").classList.toggle("hidden", page.includes_members_only);
+          document.getElementById("ann-audience-box").hidden = !page.includes_members_only;
+          const empty = { public: "No public announcements yet.", members: "No members-only announcements yet." }[annAudience] ?? "No announcements yet.";
+          annList.innerHTML = announcements.length
+            ? announcements.map((a) => announcementCard(a)).join("")
+            : `<p class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">${empty}</p>`;
+          document.getElementById("more-announcements").classList.toggle("hidden", announcements.length >= announcementsTotal);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      function fillEventOptions(selected = null) {
+        const options = upcomingEvents.map((e) => `<option value="${e.id}" ${e.id === selected ? "selected" : ""}>${escapeHtml(e.title)} · ${escapeHtml(formatDateTime(e.start_time))}</option>`);
+        if (selected && !upcomingEvents.some((e) => e.id === selected)) options.unshift(`<option value="${selected}" selected>Event #${selected}</option>`);
+        document.getElementById("ann-event").innerHTML = `<option value="">No event</option>${options.join("")}`;
+      }
+
+      function resetAnnouncementForm() {
+        editingAnnouncement = null;
+        annForm.reset();
+        fillEventOptions();
+        document.getElementById("ann-form-title").textContent = "Post an announcement as the club";
+        document.getElementById("ann-submit").textContent = "Post announcement";
+        document.getElementById("ann-cancel").classList.add("hidden");
+      }
+
+      annForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = document.getElementById("ann-title").value.trim();
+        const body = document.getElementById("ann-body").value.trim();
+        if (title.length < 2) return showAlert(alertBox, "Give the announcement a title (at least 2 characters).");
+        if (!body) return showAlert(alertBox, "Write the announcement's details.");
+        const eventValue = document.getElementById("ann-event").value;
+        const payload = {
+          title,
+          body,
+          kind: document.getElementById("ann-kind").value,
+          audience: annForm.querySelector('input[name="ann-audience"]:checked').value,
+          event_id: eventValue ? Number(eventValue) : null,
+        };
+        const button = document.getElementById("ann-submit");
+        button.disabled = true;
+        try {
+          if (editingAnnouncement) {
+            await api.patch("club", `/clubs/${clubId}/announcements/${editingAnnouncement}`, payload);
+            showAlert(alertBox, "Announcement updated.", "success");
+          } else {
+            await api.post("club", `/clubs/${clubId}/announcements`, payload);
+            showAlert(alertBox, payload.audience === "public"
+              ? "Announcement posted for every student. Members and students who favorited the club were notified."
+              : "Announcement posted for members. They were notified.", "success");
+          }
+          resetAnnouncementForm();
+          await loadAnnouncements();
+        } catch (err) {
+          const details = err.errors.map((x) => `${x.field}: ${x.message}`).join(" · ");
+          showAlert(alertBox, details ? `${err.message} - ${details}` : err.message);
+        }
+        button.disabled = false;
+      });
+      document.getElementById("ann-cancel").addEventListener("click", resetAnnouncementForm);
+      document.querySelectorAll("[data-ann-audience]").forEach((b) => b.addEventListener("click", () => {
+        annAudience = b.dataset.annAudience;
+        document.querySelectorAll("[data-ann-audience]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        loadAnnouncements();
+      }));
+      document.getElementById("more-announcements").addEventListener("click", () => loadAnnouncements({ more: true }));
+
+      annList.addEventListener("click", async (e) => {
+        const del = e.target.closest("[data-delete-announcement]");
+        const edit = e.target.closest("[data-edit-announcement]");
+        if (del) {
+          if (!confirm("Delete this announcement? This can't be undone.")) return;
+          try {
+            await api.del("club", `/clubs/${clubId}/announcements/${del.dataset.deleteAnnouncement}`);
+            showAlert(alertBox, "Announcement deleted.", "success");
+            if (editingAnnouncement === Number(del.dataset.deleteAnnouncement)) resetAnnouncementForm();
+            await loadAnnouncements();
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          }
+        } else if (edit) {
+          const a = announcements.find((x) => x.id === Number(edit.dataset.editAnnouncement));
+          if (!a) return;
+          editingAnnouncement = a.id;
+          document.getElementById("ann-title").value = a.title;
+          document.getElementById("ann-body").value = a.body;
+          document.getElementById("ann-kind").value = a.kind;
+          annForm.querySelector(`input[name="ann-audience"][value="${a.audience}"]`).checked = true;
+          fillEventOptions(a.event_id);
+          document.getElementById("ann-form-title").textContent = "Edit announcement";
+          document.getElementById("ann-submit").textContent = "Save changes";
+          document.getElementById("ann-cancel").classList.remove("hidden");
+          annForm.scrollIntoView({ behavior: "smooth", block: "start" });
+          document.getElementById("ann-title").focus({ preventScroll: true });
+        }
+      });
+
       // ---------------------------------------------------------- posts
       async function loadPosts({ more = false } = {}) {
         const canPost = myMembership?.status === "accepted" && club.is_active;
@@ -300,6 +483,8 @@
             api.get("event", `/events?club_id=${clubId}&upcoming=false&limit=50`),
           ]);
           const past = all.items.filter((e) => e.has_ended).reverse();
+          upcomingEvents = upcoming.items;
+          if (!editingAnnouncement) fillEventOptions();
           document.getElementById("upcoming").innerHTML = upcoming.items.length
             ? upcoming.items.map(eventCard).join("") : `<p class="text-sm text-slate-500">No upcoming events.</p>`;
           document.getElementById("past").innerHTML = past.length
@@ -343,6 +528,7 @@
         } catch { /* shown as not a member */ }
         renderJoin();
         renderEvents();
+        loadAnnouncements();
         loadRoster();
         loadPosts();
       })();

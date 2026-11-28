@@ -146,6 +146,9 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
     )
     access = api.call("leader", "GET", "club", f"/clubs/{club['id']}/access")
     assert access["can_manage_events"] and not access["can_manage_club"]
+    # the applicant was notified of the decision
+    notes = api.call("leader", "GET", "club", "/notifications?limit=5")["items"]
+    assert any(n["kind"] == "application_accepted" and n["club_id"] == club["id"] for n in notes)
 
     # --- Event Management + Resources: short real event with a booked resource ------
     start = datetime.now(timezone.utc) + timedelta(seconds=50)
@@ -207,6 +210,17 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
         json={"event_id": event["id"]},
     )  # still a draft: invisible to students
     api.call("leader", "POST", "event", f"/events/{event['id']}/publish")
+
+    # publishing notifies the club's members (the president here) through the Club
+    # service's internal endpoint, in the background
+    link = f"/pages/event.html?id={event['id']}"
+    for _ in range(25):
+        notes = api.call("president", "GET", "club", "/notifications?limit=10")["items"]
+        if any(n["kind"] == "event_published" and n["link"] == link for n in notes):
+            break
+        time.sleep(0.2)
+    else:
+        pytest.fail("the president was not notified about the published event")
 
     # --- Registration & Ticketing: capacity 2, duplicates refused --------------------
     tickets = {}

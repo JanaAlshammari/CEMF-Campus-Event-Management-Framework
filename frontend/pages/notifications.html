@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notifications · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-3xl px-4 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Notifications</h1>
+        <p id="summary" class="text-slate-600">Application decisions, and news from clubs you joined or favorited.</p>
+      </div>
+      <button id="mark-all" type="button" class="rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50" disabled>Mark all as read</button>
+    </div>
+
+    <div role="group" aria-label="Show" class="mt-5 inline-flex rounded-full border border-slate-300 bg-surface p-1 text-sm">
+      <button type="button" data-filter="all" aria-pressed="true" class="rounded-full px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">All</button>
+      <button type="button" data-filter="unread" aria-pressed="false" class="rounded-full px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Unread</button>
+    </div>
+
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+    <ul id="list" class="mt-4 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm" aria-live="polite"></ul>
+    <button id="more" type="button" class="mt-3 hidden w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">Show more</button>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const PAGE = 20;
+      const alertBox = document.getElementById("page-alert");
+      const list = document.getElementById("list");
+      let unreadOnly = false;
+      let items = [];
+      let total = 0;
+
+      // An icon per kind: check (accepted), cross (not accepted), megaphone, hands, calendar.
+      const ICONS = {
+        application_accepted: ["bg-green-100 text-green-700", '<path d="M5 12l5 5L20 7"/>'],
+        application_rejected: ["bg-slate-100 text-slate-600", '<path d="M6 6l12 12M18 6L6 18"/>'],
+        announcement: ["bg-brand-50 text-brand-700", '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a3 3 0 0 1 0 6M18 6a7 7 0 0 1 0 12"/>'],
+        volunteer_call: ["bg-amber-100 text-amber-800", '<path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/>'],
+        event_published: ["bg-brand-50 text-brand-700", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'],
+      };
+
+      function row(n) {
+        const [style, path] = ICONS[n.kind] ?? ICONS.announcement;
+        const unread = !n.read_at;
+        return `
+          <li>
+            <a href="${escapeHtml(n.link || "#")}" data-id="${n.id}" data-unread="${unread}"
+               class="flex gap-3 px-4 py-3 hover:bg-slate-50 ${unread ? "bg-brand-50/40" : ""}">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full ${style}">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm ${unread ? "font-semibold" : "font-medium text-slate-700"}">${escapeHtml(n.title)}</span>
+                ${n.body ? `<span class="mt-0.5 block text-sm text-slate-600">${escapeHtml(n.body)}</span>` : ""}
+                <time class="mt-0.5 block text-xs text-slate-500" datetime="${n.created_at}" title="${escapeHtml(formatDateTime(n.created_at))}">${relativeTime(n.created_at)}</time>
+              </span>
+              ${unread ? '<span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" title="Unread"></span><span class="sr-only">Unread</span>' : ""}
+            </a>
+          </li>`;
+      }
+
+      function render(unreadCount) {
+        list.innerHTML = items.length
+          ? items.map(row).join("")
+          : `<li class="px-4 py-10 text-center text-sm text-slate-500">${unreadOnly ? "You're all caught up." : "No notifications yet. Favorite or join clubs to hear about their announcements and events."}</li>`;
+        document.getElementById("more").classList.toggle("hidden", items.length >= total);
+        document.getElementById("mark-all").disabled = unreadCount === 0;
+        document.getElementById("summary").textContent = unreadCount
+          ? `You have ${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}.`
+          : "You're all caught up.";
+        cemfNotifications.set(unreadCount);
+      }
+
+      async function load({ more = false } = {}) {
+        try {
+          const params = new URLSearchParams({ limit: PAGE, offset: more ? items.length : 0 });
+          if (unreadOnly) params.set("unread_only", "true");
+          const page = await api.get("club", `/notifications?${params}`);
+          items = more ? items.concat(page.items) : page.items;
+          total = page.total;
+          render(page.unread_count);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      // Opening a notification marks it as read first, then follows its link.
+      list.addEventListener("click", async (e) => {
+        const link = e.target.closest("a[data-id]");
+        if (!link || link.dataset.unread !== "true") return;
+        const newTab = e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1;
+        if (!newTab) e.preventDefault();
+        try {
+          await api.post("club", `/notifications/${link.dataset.id}/read`);
+        } catch { /* still open the link */ }
+        if (newTab) return load();
+        location.href = link.getAttribute("href");
+      });
+
+      document.getElementById("mark-all").addEventListener("click", async () => {
+        try {
+          const { updated } = await api.post("club", "/notifications/read-all");
+          showAlert(alertBox, `Marked ${updated} notification${updated === 1 ? "" : "s"} as read.`, "success");
+          await load();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      for (const btn of document.querySelectorAll("[data-filter]")) {
+        btn.addEventListener("click", () => {
+          unreadOnly = btn.dataset.filter === "unread";
+          document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+          load();
+        });
+      }
+      document.getElementById("more").addEventListener("click", () => load({ more: true }));
+
+      load();
+    }
+  </script>
+</body>
+</html>

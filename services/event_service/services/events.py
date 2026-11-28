@@ -249,6 +249,20 @@ def publish_event(db: Session, club_gw: ClubGateway, user: CurrentUser, event_id
     return event
 
 
+def notify_published(club_gw: ClubGateway, event: EventOut, publisher_id: int) -> None:
+    """Notify the club's members and fans about a published event (background task).
+
+    Best effort: if the Club service can't be reached, the event stays published and
+    the failure is logged.
+    """
+    try:
+        club_gw.notify_event_published(
+            event.club_id, event.id, event.title, event.start_time, event.location, publisher_id
+        )
+    except AppError:
+        logger.exception("Could not send notifications for published event %s", event.id)
+
+
 def cancel_event(
     db: Session,
     club_gw: ClubGateway,

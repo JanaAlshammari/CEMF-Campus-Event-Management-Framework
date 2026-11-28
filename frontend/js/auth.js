@@ -1,6 +1,8 @@
 // Session handling (token + user stored in localStorage), the shared page header,
 // and small UI helpers used by every page.
 
+// This file is kept pure ASCII (other characters are written as \uXXXX escapes) so it
+// reads correctly whatever charset a web server labels .js files with.
 const cemfAuth = (() => {
   const KEY = "cemf.session";
 
@@ -106,7 +108,7 @@ function formatRange(startIso, endIso) {
   const endText = sameDay
     ? end.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
     : formatDateTime(endIso);
-  return `${formatDateTime(startIso)} – ${endText}`;
+  return `${formatDateTime(startIso)} \u2013 ${endText}`;
 }
 
 // <input type="datetime-local"> value (local time, no zone) -> ISO string in UTC.
@@ -242,8 +244,8 @@ function postCard(post, { showClub = false } = {}) {
         <div class="min-w-[10rem] flex-1">
           <p class="text-sm"><a href="${profileHref(post.author.id)}" class="font-semibold hover:underline">${escapeHtml(post.author.full_name)}</a>${role}</p>
           <p class="text-xs text-slate-500">
-            ${showClub ? `<a href="/pages/club.html?id=${post.club_id}#posts" class="font-medium text-brand-700 hover:underline">${escapeHtml(post.club_name)}</a> · ` : ""}
-            <time datetime="${post.created_at}" title="${escapeHtml(formatDateTime(post.created_at))}">${relativeTime(post.created_at)}</time>${post.edited_at ? " · edited" : ""}
+            ${showClub ? `<a href="/pages/club.html?id=${post.club_id}#posts" class="font-medium text-brand-700 hover:underline">${escapeHtml(post.club_name)}</a> \u00b7 ` : ""}
+            <time datetime="${post.created_at}" title="${escapeHtml(formatDateTime(post.created_at))}">${relativeTime(post.created_at)}</time>${post.edited_at ? " \u00b7 edited" : ""}
           </p>
         </div>
         ${actions ? `<div class="ms-auto flex shrink-0 gap-1">${actions}</div>` : ""}
@@ -299,10 +301,103 @@ function wirePostActions(container, alertBox, reload) {
   });
 }
 
+// ---------------------------------------------------------------- announcements
+
+// Official announcements are posted *as the club* (unlike member posts). Public ones are
+// for every student; members-only ones are seen by the club's members only.
+const ANNOUNCEMENT_KINDS = {
+  general: { label: "Announcement", style: "bg-slate-100 text-slate-700" },
+  workshop: { label: "Workshop / event", style: "bg-brand-50 text-brand-700" },
+  volunteer_call: { label: "Volunteer call", style: "bg-amber-100 text-amber-800" },
+};
+
+function audienceBadge(audience) {
+  return audience === "members"
+    ? `<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-800 px-2 py-0.5 text-xs font-medium text-white dark:bg-slate-200 dark:text-slate-900" title="Only the club's members can see this"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Members only</span>`
+    : `<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800 ring-1 ring-green-200" title="Every student can see this"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Public</span>`;
+}
+
+// One announcement. `showClub` (campus feed) starts the card with the club's logo and
+// name, both linking to that club's Announcements tab.
+function announcementCard(a, { showClub = false } = {}) {
+  const kind = ANNOUNCEMENT_KINDS[a.kind] ?? ANNOUNCEMENT_KINDS.general;
+  const clubHref = `/pages/club.html?id=${a.club_id}#announcements`;
+  const logo = a.club_logo_url
+    ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + a.club_logo_url)}" alt="" class="h-9 w-9 shrink-0 rounded-lg object-cover" />`
+    : `<span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-100 font-semibold text-brand-700" aria-hidden="true">${escapeHtml(a.club_name.charAt(0))}</span>`;
+  const actions = a.can_manage
+    ? `<div class="ms-auto flex shrink-0 gap-1">
+         <button type="button" data-edit-announcement="${a.id}" class="rounded-lg px-2 py-1 text-sm text-brand-700 hover:bg-brand-50">Edit</button>
+         <button type="button" data-delete-announcement="${a.id}" data-club="${a.club_id}" class="rounded-lg px-2 py-1 text-sm text-red-700 hover:bg-red-50">Delete</button>
+       </div>` : "";
+  const clubRow = showClub ? `
+      <a href="${clubHref}" class="group mb-3 flex items-center gap-2.5 rounded-lg" title="Open ${escapeHtml(a.club_name)}'s announcements">
+        ${logo}
+        <span class="min-w-0">
+          <span class="block truncate text-sm font-semibold text-brand-700 group-hover:underline">${escapeHtml(a.club_name)}</span>
+          ${a.college_short_name ? `<span class="block text-xs text-slate-500">${escapeHtml(a.college_short_name)}</span>` : ""}
+        </span>
+      </a>` : "";
+  return `
+    <article id="announcement-${a.id}" class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm ${a.audience === "members" ? "border-s-4 border-s-slate-700 dark:border-s-slate-300" : ""}">
+      ${clubRow}
+      <header class="flex flex-wrap items-start gap-3">
+        <div class="min-w-[10rem] flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${kind.style}">${kind.label}</span>
+            ${audienceBadge(a.audience)}
+          </div>
+          <h3 class="mt-1.5 font-semibold">${escapeHtml(a.title)}</h3>
+          <p class="text-xs text-slate-500">
+            <time datetime="${a.created_at}" title="${escapeHtml(formatDateTime(a.created_at))}">${relativeTime(a.created_at)}</time>${a.edited_at ? " \u00b7 edited" : ""}${a.author ? ` \u00b7 by ${escapeHtml(a.author.full_name)}` : ""}
+          </p>
+        </div>
+        ${actions}
+      </header>
+      <p class="mt-3 whitespace-pre-line break-words text-slate-800">${escapeHtml(a.body)}</p>
+      ${a.event_id ? `<a href="/pages/event.html?id=${a.event_id}" class="mt-3 inline-flex items-center gap-1 rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">View event &amp; register \u2192</a>` : ""}
+    </article>`;
+}
+
+// ---------------------------------------------------------------- notifications (header bell)
+
+const cemfNotifications = (() => {
+  let unread = null;
+  let timer = null;
+
+  function paint() {
+    const bell = document.getElementById("bell");
+    const badge = document.getElementById("bell-count");
+    if (!bell || !badge) return;
+    badge.hidden = !unread;
+    badge.textContent = unread > 99 ? "99+" : String(unread ?? "");
+    bell.setAttribute("aria-label", unread ? `Notifications, ${unread} unread` : "Notifications");
+  }
+
+  async function refresh() {
+    if (!cemfAuth.isLoggedIn()) return;
+    try {
+      unread = (await api.get("club", "/notifications/unread-count")).unread_count;
+      paint();
+    } catch { /* keep the last count */ }
+  }
+
+  // Check again every minute while the tab is visible, and when it becomes visible.
+  function start() {
+    refresh();
+    clearInterval(timer);
+    timer = setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  }
+
+  return { refresh, start, paint, set(count) { unread = count; paint(); } };
+})();
+
 Object.assign(window, {
   escapeHtml, formatDateTime, formatRange, localInputToIso, isoToLocalInput, statusBadge, showAlert,
   loadColleges, collegeOptions, favoriteButton, toggleFavorite,
   CLUB_ROLE_LABELS, profileHref, avatarHtml, relativeTime, postCard, wirePostActions,
+  ANNOUNCEMENT_KINDS, audienceBadge, announcementCard, cemfNotifications,
 });
 
 // ---------------------------------------------------------------- header
@@ -321,7 +416,7 @@ function renderHeader() {
 
   const links = [];
   if (user) {
-    links.push(["Clubs", "/index.html"], ["Events", "/pages/events.html"]);
+    links.push(["Clubs", "/index.html"], ["Announcements", "/pages/announcements.html"], ["Events", "/pages/events.html"]);
     if (user.role === "student") links.push(["My tickets", "/pages/my-tickets.html"]);
     links.push(["My profile", "/pages/profile.html"]);
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
@@ -341,7 +436,7 @@ function renderHeader() {
       const active = (href === current && (href !== "/pages/profile.html" || ownProfile))
         || (href === "/pages/admin.html" && adminPages.includes(current));
       return `<a href="${href}" ${active ? 'aria-current="page"' : ""}
-        class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-accent font-semibold text-on-accent" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
+        class="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium ${active ? "bg-accent font-semibold text-on-accent" : "text-slate-700 hover:bg-slate-100"}">${label}</a>`;
     })
     .join("");
 
@@ -352,9 +447,17 @@ function renderHeader() {
       <svg class="hidden h-5 w-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
     </button>`;
 
-  const right = themeButton + (user
-    ? `<a href="/pages/profile.html" class="hidden rounded-lg px-1 text-sm text-slate-600 hover:text-slate-900 hover:underline md:inline" title="Open my profile">${escapeHtml(user.full_name)}
-         <span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${roleLabel}</span>
+  const bellActive = current === "/pages/notifications.html";
+  const bell = user ? `
+    <a id="bell" href="/pages/notifications.html" ${bellActive ? 'aria-current="page"' : ""} title="Notifications" aria-label="Notifications"
+       class="relative grid h-9 w-9 place-items-center rounded-lg ${bellActive ? "bg-accent text-on-accent" : "text-slate-700 hover:bg-slate-100"}">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      <span id="bell-count" class="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-accent px-1 text-center text-[11px] font-bold leading-5 text-on-accent ring-2 ring-surface" aria-hidden="true" hidden></span>
+    </a>` : "";
+
+  const right = themeButton + bell + (user
+    ? `<a href="/pages/profile.html" class="hidden rounded-lg px-1 text-sm text-slate-600 hover:text-slate-900 hover:underline md:inline" title="${escapeHtml(user.full_name)}: open my profile"><span class="hidden 2xl:inline">${escapeHtml(user.full_name)}</span>
+         <span class="whitespace-nowrap rounded-full 2xl:ml-1 bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${roleLabel}</span>
        </a>
        <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
     : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
@@ -366,10 +469,11 @@ function renderHeader() {
         <img src="/assets/logo.png" alt="CEMF" width="117" height="38" class="h-[38px] w-auto dark:hidden" />
         <img src="/assets/logo-dark.png" alt="CEMF" width="117" height="38" class="hidden h-[38px] w-auto dark:block" />
       </a>
-      <div class="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">${nav}</div>
+      <div class="order-last -mx-1 flex w-full gap-0.5 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">${nav}</div>
       <div class="flex items-center gap-2">${right}</div>
     </nav>`;
   document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
+  cemfNotifications.paint();
   const themeBtn = document.getElementById("theme-btn");
   themeBtn.addEventListener("click", () => {
     cemfTheme.toggle();
@@ -457,5 +561,6 @@ document.addEventListener("DOMContentLoaded", () => {
   renderHeader();
   if (cemfAuth.isLoggedIn()) {
     cemfAuth.refreshProfile().then(renderHeader).catch(() => {});
+    cemfNotifications.start();
   }
 });

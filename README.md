@@ -52,7 +52,7 @@ CEMF puts the whole lifecycle of a club event in one place:
 | Role | Scope | Main permissions |
 |---|---|---|
 | **Student** | Global | Register an account; browse and search clubs and published events; apply to clubs with the **application form** (4 questions in English and Arabic, details prefilled from their profile; max **1 pending** application per club); register for events (max **1 seat** per event, capacity enforced); cancel a registration; view/download QR tickets; download **only their own** certificates; submit feedback **once**, **after** the event ends, and **only if they attended**. |
-| **Club Committee Leader** | Per club | Event organizer for their club: create/edit/publish/cancel club events; book/modify/cancel resources; open check-in, scan QR codes or enter ticket codes manually, see the live check-in count; create surveys; view registration, attendance and feedback reports for the club's events; **accept/reject membership applications** together with the President. |
+| **Club Committee Leader** | Per club | Event organizer for their club: create/edit/publish/cancel club events; book/modify/cancel resources; open check-in, scan QR codes or enter ticket codes manually, see the live check-in count; create surveys; view registration, attendance and feedback reports for the club's events; **accept/reject membership applications** together with the President; post **club announcements** (public or members-only). |
 | **Club President** | Per club | Everything a Committee Leader can do for their club, **plus**: edit the club profile (name, description, activities, logo); accept/reject membership applications; view the member list; assign/remove the Committee Leader role for club members. |
 | **System Administrator** | Global | Create/update/deactivate users and assign roles; create/update/deactivate clubs; add/edit/remove bookable resources; view/cancel any event; view all resource bookings and system-wide event/feedback reports. |
 
@@ -146,6 +146,8 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Colleges & favorites | Clubs belong to a **college** (admin-managed list with English, short and Arabic names); the Clubs page has tabs **All** + one per college. Any student can **favorite** any club without being a member (star on club cards and profiles, *My favorites* filter); favorites will also drive notifications about the club's announcements and events. A college that still has clubs can't be deleted (`409`), so no club silently loses its college |
 | Student profiles | Every user has a profile (*My profile* in the header): name, major, college, department, bio, photo, optional **LinkedIn** and **X** links (only real linkedin.com / x.com links are accepted, always stored as `https://`; `@handle` works for X), and their clubs with roles. **Email and university ID never appear on a profile**, and the favorites list is visible only to its owner. Member names across the app (club members, leaders, post authors, applicants) open the person's profile |
 | Club application form | Students apply with one form for every club: their **details prefilled from their profile** (name, email and university ID shown; major, college and department editable, optionally saved back to the profile) and **4 questions shown in English and Arabic** (*Why did you choose this club?*, *What will you add to the club?*, *Suggest an event idea the club could organize.*, and an optional *Additional info about yourself*), answered in either language (max 1000 characters each). The first three are required (`400 answers_required`), and so is a major (`400 major_required`). Each application stores the question text with the answer and a snapshot of the details, so it reads the same later even if the questions or the profile change. The **president and committee leaders** review applications (the first decision wins; the reviewer is recorded and shown). Managing members and roles stays with the president. The questions are defined once in `services/club_service/application_questions.py` |
+| Announcements vs. member posts | Two kinds of club content are kept apart. **Announcements** are official news posted *as the club* by its president, committee leaders or an admin, each with an **audience**: **Public** (workshops, events, open volunteer calls: every student sees them on the club page's *Announcements* tab and in the campus-wide **Announcements** feed, which has college tabs and club and type filters) or **Members only** (seen only by the club's accepted members and admins; non-members get `includes_members_only: false`). Each has a type (*announcement*, *workshop / event*, *volunteer call*) and can link one of the club's events. **Member posts** (*Member posts* tab) are written by members as themselves. Club chat groups (members, committees, leadership) are a separate, later feature |
+| Notifications | A **bell** in the header shows the unread count (checked every minute and when the tab is opened again); the **Notifications** page lists them, opens each one's link (marking it read) and has **Mark all as read**. A user is notified when their **application is accepted or rejected**, and when a club they **joined** or **favorited** posts an **announcement** or **volunteer call** or **publishes an event**. Members-only announcements notify members only; the person who caused a notification never gets it; deactivated users get none. Notifications are saved in the same transaction as the action. Publishing an event is reported by the Event service to the Club service's internal endpoint in the background, so the publish never fails because of notifications |
 | Club posts | Each club has a **Posts** feed that **every logged-in student can read**, members or not (also shown on the author's profile). **Only accepted members can post** in a club (`403 members_only` otherwise); authors edit their own posts (marked *edited*); the author, the president, committee leaders and admins can delete. Posts in inactive clubs are hidden. Official announcements posted as the club are a separate feature |
 | Club profiles | Every club has a profile page: description, activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
 | Club feedback trends | Feedback is also reported **per club** over time: every event in date order, monthly averages and a trend that compares the club's latest 3 events (with feedback) with the 3 before them. A drop of half a star or more is flagged **declining** (a rise of half a star, **improving**). Visible to the club's organisers and admins; admins also see all clubs side by side, declining first |
@@ -456,6 +458,7 @@ Also created:
 - **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, *Medical Society*, *Robotics Club*, each linked to a college with a demo profile (founded year, achievements, past leaders) to be replaced with the real club data
 - **Favorites:** Noura (`student@`) has favorited Photography and Debate; Fahad (`member@`) Robotics
 - **Profiles & posts:** the demo students have majors, colleges, bios and some LinkedIn / X links; the Computer Science Club feed has 3 posts (one in Arabic)
+- **Announcements:** the Computer Science Club has a public workshop announcement linked to *Intro to Python Workshop*, a members-only meeting (in Arabic) and a public volunteer call; the Photography Club has a public photo walk. They create the matching notifications (e.g. Noura gets the photo walk because she favorited the Photography Club). Re-seeding doesn't repeat them
 - **Application:** new demo applications get application-form answers (one in Arabic), so the president and Omar (committee leader) can review a complete example. Re-seeding doesn't change an existing application
 - **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
@@ -557,7 +560,7 @@ pytest -k membership -v                  # tests whose name matches "membership"
 
 ### 5.5 Postman
 
-The collection is a runnable tour of all six services: 63 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
+The collection is a runnable tour of all six services: 74 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
 
 1. Seed the demo data and start all services.
 2. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
@@ -568,7 +571,7 @@ The collection is generated from `scripts/build_postman.py`. After changing an e
 
 ```bash
 python -m scripts.build_postman            # regenerate the JSON files
-python -m scripts.build_postman --check    # regenerate + run all 63 requests
+python -m scripts.build_postman --check    # regenerate + run all 74 requests
 ```
 
 ### 5.6 End-to-End Test (all six services)
@@ -778,6 +781,14 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `POST /clubs/{id}/posts` | Members | Share a post (1–2000 characters); non-members get `403 members_only` |
 | `PATCH /clubs/{id}/posts/{post_id}` | Author | Edit your post |
 | `DELETE /clubs/{id}/posts/{post_id}` | Author / President / Committee Leader / Admin | Remove a post |
+| `GET /announcements` | Logged in | Campus feed: **public** announcements of active clubs, newest first (`college_id`, `club_id`, `kind`, `limit`, `offset`); `mine=true` gives your clubs' announcements (members-only included) plus your favorite clubs' public ones, and `audience=public\|members` filters them |
+| `GET /announcements/clubs` | Logged in | Clubs for the feed's club filter, by name: all active clubs, or with `mine=true` the ones you joined (`is_member`) or favorited (`college_id` narrows it) |
+| `GET /clubs/{id}/announcements` | Logged in | The club's announcements: public for everyone, members-only too for members and admins (`includes_members_only`); `audience=public\|members` shows one kind |
+| `POST /clubs/{id}/announcements` | President / Committee Leader / Admin | `{"title", "body", "audience": "public" \| "members", "kind": "general" \| "workshop" \| "volunteer_call", "event_id"}`: posts as the club and notifies its audience |
+| `PATCH /clubs/{id}/announcements/{announcement_id}`, `DELETE …` | President / Committee Leader / Admin | Edit (no new notifications) or remove |
+| `GET /notifications` | Logged in | Your notifications, newest first (`unread_only`, `limit`, `offset`) with `unread_count` |
+| `GET /notifications/unread-count` | Logged in | `{"unread_count"}` for the header bell |
+| `POST /notifications/{id}/read`, `POST /notifications/read-all` | Logged in | Mark one, or all, as read |
 | `PUT /clubs/{id}/favorite` | Logged in | Add the club to your favorites (no membership needed; repeating is harmless) |
 | `DELETE /clubs/{id}/favorite` | Logged in | Remove it from your favorites |
 | `GET /colleges` | Logged in | Colleges in tab order with `name`, `short_name`, `name_ar`, `sort_order`, `club_count` |
@@ -799,6 +810,7 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `PUT /clubs/{id}/members/{user_id}/role` | President / Admin | `{"club_role": "committee_leader"}` or `{"club_role": "member"}` |
 | `GET /internal/users/{id}` | Services (`X-Service-Key`) | Basic user info |
 | `GET /internal/clubs/{id}/access/{user_id}` | Services (`X-Service-Key`) | A user's club access (background jobs) |
+| `POST /internal/clubs/{id}/event-published` | Services (`X-Service-Key`) | The Event service reports a published event; the club's members and fans are notified (`{"notified": n}`) |
 
 ### 8.2 Event Management Service — `http://localhost:8002/api/v1`
 
@@ -811,7 +823,7 @@ Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `202
 | `POST /events` | President / Committee Leader / Admin | Create a **draft** event (`club_id`, `title`, `description`, `location`, `start_time`, `end_time`, `capacity`) |
 | `GET /events/{id}` | Logged in | Event details (drafts: organisers/admin only, otherwise `404`) |
 | `PATCH /events/{id}` | Organisers / Admin | Edit; a time change reschedules all bookings (`409` on conflict); capacity can't go below current registrations (`409`) |
-| `POST /events/{id}/publish` | Organisers / Admin | Draft → published |
+| `POST /events/{id}/publish` | Organisers / Admin | Draft → published; afterwards the club's members and fans are notified (background call to the Club service; a failure is logged and never undoes the publish) |
 | `POST /events/{id}/cancel` | Organisers / Admin | `{"reason": "..."}`: release all resources, cancel all registrations (tickets invalid), then cancel the event |
 | `GET /events/{id}/bookings` | Organisers / Admin | Resources booked for the event |
 | `POST /events/{id}/bookings` | Organisers / Admin | `{"resource_id": 1, "notes": "..."}`: book for the event's time window (`409` if taken) |
@@ -892,7 +904,9 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | Page | Who | Purpose |
 |---|---|---|
 | `/index.html` | Logged in | Browse/search clubs by **college tab** (All + each college, keyboard-navigable, kept in the URL), star clubs and filter **My favorites**, open a club's profile, apply to join, see application statuses. Visitors see a log-in prompt |
-| `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, **Apply to join** button (opens the application form), favorite star; tabs for About, Achievements (timeline), Leadership (current + past), Events (upcoming + past), **Members** (links to profiles) and **Posts** (public feed; members share, edit, delete) |
+| `/pages/club.html?id=…` | Logged in | **Club profile page**: logo, college/department, founded year, members, president, **Apply to join** button (opens the application form), favorite star; tabs for About, **Announcements** (public + members-only for members, with an *All / Public / Members only* switch; organisers post, edit and delete them with a type, audience and optional event), Achievements (timeline), Leadership (current + past), Events (upcoming + past), **Members** (links to profiles) and **Member posts** (public feed; members share, edit, delete) |
+| `/pages/announcements.html` | Logged in | **Campus announcements feed**: *Campus-wide* (public announcements) or *My clubs* (your clubs incl. members-only, plus your favorites' public news). **College tabs** (wrapping pills), a **Club** filter listing the clubs in the current view (joined / favorites grouped in *My clubs*), a **Type** filter and, in *My clubs*, an **Audience** switch (All / Public / Members only); *Clear filters*; each card's club name opens that club's Announcements tab; filters are kept in the URL |
+| `/pages/notifications.html` | Logged in | **Notifications**: all / unread, open one (marks it read), **Mark all as read**; the header bell shows the unread count |
 | `/pages/profile.html` (`?id=…` for others) | Logged in | **Student profile**: photo, name, major · college · department, bio, LinkedIn / X, clubs with roles, their club posts; on your own: **Edit profile** form, photo upload, private favorites list and email |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
@@ -951,6 +965,6 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 **Verification at the end of Sprint 6:**
 - `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.
 - `pytest tests_e2e`: one complete lifecycle across all six running services.
-- `python -m scripts.build_postman --check`: all 63 Postman requests.
+- `python -m scripts.build_postman --check`: all 74 Postman requests.
 - `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors.
 - Every user role's main flows clicked through in a real browser (Microsoft Edge), at desktop and phone widths, with no script errors.
