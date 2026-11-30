@@ -36,6 +36,7 @@
       <!-- Tabs -->
       <div role="tablist" aria-label="Club management" class="flex gap-1 overflow-x-auto border-b border-slate-200">
         <button role="tab" id="tab-applications" aria-controls="panel-applications" aria-selected="true" data-tab="applications" class="whitespace-nowrap border-b-2 border-brand-600 px-4 py-2 text-sm font-medium text-brand-700">Applications <span id="pending-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
+        <button role="tab" id="tab-committees" aria-controls="panel-committees" aria-selected="false" data-tab="committees" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Committees</button>
         <button role="tab" id="tab-members" data-president-only aria-controls="panel-members" aria-selected="false" data-tab="members" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Members</button>
         <button role="tab" id="tab-profile" data-president-only aria-controls="panel-profile" aria-selected="false" data-tab="profile" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Profile</button>
       </div>
@@ -53,6 +54,39 @@
           </select>
         </div>
         <ul id="applications" class="mt-3 space-y-3"></ul>
+      </section>
+
+      <!-- Committees -->
+      <section id="panel-committees" role="tabpanel" aria-labelledby="tab-committees" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-semibold">Committees</h2>
+            <p id="committees-intro" class="text-sm text-slate-600"></p>
+          </div>
+          <a id="chat-groups-link" class="inline-flex items-center gap-1.5 rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">Open chat groups</a>
+        </div>
+
+        <form id="committee-form" class="mt-4 hidden rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm" novalidate>
+          <h3 class="font-medium">New committee</h3>
+          <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_1.5fr_1fr_auto] sm:items-end">
+            <div>
+              <label for="committee-name" class="block text-sm font-medium">Name</label>
+              <input id="committee-name" required minlength="2" maxlength="80" placeholder="e.g. Media" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+            </div>
+            <div>
+              <label for="committee-description" class="block text-sm font-medium">Description <span class="font-normal text-slate-500">(optional)</span></label>
+              <input id="committee-description" maxlength="300" placeholder="What the committee works on" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+            </div>
+            <div>
+              <label for="committee-leader" class="block text-sm font-medium">Leader</label>
+              <select id="committee-leader" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+            </div>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Add committee</button>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">Each committee gets its own chat group for its members, its leader and the president. Leaders must have the Committee Leader role (Members tab).</p>
+        </form>
+
+        <ul id="committees" class="mt-4 grid gap-4 lg:grid-cols-2"></ul>
       </section>
 
       <!-- Members -->
@@ -204,7 +238,7 @@
         tabs = allTabs.filter((t) => !t.hidden);
         document.getElementById("page-scope").textContent = manage
           ? "Profile, membership applications and members."
-          : "Review membership applications as a Committee Leader.";
+          : "Review membership applications and run your committees as a Committee Leader.";
         const current = allTabs.find((t) => t.getAttribute("aria-selected") === "true");
         if (!current || current.hidden) showTab("applications");
       }
@@ -317,7 +351,159 @@
           await api.put("club", `/clubs/${clubId()}/members/${btn.dataset.user}/role`, { club_role: btn.dataset.role });
           showAlert(alertBox, btn.dataset.role === "committee_leader"
             ? `${btn.dataset.name} is now a Committee Leader.` : `${btn.dataset.name} is now a regular member.`, "success");
-          await loadMembers();
+          await Promise.all([loadMembers(), loadCommittees()]);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      // ---------------------------------------------------------- committees
+      let committeeLeaders = [];  // members with the Committee Leader role (president/admin only)
+
+      function leaderOptions(selectedId) {
+        return `<option value="">No leader yet</option>` + committeeLeaders.map((m) =>
+          `<option value="${m.user.id}" ${m.user.id === selectedId ? "selected" : ""}>${escapeHtml(m.user.full_name)}</option>`).join("");
+      }
+
+      function committeeCard(c, people) {
+        const manageMembers = c.can_manage_members;
+        const memberRows = people.map((m) => `
+          <li class="flex items-center gap-2 py-1.5">
+            <a href="${profileHref(m.id)}" class="min-w-0 flex-1 truncate text-sm hover:underline">${escapeHtml(m.full_name)}</a>
+            ${m.is_leader ? '<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Leader</span>'
+              : m.club_role === "president" ? '<span class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">President</span>' : ""}
+            ${manageMembers && !m.is_leader ? `<button type="button" data-remove-member="${m.id}" data-committee="${c.id}" data-name="${escapeHtml(m.full_name)}" class="rounded-lg px-2 py-0.5 text-xs text-red-700 hover:bg-red-50">Remove</button>` : ""}
+          </li>`).join("");
+        return `
+          <li class="flex flex-col rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" data-committee-card="${c.id}">
+            <div class="flex items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <h3 class="font-semibold">${escapeHtml(c.name)}</h3>
+                ${c.description ? `<p class="text-sm text-slate-600">${escapeHtml(c.description)}</p>` : ""}
+                <p class="mt-1 text-xs text-slate-500">${c.member_count} member${c.member_count === 1 ? "" : "s"}${c.leader ? ` · led by ${escapeHtml(c.leader.full_name)}` : " · no leader yet"}</p>
+              </div>
+              ${c.channel_id ? `<a href="/pages/messages.html?club=${c.club_id}&channel=${c.channel_id}" class="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1 text-sm font-medium hover:bg-slate-100">Chat</a>` : ""}
+            </div>
+            ${c.can_manage ? `
+              <details class="mt-3 rounded-xl bg-slate-50 p-3">
+                <summary class="cursor-pointer text-sm font-medium text-brand-700">Edit committee</summary>
+                <form data-edit-committee="${c.id}" class="mt-3 space-y-2" novalidate>
+                  <label class="block text-sm font-medium">Name
+                    <input name="name" value="${escapeHtml(c.name)}" required minlength="2" maxlength="80" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-1.5 font-normal" /></label>
+                  <label class="block text-sm font-medium">Description
+                    <input name="description" value="${escapeHtml(c.description)}" maxlength="300" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-1.5 font-normal" /></label>
+                  <label class="block text-sm font-medium">Leader
+                    <select name="leader" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-1.5 font-normal">${leaderOptions(c.leader?.id ?? null)}</select></label>
+                  <div class="flex flex-wrap justify-between gap-2 pt-1">
+                    <button type="button" data-delete-committee="${c.id}" data-name="${escapeHtml(c.name)}" class="rounded-lg px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">Delete committee</button>
+                    <button class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Save</button>
+                  </div>
+                </form>
+              </details>` : ""}
+            <h4 class="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">People</h4>
+            <ul class="mt-1 divide-y divide-slate-100">${memberRows || '<li class="py-1.5 text-sm text-slate-500">Nobody yet.</li>'}</ul>
+            ${manageMembers ? `
+              <form data-add-member="${c.id}" class="mt-auto flex gap-2 pt-3">
+                <label for="add-${c.id}" class="sr-only">Add a member to ${escapeHtml(c.name)}</label>
+                <select id="add-${c.id}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm"><option value="">Loading members…</option></select>
+                <button class="shrink-0 rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">Add</button>
+              </form>` : ""}
+          </li>`;
+      }
+
+      async function fillCandidates(committeeId) {
+        const sel = document.getElementById(`add-${committeeId}`);
+        if (!sel) return;
+        try {
+          const people = await api.get("club", `/clubs/${clubId()}/committees/${committeeId}/candidates`);
+          sel.innerHTML = people.length
+            ? `<option value="">Choose a club member…</option>` + people.map((p) =>
+                `<option value="${p.id}">${escapeHtml(p.full_name)}${p.club_role !== "member" ? ` (${ROLE_LABELS[p.club_role]})` : ""}</option>`).join("")
+            : `<option value="">Every club member is in it</option>`;
+        } catch {
+          sel.innerHTML = `<option value="">Couldn't load members</option>`;
+        }
+      }
+
+      async function loadCommittees() {
+        const list = document.getElementById("committees");
+        const manage = canManage();
+        document.getElementById("committee-form").classList.toggle("hidden", !manage);
+        document.getElementById("chat-groups-link").href = `/pages/messages.html?club=${clubId()}`;
+        document.getElementById("committees-intro").textContent = manage
+          ? "Set up the club's committees, choose their leaders and members. Each one has its own chat group."
+          : "You can add and remove members of the committees you lead.";
+        try {
+          if (manage) {
+            committeeLeaders = (await api.get("club", `/clubs/${clubId()}/members`)).filter((m) => m.club_role === "committee_leader");
+            document.getElementById("committee-leader").innerHTML = leaderOptions(null);
+          }
+          const committees = await api.get("club", `/clubs/${clubId()}/committees`);
+          const people = await Promise.all(committees.map((c) => api.get("club", `/clubs/${clubId()}/committees/${c.id}/members`)));
+          list.innerHTML = committees.length
+            ? committees.map((c, i) => committeeCard(c, people[i])).join("")
+            : `<li class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 lg:col-span-2">No committees yet.${manage ? " Add the first one above." : ""}</li>`;
+          committees.filter((c) => c.can_manage_members).forEach((c) => fillCandidates(c.id));
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("committee-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("committee-name").value.trim();
+        if (name.length < 2) return showAlert(alertBox, "Give the committee a name (at least 2 characters).");
+        const leader = Number(document.getElementById("committee-leader").value) || null;
+        try {
+          await api.post("club", `/clubs/${clubId()}/committees`, {
+            name, description: document.getElementById("committee-description").value.trim(), leader_user_id: leader,
+          });
+          e.target.reset();
+          showAlert(alertBox, `The ${name} committee and its chat group were created.`, "success");
+          await loadCommittees();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      const committeesEl = document.getElementById("committees");
+      committeesEl.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        try {
+          if (form.dataset.addMember) {
+            const sel = form.querySelector("select");
+            if (!sel.value) return;
+            const name = sel.selectedOptions[0].textContent;
+            await api.post("club", `/clubs/${clubId()}/committees/${form.dataset.addMember}/members`, { user_id: Number(sel.value) });
+            showAlert(alertBox, `${name} was added to the committee.`, "success");
+          } else if (form.dataset.editCommittee) {
+            await api.patch("club", `/clubs/${clubId()}/committees/${form.dataset.editCommittee}`, {
+              name: form.elements.name.value.trim(),
+              description: form.elements.description.value.trim(),
+              leader_user_id: Number(form.elements.leader.value) || null,
+            });
+            showAlert(alertBox, "Committee saved.", "success");
+          } else return;
+          await loadCommittees();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+      committeesEl.addEventListener("click", async (e) => {
+        const remove = e.target.closest("[data-remove-member]");
+        const del = e.target.closest("[data-delete-committee]");
+        try {
+          if (remove) {
+            if (!confirm(`Remove ${remove.dataset.name} from this committee? They lose access to its chat group.`)) return;
+            await api.del("club", `/clubs/${clubId()}/committees/${remove.dataset.committee}/members/${remove.dataset.removeMember}`);
+            showAlert(alertBox, `${remove.dataset.name} was removed from the committee.`, "success");
+          } else if (del) {
+            if (!confirm(`Delete the ${del.dataset.name} committee? Its chat group and all its messages are deleted too.`)) return;
+            await api.del("club", `/clubs/${clubId()}/committees/${del.dataset.deleteCommittee}`);
+            showAlert(alertBox, `The ${del.dataset.name} committee was deleted.`, "success");
+          } else return;
+          await loadCommittees();
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -491,7 +677,7 @@
           applyRoleToTabs();
           club = await api.get("club", `/clubs/${clubId()}`);
           renderProfile();
-          await Promise.all([loadApplications(), canManage() ? loadMembers() : null]);
+          await Promise.all([loadApplications(), canManage() ? loadMembers() : null, loadCommittees()]);
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -514,7 +700,7 @@
           }
           clubRoles = new Map(clubs.map((c) => [c.id, c.role]));
           if (!clubs.length) return document.getElementById("no-clubs").classList.remove("hidden");
-          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.role === "committee_leader" ? " (applications)" : ""}</option>`).join("");
+          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.role === "committee_leader" ? " (committee leader)" : ""}</option>`).join("");
           if (clubs.some((c) => String(c.id) === params.get("club_id"))) select.value = params.get("club_id");
           document.getElementById("workspace").classList.remove("hidden");
           let saved = null;

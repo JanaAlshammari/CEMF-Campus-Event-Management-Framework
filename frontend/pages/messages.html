@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Messages · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-6">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Messages</h1>
+        <p id="subtitle" class="text-slate-600">Chat groups of your clubs: everyone in the club, your committees and, for leaders, the leadership group.</p>
+      </div>
+    </div>
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+
+    <div id="chat-shell" class="mt-4 grid h-[calc(100vh-13rem)] min-h-[30rem] overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm md:grid-cols-[19rem_1fr]">
+      <!-- Channel list -->
+      <nav id="channel-pane" aria-label="Chat groups" class="min-h-0 overflow-y-auto border-slate-200 md:border-e">
+        <div id="channel-list" class="py-2"><p class="px-4 py-6 text-sm text-slate-500">Loading…</p></div>
+      </nav>
+
+      <!-- Conversation -->
+      <section id="chat-pane" aria-labelledby="chat-title" class="hidden min-h-0 min-w-0 flex-col md:flex">
+        <div id="chat-empty" class="m-auto max-w-sm p-6 text-center text-sm text-slate-500">
+          Choose a chat group on the left.
+        </div>
+        <div id="chat-view" class="hidden min-h-0 flex-1 flex-col">
+          <header class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+            <button id="back-btn" type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-700 hover:bg-slate-100 md:hidden" aria-label="Back to chat groups">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <span id="chat-icon" class="grid h-10 w-10 shrink-0 place-items-center rounded-xl"></span>
+            <div class="min-w-0 flex-1">
+              <h2 id="chat-title" class="truncate font-semibold"></h2>
+              <p id="chat-subtitle" class="truncate text-xs text-slate-500"></p>
+            </div>
+            <button id="members-btn" type="button" aria-expanded="false" aria-controls="members-panel"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+              <span id="members-count"></span>
+            </button>
+          </header>
+
+          <div class="relative flex min-h-0 flex-1">
+            <div id="messages" class="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite" aria-label="Messages"></div>
+            <aside id="members-panel" class="absolute inset-y-0 end-0 z-10 hidden w-72 max-w-full overflow-y-auto border-s border-slate-200 bg-surface p-4 shadow-lg" aria-label="Members of this group">
+              <div class="flex items-center justify-between">
+                <h3 class="font-semibold">Members</h3>
+                <button id="members-close" type="button" class="rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">Close</button>
+              </div>
+              <ul id="members-list" class="mt-3 space-y-2"></ul>
+            </aside>
+          </div>
+
+          <div class="border-t border-slate-200 p-3">
+            <p id="readonly-note" class="hidden rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600"></p>
+            <form id="composer" class="flex items-end gap-2">
+              <label for="composer-input" class="sr-only">Write a message</label>
+              <textarea id="composer-input" rows="1" maxlength="2000" placeholder="Write a message…"
+                        class="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-slate-300 bg-surface px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200"></textarea>
+              <button id="send-btn" class="rounded-xl bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700 disabled:opacity-50" disabled>Send</button>
+            </form>
+            <p id="composer-hint" class="mt-1 flex justify-between text-xs text-slate-500">
+              <span>Enter to send, Shift+Enter for a new line</span>
+              <span id="char-count" hidden></span>
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const params = new URLSearchParams(location.search);
+      const clubFilter = Number(params.get("club")) || null;  // admins open one club's groups
+      const POLL_MS = 4000;
+      const alertBox = document.getElementById("page-alert");
+      const messagesEl = document.getElementById("messages");
+      const input = document.getElementById("composer-input");
+      const me = cemfAuth.getUser();
+
+      let channels = [];
+      let current = null;        // the open channel
+      let messages = [];         // loaded messages of the open channel, oldest first
+      let hasOlder = false;
+      let editing = null;        // id of the message being edited
+      let pollTimer = null;
+
+      const KIND = {
+        members: ["bg-brand-100 text-brand-700", '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'],
+        committee: ["bg-amber-100 text-amber-800", '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'],
+        leadership: ["bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900", '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>'],
+      };
+      const KIND_LABEL = { members: "Everyone in the club", committee: "Committee", leadership: "President and committee leaders" };
+
+      function icon(kind, size = "h-5 w-5") {
+        const [, path] = KIND[kind];
+        return `<svg class="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+      }
+
+      function timeOf(iso) {
+        return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      }
+
+      function dayLabel(iso) {
+        const d = new Date(iso);
+        const today = new Date();
+        const yesterday = new Date(Date.now() - 864e5);
+        if (d.toDateString() === today.toDateString()) return "Today";
+        if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+        return d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+      }
+
+      // ------------------------------------------------------------ channel list
+
+      function renderChannels() {
+        const list = document.getElementById("channel-list");
+        if (!channels.length) {
+          list.innerHTML = clubFilter
+            ? `<p class="px-4 py-6 text-sm text-slate-500">This club has no chat groups you can open.</p>`
+            : me.role === "admin"
+              ? `<p class="px-4 py-6 text-sm text-slate-500">Administrators open a club's chat groups from the club's page (<em>Chat groups</em> on the About tab).</p>`
+              : `<div class="px-4 py-8 text-center text-sm text-slate-500"><p>You're not in any club yet.</p><a href="/index.html" class="mt-2 inline-block font-medium text-brand-700 hover:underline">Browse clubs</a></div>`;
+          return;
+        }
+        const byClub = new Map();
+        for (const c of channels) {
+          if (!byClub.has(c.club_id)) byClub.set(c.club_id, []);
+          byClub.get(c.club_id).push(c);
+        }
+        list.innerHTML = [...byClub.values()].map((group) => {
+          const club = group[0];
+          return `
+            <div class="px-2 pb-2">
+              <a href="/pages/club.html?id=${club.club_id}" class="flex items-center gap-2 rounded-lg px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500 hover:text-brand-700">
+                <span class="truncate">${escapeHtml(club.club_name)}</span>
+                ${club.club_is_active ? "" : '<span class="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-slate-600">Inactive</span>'}
+              </a>
+              <ul class="space-y-0.5">${group.map(channelRow).join("")}</ul>
+            </div>`;
+        }).join("");
+      }
+
+      function channelRow(c) {
+        const [style] = KIND[c.kind];
+        const selected = current?.id === c.id;
+        const preview = c.last_message
+          ? `${c.last_message.author_name ? `<span class="font-medium">${escapeHtml(c.last_message.author_name.split(" ")[0])}:</span> ` : ""}<bdi>${escapeHtml(c.last_message.body)}</bdi>`
+          : `<span class="italic">No messages yet</span>`;
+        return `
+          <li>
+            <button type="button" data-channel="${c.id}" ${selected ? 'aria-current="true"' : ""}
+                    class="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start ${selected ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-slate-100"}">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg ${style}">${icon(c.kind, "h-4 w-4")}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-baseline gap-2">
+                  <span class="truncate text-sm ${c.unread_count ? "font-semibold" : "font-medium"}">${escapeHtml(c.name)}</span>
+                  ${c.last_message ? `<time class="ms-auto shrink-0 text-[11px] text-slate-500" datetime="${c.last_message.created_at}">${relativeTime(c.last_message.created_at)}</time>` : ""}
+                </span>
+                <span class="flex items-center gap-2">
+                  <span class="block min-w-0 flex-1 truncate text-xs ${c.unread_count ? "text-slate-800" : "text-slate-500"}">${preview}</span>
+                  ${c.unread_count ? `<span class="shrink-0 rounded-full bg-accent px-1.5 text-[11px] font-bold leading-5 text-on-accent">${c.unread_count > 99 ? "99+" : c.unread_count}<span class="sr-only"> unread</span></span>` : ""}
+                </span>
+              </span>
+            </button>
+          </li>`;
+      }
+
+      async function loadChannels() {
+        try {
+          channels = await api.get("club", `/chat/channels${clubFilter ? `?club_id=${clubFilter}` : ""}`);
+          if (current) {
+            const fresh = channels.find((c) => c.id === current.id);
+            if (!fresh) { closeChannel(); showAlert(alertBox, "You're no longer in that chat group."); }
+            else current = fresh;
+          }
+          renderChannels();
+          if (current) renderHeaderInfo();
+          if (!clubFilter) cemfNotifications.setChat(channels.reduce((n, c) => n + (c.id === current?.id ? 0 : c.unread_count), 0));
+          return true;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+          document.getElementById("channel-list").innerHTML = "";
+          return false;
+        }
+      }
+
+      // ------------------------------------------------------------ open channel
+
+      function setMobilePane(chatOpen) {
+        document.getElementById("channel-pane").classList.toggle("hidden", chatOpen);
+        document.getElementById("channel-pane").classList.toggle("md:block", true);
+        const pane = document.getElementById("chat-pane");
+        pane.classList.toggle("hidden", !chatOpen);
+        pane.classList.toggle("flex", chatOpen);
+      }
+
+      function renderHeaderInfo() {
+        const [style] = KIND[current.kind];
+        const iconEl = document.getElementById("chat-icon");
+        iconEl.className = `grid h-10 w-10 shrink-0 place-items-center rounded-xl ${style}`;
+        iconEl.innerHTML = icon(current.kind);
+        document.getElementById("chat-title").textContent = current.name;
+        document.getElementById("chat-subtitle").textContent = `${current.club_name} · ${current.description || KIND_LABEL[current.kind]}`;
+        document.getElementById("members-count").textContent = `${current.member_count} member${current.member_count === 1 ? "" : "s"}`;
+        document.getElementById("members-btn").setAttribute("aria-label", `Show the ${current.member_count} members`);
+
+        const note = document.getElementById("readonly-note");
+        const form = document.getElementById("composer");
+        note.classList.toggle("hidden", current.can_post);
+        form.classList.toggle("hidden", !current.can_post);
+        document.getElementById("composer-hint").classList.toggle("hidden", !current.can_post);
+        note.textContent = !current.club_is_active
+          ? "This club is inactive, so its chat groups are read-only."
+          : "Administrators can read and moderate club chat groups, but not post in them.";
+      }
+
+      async function openChannel(id, { push = true } = {}) {
+        const channel = channels.find((c) => c.id === id);
+        if (!channel) return;
+        current = channel;
+        messages = [];
+        editing = null;
+        document.getElementById("chat-empty").classList.add("hidden");
+        const view = document.getElementById("chat-view");
+        view.classList.remove("hidden");
+        view.classList.add("flex");
+        closeMembers();
+        renderHeaderInfo();
+        renderChannels();
+        setMobilePane(true);
+        messagesEl.innerHTML = `<p class="py-10 text-center text-sm text-slate-500">Loading messages…</p>`;
+        if (push) {
+          const q = new URLSearchParams(location.search);
+          q.set("channel", id);
+          history.replaceState(null, "", `?${q}`);
+        }
+        document.title = `${channel.name} · Messages · CEMF`;
+        await loadLatest({ scroll: "bottom" });
+        if (current?.can_post && window.matchMedia("(min-width: 768px)").matches) input.focus();
+      }
+
+      function closeChannel() {
+        current = null;
+        messages = [];
+        document.getElementById("chat-view").classList.add("hidden");
+        document.getElementById("chat-view").classList.remove("flex");
+        document.getElementById("chat-empty").classList.remove("hidden");
+        setMobilePane(false);
+        const q = new URLSearchParams(location.search);
+        q.delete("channel");
+        history.replaceState(null, "", q.size ? `?${q}` : location.pathname);
+        document.title = "Messages · CEMF";
+        renderChannels();
+      }
+
+      // ------------------------------------------------------------ messages
+
+      function nearBottom() {
+        return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+      }
+
+      function messageHtml(m, prev) {
+        const mine = m.is_mine;
+        const sameAuthor = prev && prev.author?.id === m.author?.id
+          && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60000
+          && dayLabel(prev.created_at) === dayLabel(m.created_at);
+        const role = m.author?.club_role && m.author.club_role !== "member"
+          ? `<span class="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700">${CLUB_ROLE_LABELS[m.author.club_role]}</span>` : "";
+        const name = m.author
+          ? `<a href="${profileHref(m.author.id)}" class="font-semibold hover:underline">${escapeHtml(m.author.full_name)}</a>`
+          : `<span class="font-semibold text-slate-500">Former member</span>`;
+        const meta = sameAuthor ? "" : `
+          <div class="mb-0.5 flex items-center gap-1.5 text-xs ${mine ? "justify-end" : ""}">
+            ${mine ? "" : name}${mine ? "" : role}
+            <time class="text-slate-500" datetime="${m.created_at}" title="${escapeHtml(formatDateTime(m.created_at))}">${timeOf(m.created_at)}</time>
+          </div>`;
+        const actions = (m.can_edit || m.can_delete) ? `
+          <div class="flex shrink-0 gap-0.5 self-center opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+            ${m.can_edit ? `<button type="button" data-edit="${m.id}" class="rounded px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100">Edit</button>` : ""}
+            ${m.can_delete ? `<button type="button" data-delete="${m.id}" class="rounded px-1.5 py-0.5 text-xs text-red-700 hover:bg-red-50">Delete</button>` : ""}
+          </div>` : "";
+        const body = editing === m.id
+          ? `<form data-edit-form="${m.id}" class="w-full min-w-[16rem] space-y-2">
+               <label for="edit-${m.id}" class="sr-only">Edit message</label>
+               <textarea id="edit-${m.id}" rows="3" maxlength="2000" class="w-full rounded-lg border border-slate-300 bg-surface px-2 py-1.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200">${escapeHtml(m.body)}</textarea>
+               <div class="flex justify-end gap-2">
+                 <button type="button" data-cancel-edit class="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                 <button class="rounded-lg bg-brand-600 px-3 py-1 text-xs font-medium text-on-brand hover:bg-brand-700">Save</button>
+               </div>
+             </form>`
+          : `<div class="whitespace-pre-wrap break-words">${escapeHtml(m.body)}</div>${m.edited_at ? `<div class="mt-0.5 text-[10px] ${mine ? "text-on-brand/70" : "text-slate-500"}" title="Edited ${escapeHtml(formatDateTime(m.edited_at))}">edited</div>` : ""}`;
+        const bubble = mine
+          ? "bg-brand-600 text-on-brand rounded-2xl rounded-ee-md"
+          : "bg-slate-100 text-slate-900 rounded-2xl rounded-es-md";
+        return `
+          <div id="msg-${m.id}" class="group ${sameAuthor ? "mt-1" : "mt-3"} flex flex-col ${mine ? "items-end" : "items-start"}">
+            ${meta}
+            <div class="flex max-w-[85%] items-start gap-1 ${mine ? "flex-row-reverse" : ""}">
+              <div class="${editing === m.id ? "w-full rounded-2xl bg-surface p-1" : bubble + " px-3 py-2 text-sm"}">${body}</div>
+              ${editing === m.id ? "" : actions}
+            </div>
+          </div>`;
+      }
+
+      function renderMessages({ scroll } = {}) {
+        const stick = scroll === "bottom" || nearBottom();
+        const oldHeight = messagesEl.scrollHeight;
+        const oldTop = messagesEl.scrollTop;
+        let html = hasOlder
+          ? `<div class="flex justify-center"><button id="older-btn" type="button" class="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium hover:bg-slate-100">Load older messages</button></div>`
+          : messages.length ? `<p class="pb-2 text-center text-xs text-slate-500">This is the start of ${escapeHtml(current.name)}.</p>` : "";
+        if (!messages.length) {
+          html += `<div class="py-16 text-center text-sm text-slate-500"><p class="font-medium text-slate-700">No messages yet</p><p class="mt-1">${current.can_post ? "Say hello to the group." : "Nothing has been posted here."}</p></div>`;
+        }
+        let lastDay = null;
+        messages.forEach((m, i) => {
+          const day = dayLabel(m.created_at);
+          if (day !== lastDay) {
+            html += `<div class="my-3 flex items-center gap-3 text-xs text-slate-500" role="separator"><span class="h-px flex-1 bg-slate-200"></span>${day}<span class="h-px flex-1 bg-slate-200"></span></div>`;
+            lastDay = day;
+          }
+          html += messageHtml(m, i && dayLabel(messages[i - 1].created_at) === day ? messages[i - 1] : null);
+        });
+        messagesEl.innerHTML = html;
+        if (scroll === "keep") messagesEl.scrollTop = messagesEl.scrollHeight - oldHeight + oldTop;
+        else if (stick) messagesEl.scrollTop = messagesEl.scrollHeight;
+        else messagesEl.scrollTop = oldTop;
+      }
+
+      // Reload the newest page and merge it with the older messages already loaded, so
+      // new, edited and deleted messages all show up.
+      async function loadLatest({ scroll } = {}) {
+        if (!current) return;
+        const channelId = current.id;
+        try {
+          const page = await api.get("club", `/chat/channels/${channelId}/messages?limit=50`);
+          if (current?.id !== channelId) return;
+          const first = page.items[0]?.id;
+          const lastKnown = messages.at(-1)?.id ?? 0;
+          const gap = page.has_more && first > lastKnown && messages.length;  // 50+ new ones
+          const older = first && !gap ? messages.filter((m) => m.id < first) : [];
+          const before = JSON.stringify(messages);
+          messages = older.concat(page.items);
+          if (!older.length) hasOlder = page.has_more;
+          if (editing && !messages.some((m) => m.id === editing)) editing = null;
+          if (editing && scroll !== "bottom") return;  // don't wipe a half-written edit
+          if (scroll || JSON.stringify(messages) !== before) renderMessages({ scroll });
+          const newest = messages.at(-1);
+          if (newest && newest.id > lastKnown && !document.hidden) markRead(newest.id);
+        } catch (err) {
+          if (err.status === 403 || err.status === 404) {
+            closeChannel();
+            showAlert(alertBox, "You're no longer in that chat group.");
+            loadChannels();
+          }
+        }
+      }
+
+      async function loadOlder() {
+        if (!messages.length) return;
+        try {
+          const page = await api.get("club", `/chat/channels/${current.id}/messages?limit=50&before_id=${messages[0].id}`);
+          messages = page.items.concat(messages);
+          hasOlder = page.has_more;
+          renderMessages({ scroll: "keep" });
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function markRead(messageId) {
+        try {
+          await api.post("club", `/chat/channels/${current.id}/read`, { message_id: messageId });
+          const c = channels.find((x) => x.id === current?.id);
+          if (c && c.unread_count) {
+            c.unread_count = 0;
+            renderChannels();
+          }
+          cemfNotifications.refresh();
+        } catch { /* the badge will catch up */ }
+      }
+
+      // ------------------------------------------------------------ composer
+
+      function autosize() {
+        input.style.height = "auto";
+        input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+        const len = input.value.length;
+        const counter = document.getElementById("char-count");
+        counter.hidden = len < 1800;
+        counter.textContent = `${len} / 2000`;
+        document.getElementById("send-btn").disabled = !input.value.trim();
+      }
+      input.addEventListener("input", autosize);
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          document.getElementById("composer").requestSubmit();
+        }
+      });
+
+      document.getElementById("composer").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const body = input.value.trim();
+        if (!body || !current) return;
+        const btn = document.getElementById("send-btn");
+        btn.disabled = true;
+        try {
+          const m = await api.post("club", `/chat/channels/${current.id}/messages`, { body });
+          input.value = "";
+          autosize();
+          if (!messages.some((x) => x.id === m.id)) messages.push(m);
+          renderMessages({ scroll: "bottom" });
+          const c = channels.find((x) => x.id === current.id);
+          if (c) { c.last_message = { author_name: me.full_name, body: m.body, created_at: m.created_at }; renderChannels(); }
+        } catch (err) {
+          showAlert(alertBox, err.message);
+          if (err.status === 403 || err.reason === "club_inactive") loadChannels();
+        } finally {
+          autosize();
+          input.focus();
+        }
+      });
+
+      // ------------------------------------------------------------ edit / delete
+
+      messagesEl.addEventListener("click", async (e) => {
+        if (e.target.id === "older-btn") return loadOlder();
+        const edit = e.target.closest("[data-edit]");
+        if (edit) {
+          editing = Number(edit.dataset.edit);
+          renderMessages();
+          const field = document.getElementById(`edit-${editing}`);
+          field?.focus();
+          field?.setSelectionRange(field.value.length, field.value.length);
+          return;
+        }
+        if (e.target.closest("[data-cancel-edit]")) {
+          editing = null;
+          return renderMessages();
+        }
+        const del = e.target.closest("[data-delete]");
+        if (del) {
+          const m = messages.find((x) => x.id === Number(del.dataset.delete));
+          const whose = m?.is_mine ? "your message" : `this message by ${m?.author?.full_name ?? "a former member"}`;
+          if (!confirm(`Delete ${whose}? This can't be undone.`)) return;
+          try {
+            await api.del("club", `/chat/messages/${del.dataset.delete}`);
+            messages = messages.filter((x) => x.id !== Number(del.dataset.delete));
+            renderMessages();
+            loadChannels();
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          }
+        }
+      });
+
+      messagesEl.addEventListener("submit", async (e) => {
+        const form = e.target.closest("[data-edit-form]");
+        if (!form) return;
+        e.preventDefault();
+        const id = Number(form.dataset.editForm);
+        const body = form.querySelector("textarea").value.trim();
+        if (!body) return showAlert(alertBox, "A message can't be empty. Delete it instead.");
+        try {
+          const updated = await api.patch("club", `/chat/messages/${id}`, { body });
+          messages = messages.map((x) => (x.id === id ? updated : x));
+          editing = null;
+          renderMessages();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      messagesEl.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && editing) {
+          editing = null;
+          renderMessages();
+        }
+      });
+
+      // ------------------------------------------------------------ members panel
+
+      function closeMembers() {
+        document.getElementById("members-panel").classList.add("hidden");
+        document.getElementById("members-btn").setAttribute("aria-expanded", "false");
+      }
+
+      document.getElementById("members-btn").addEventListener("click", async () => {
+        const panel = document.getElementById("members-panel");
+        if (!panel.classList.contains("hidden")) return closeMembers();
+        panel.classList.remove("hidden");
+        document.getElementById("members-btn").setAttribute("aria-expanded", "true");
+        const list = document.getElementById("members-list");
+        list.innerHTML = `<li class="text-sm text-slate-500">Loading…</li>`;
+        try {
+          const people = await api.get("club", `/chat/channels/${current.id}/members`);
+          list.innerHTML = people.map((p) => `
+            <li class="flex items-center gap-2">
+              ${avatarHtml(p, "h-8 w-8 text-sm")}
+              <a href="${profileHref(p.id)}" class="min-w-0 flex-1 truncate text-sm font-medium hover:underline">${escapeHtml(p.full_name)}</a>
+              ${p.is_committee_leader ? '<span class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Leads it</span>'
+                : p.club_role !== "member" ? `<span class="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700">${CLUB_ROLE_LABELS[p.club_role]}</span>` : ""}
+            </li>`).join("") || `<li class="text-sm text-slate-500">No members.</li>`;
+        } catch (err) {
+          list.innerHTML = `<li class="text-sm text-red-700">${escapeHtml(err.message)}</li>`;
+        }
+      });
+      document.getElementById("members-close").addEventListener("click", closeMembers);
+
+      // ------------------------------------------------------------ wiring
+
+      document.getElementById("channel-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-channel]");
+        if (btn) openChannel(Number(btn.dataset.channel));
+      });
+      document.getElementById("back-btn").addEventListener("click", closeChannel);
+
+      // New messages every few seconds while the page is visible; the channel list
+      // (unread counts, previews) every few polls.
+      let ticks = 0;
+      function startPolling() {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(() => {
+          if (document.hidden) return;
+          loadLatest();
+          if (++ticks % 4 === 0) loadChannels();
+        }, POLL_MS);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) { loadLatest(); loadChannels(); }
+      });
+
+      (async () => {
+        if (!(await loadChannels())) return;
+        if (clubFilter && channels.length) {
+          document.getElementById("subtitle").textContent = `Chat groups of ${channels[0].club_name}.`;
+        }
+        const wanted = Number(params.get("channel"));
+        if (wanted && channels.some((c) => c.id === wanted)) await openChannel(wanted, { push: false });
+        else if (wanted) showAlert(alertBox, "You can't open that chat group: you're not one of its members.");
+        else if (channels.length && window.matchMedia("(min-width: 768px)").matches) await openChannel(channels[0].id);
+        startPolling();
+      })();
+    }
+  </script>
+</body>
+</html>

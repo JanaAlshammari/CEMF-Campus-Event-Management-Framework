@@ -150,6 +150,21 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
     notes = api.call("leader", "GET", "club", "/notifications?limit=5")["items"]
     assert any(n["kind"] == "application_accepted" and n["club_id"] == club["id"] for n in notes)
 
+    # club chat groups: the leader is in Club members and Leadership; a non-member is in none
+    groups = api.call("leader", "GET", "club", f"/chat/channels?club_id={club['id']}")
+    assert [g["kind"] for g in groups] == ["members", "leadership"]
+    api.call(
+        "leader",
+        "POST",
+        "club",
+        f"/chat/channels/{groups[1]['id']}/messages",
+        expect=201,
+        json={"body": "Hello leaders"},
+    )
+    api.call("alice", "GET", "club", f"/chat/channels/{groups[1]['id']}/messages", expect=403)
+    unread = api.call("president", "GET", "club", "/chat/unread-count")
+    assert unread["unread_count"] >= 1
+
     # --- Event Management + Resources: short real event with a booked resource ------
     start = datetime.now(timezone.utc) + timedelta(seconds=50)
     end = start + timedelta(seconds=40)

@@ -37,6 +37,7 @@ from services.club_service.services.access import (
     require_club_permission,
 )
 from services.club_service.services.clubs import ensure_college_exists
+from services.club_service.services.committees import release_leadership
 from services.club_service.services.notifications import add_notifications
 from services.club_service.services.profiles import logo_url
 from shared.database import utcnow
@@ -301,6 +302,8 @@ def set_member_role(
     if membership.club_role != ClubRole(club_role):
         membership.club_role = ClubRole(club_role)
         membership.role_since = utcnow()
+        if membership.club_role != ClubRole.COMMITTEE_LEADER:
+            release_leadership(db, club_id, user_id)  # they no longer lead their committees
     db.commit()
     return _load(db, membership.id)
 

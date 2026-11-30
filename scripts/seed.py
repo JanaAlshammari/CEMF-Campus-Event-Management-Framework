@@ -19,12 +19,17 @@ from services.club_service.database import db as club_db
 from services.club_service.models import (
     AnnouncementAudience,
     AnnouncementKind,
+    ChannelKind,
+    ChatChannel,
+    ChatMessage,
     Club,
     ClubAnnouncement,
     ClubFavorite,
     ClubPost,
     ClubRole,
     College,
+    Committee,
+    CommitteeMember,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -322,6 +327,71 @@ def seed_posts(db: Session, users: dict[str, User], clubs: dict[str, Club]) -> i
     return added
 
 
+# (name, description, leader key or None, member keys)
+DEMO_COMMITTEES: list[tuple[str, str, str | None, list[str]]] = [
+    ("Media", "Posters, social media and event photos", "leader", ["member"]),
+    ("Events", "Plans workshops, talks and the hackathon", None, []),
+]
+
+# (channel: "members", "leadership" or a committee name, author key, text, minutes ago)
+DEMO_CHAT: list[tuple[str, str, str, int]] = [
+    ("members", "president", "Welcome to the club chat! Introduce yourselves here.", 600),
+    ("members", "member", "Hi everyone, I'm Fahad, second-year CS.", 590),
+    ("members", "leader", "أهلًا بالجميع! لا تنسون ورشة بايثون الأسبوع الجاي.", 300),
+    ("Media", "leader", "Can someone design the poster for the Python workshop?", 240),
+    ("Media", "member", "I'll do it. I'll share a draft tomorrow.", 230),
+    ("leadership", "president", "Let's agree on the hackathon budget before Thursday.", 120),
+    ("leadership", "leader", "Sure, I'll bring the numbers from last year.", 95),
+]
+
+
+def seed_chat(db: Session, users: dict[str, User], club: Club) -> int:
+    """Demo committees with their chat groups and a few messages, once per database."""
+    if db.scalar(select(Committee.id).where(Committee.club_id == club.id)):
+        return 0
+    channels: dict[str, ChatChannel] = {}
+    for kind in (ChannelKind.MEMBERS, ChannelKind.LEADERSHIP):
+        channel = db.scalar(
+            select(ChatChannel).where(
+                ChatChannel.club_id == club.id,
+                ChatChannel.kind == kind,
+                ChatChannel.committee_id.is_(None),
+            )
+        )
+        if channel is None:
+            channel = ChatChannel(club_id=club.id, kind=kind)
+            db.add(channel)
+        channels[kind.value] = channel
+    for name, description, leader_key, member_keys in DEMO_COMMITTEES:
+        committee = Committee(
+            club_id=club.id,
+            name=name,
+            description=description,
+            leader_user_id=users[leader_key].id if leader_key else None,
+        )
+        db.add(committee)
+        db.flush()
+        for key in member_keys:
+            db.add(CommitteeMember(committee_id=committee.id, user_id=users[key].id))
+        channels[name] = ChatChannel(
+            club_id=club.id, kind=ChannelKind.COMMITTEE, committee_id=committee.id
+        )
+        db.add(channels[name])
+    db.flush()
+    for channel_key, author_key, body, minutes in DEMO_CHAT:
+        when = utcnow() - timedelta(minutes=minutes)
+        db.add(
+            ChatMessage(
+                channel_id=channels[channel_key].id,
+                author_id=users[author_key].id,
+                body=body,
+                created_at=when,
+                updated_at=when,
+            )
+        )
+    return len(DEMO_CHAT)
+
+
 def ensure_favorite(db: Session, user: User, club: Club) -> bool:
     """Add the favorite unless it already exists."""
     if db.get(ClubFavorite, (user.id, club.id)) is not None:
@@ -439,6 +509,9 @@ def main() -> int:
 
         posts = seed_posts(db, users, clubs)
         print(f"[{'new' if posts else 'ok '}] club posts  {posts} added")
+
+        chat = seed_chat(db, users, clubs["Computer Science Club"])
+        print(f"[{'new' if chat else 'ok '}] committees and chat groups  {chat} messages added")
 
         db.commit()
         cs_club_id = clubs["Computer Science Club"].id

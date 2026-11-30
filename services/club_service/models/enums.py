@@ -8,6 +8,7 @@ from shared.enums import enum_column_type
 __all__ = [
     "AnnouncementAudience",
     "AnnouncementKind",
+    "ChannelKind",
     "ClubRole",
     "GlobalRole",
     "MembershipStatus",
@@ -47,3 +48,11 @@ class NotificationKind(StrEnum):
     ANNOUNCEMENT = "announcement"
     VOLUNTEER_CALL = "volunteer_call"
     EVENT_PUBLISHED = "event_published"
+
+
+class ChannelKind(StrEnum):
+    """The three kinds of club chat groups."""
+
+    MEMBERS = "members"  # every accepted member of the club
+    COMMITTEE = "committee"  # one committee: its members, its leader and the president
+    LEADERSHIP = "leadership"  # the president and the committee leaders

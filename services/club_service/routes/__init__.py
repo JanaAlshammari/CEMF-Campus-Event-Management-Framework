@@ -3,6 +3,7 @@
 from services.club_service.routes import (
     announcements,
     auth,
+    chat,
     clubs,
     colleges,
     internal,
@@ -21,6 +22,7 @@ ROUTERS = [
     memberships.router,
     posts.router,
     announcements.router,
+    chat.router,
     notifications.router,
     profiles.router,
     internal.router,

@@ -1,7 +1,7 @@
 """Club profiles, search, logos and president assignment."""
 
 from fastapi import UploadFile
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from services.club_service.models import (
     ClubFavorite,
     ClubRole,
     College,
+    Committee,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -300,6 +301,12 @@ def _set_president(db: Session, club: Club, user_id: int) -> None:
         db.add(membership)
     membership.status = MembershipStatus.ACCEPTED
     membership.club_role = ClubRole.PRESIDENT
+    # a committee leader who becomes president no longer leads a committee
+    db.execute(
+        update(Committee)
+        .where(Committee.club_id == club.id, Committee.leader_user_id == user_id)
+        .values(leader_user_id=None)
+    )
     membership.decided_at = membership.decided_at or utcnow()
     membership.role_since = utcnow()
     db.flush()

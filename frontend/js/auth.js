@@ -359,25 +359,36 @@ function announcementCard(a, { showClub = false } = {}) {
     </article>`;
 }
 
-// ---------------------------------------------------------------- notifications (header bell)
+// ---------------------------------------------------------------- header badges (bell + messages)
 
 const cemfNotifications = (() => {
   let unread = null;
+  let chatUnread = null;
   let timer = null;
 
+  function badge(linkId, countId, count, label) {
+    const link = document.getElementById(linkId);
+    const el = document.getElementById(countId);
+    if (!link || !el) return;
+    el.hidden = !count;
+    el.textContent = count > 99 ? "99+" : String(count ?? "");
+    link.setAttribute("aria-label", count ? `${label}, ${count} unread` : label);
+  }
+
   function paint() {
-    const bell = document.getElementById("bell");
-    const badge = document.getElementById("bell-count");
-    if (!bell || !badge) return;
-    badge.hidden = !unread;
-    badge.textContent = unread > 99 ? "99+" : String(unread ?? "");
-    bell.setAttribute("aria-label", unread ? `Notifications, ${unread} unread` : "Notifications");
+    badge("bell", "bell-count", unread, "Notifications");
+    badge("chat-link", "chat-count", chatUnread, "Messages");
   }
 
   async function refresh() {
     if (!cemfAuth.isLoggedIn()) return;
     try {
       unread = (await api.get("club", "/notifications/unread-count")).unread_count;
+      paint();
+    } catch { /* keep the last count */ }
+    if (cemfAuth.getUser()?.role !== "student") return;
+    try {
+      chatUnread = (await api.get("club", "/chat/unread-count")).unread_count;
       paint();
     } catch { /* keep the last count */ }
   }
@@ -390,7 +401,11 @@ const cemfNotifications = (() => {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   }
 
-  return { refresh, start, paint, set(count) { unread = count; paint(); } };
+  return {
+    refresh, start, paint,
+    set(count) { unread = count; paint(); },
+    setChat(count) { chatUnread = count; paint(); },
+  };
 })();
 
 Object.assign(window, {
@@ -455,11 +470,23 @@ function renderHeader() {
       <span id="bell-count" class="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-accent px-1 text-center text-[11px] font-bold leading-5 text-on-accent ring-2 ring-surface" aria-hidden="true" hidden></span>
     </a>` : "";
 
-  const right = themeButton + bell + (user
+  // Club chat groups (students; admins open a club's groups from its page).
+  const chatActive = current === "/pages/messages.html";
+  const chat = user?.role === "student" ? `
+    <a id="chat-link" href="/pages/messages.html" ${chatActive ? 'aria-current="page"' : ""} title="Messages" aria-label="Messages"
+       class="relative grid h-9 w-9 place-items-center rounded-lg ${chatActive ? "bg-accent text-on-accent" : "text-slate-700 hover:bg-slate-100"}">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14.5h4"/></svg>
+      <span id="chat-count" class="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-accent px-1 text-center text-[11px] font-bold leading-5 text-on-accent ring-2 ring-surface" aria-hidden="true" hidden></span>
+    </a>` : "";
+
+  const right = themeButton + chat + bell + (user
     ? `<a href="/pages/profile.html" class="hidden rounded-lg px-1 text-sm text-slate-600 hover:text-slate-900 hover:underline md:inline" title="${escapeHtml(user.full_name)}: open my profile"><span class="hidden 2xl:inline">${escapeHtml(user.full_name)}</span>
          <span class="whitespace-nowrap rounded-full 2xl:ml-1 bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">${roleLabel}</span>
        </a>
-       <button id="logout-btn" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log out</button>`
+       <button id="logout-btn" title="Log out" class="inline-flex h-9 items-center rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-slate-100 2xl:px-3">
+         <svg class="h-5 w-5 2xl:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+         <span class="sr-only 2xl:not-sr-only">Log out</span>
+       </button>`
     : `<a href="/pages/login.html" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Log in</a>
        <a href="/pages/register.html" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Sign up</a>`);
 
@@ -470,7 +497,7 @@ function renderHeader() {
         <img src="/assets/logo-dark.png" alt="CEMF" width="117" height="38" class="hidden h-[38px] w-auto dark:block" />
       </a>
       <div class="order-last -mx-1 flex w-full gap-0.5 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">${nav}</div>
-      <div class="flex items-center gap-2">${right}</div>
+      <div class="flex items-center gap-1 2xl:gap-2">${right}</div>
     </nav>`;
   document.getElementById("logout-btn")?.addEventListener("click", () => cemfAuth.logout());
   cemfNotifications.paint();

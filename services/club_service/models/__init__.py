@@ -1,11 +1,19 @@
 """SQLAlchemy models owned by the Club & Membership service."""
 
 from services.club_service.models.announcement import ClubAnnouncement
+from services.club_service.models.chat import (
+    ChatChannel,
+    ChatMessage,
+    ChatReadState,
+    Committee,
+    CommitteeMember,
+)
 from services.club_service.models.club import Club
 from services.club_service.models.college import College
 from services.club_service.models.enums import (
     AnnouncementAudience,
     AnnouncementKind,
+    ChannelKind,
     ClubRole,
     GlobalRole,
     MembershipStatus,
@@ -20,12 +28,18 @@ from services.club_service.models.user import User
 __all__ = [
     "AnnouncementAudience",
     "AnnouncementKind",
+    "ChannelKind",
+    "ChatChannel",
+    "ChatMessage",
+    "ChatReadState",
     "Club",
     "ClubAnnouncement",
     "ClubFavorite",
     "ClubPost",
     "ClubRole",
     "College",
+    "Committee",
+    "CommitteeMember",
     "GlobalRole",
     "Membership",
     "MembershipStatus",
