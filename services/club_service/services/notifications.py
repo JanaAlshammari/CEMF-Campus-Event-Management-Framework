@@ -8,7 +8,9 @@ through an internal endpoint.
 Who is notified about a club:
 - accepted members of the club, for every announcement and every published event;
 - students who favorited the club, for public announcements and published events
-  (members-only announcements go to members only).
+  (members-only announcements go to members only);
+- the organiser who requested a venue or equipment, and the club's president and vice
+  president, when an admin approves or rejects the request.
 The person who caused the notification never gets it.
 """
 
@@ -27,9 +29,11 @@ from services.club_service.models import (
     User,
 )
 from services.club_service.schemas.announcements import (
+    BookingDecisionNotice,
     EventPublishedNotice,
     NotificationOut,
 )
+from shared.auth import PRESIDENT_ROLES
 from shared.database import utcnow
 from shared.errors import NotFoundError
 
@@ -59,6 +63,41 @@ def club_audience(
         )
     ids.discard(exclude_user_id)
     return ids
+
+
+def notify_booking_decision(db: Session, club_id: int, data: BookingDecisionNotice) -> int:
+    """Tell the requester and the club's president / vice president about a decision."""
+    club = db.get(Club, club_id)
+    if club is None:
+        raise NotFoundError("Club not found")
+    leaders = select(Membership.user_id).where(
+        Membership.club_id == club_id,
+        Membership.status == MembershipStatus.ACCEPTED,
+        Membership.club_role.in_(PRESIDENT_ROLES),
+    )
+    ids = set(
+        db.scalars(
+            select(User.id).where(
+                (User.id == data.booked_by_user_id) | User.id.in_(leaders),
+                User.is_active.is_(True),
+            )
+        ).all()
+    )
+    verb = "approved" if data.approved else "rejected"
+    body = f"{club.name}'s request for {data.resource_name} was {verb}."
+    if data.note:
+        body += f" Note from the administrator: {data.note}"
+    count = add_notifications(
+        db,
+        ids,
+        NotificationKind.BOOKING_APPROVED if data.approved else NotificationKind.BOOKING_REJECTED,
+        f"Booking {verb}: {data.resource_name}",
+        body,
+        f"/pages/resources.html?club={club_id}#requests",
+        club_id,
+    )
+    db.commit()
+    return count
 
 
 def add_notifications(

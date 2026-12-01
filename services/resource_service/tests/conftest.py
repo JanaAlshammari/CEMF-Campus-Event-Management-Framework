@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from services.resource_service.database import db
 from services.resource_service.main import app
 from services.resource_service.models import Resource, ResourceType
+from shared.clients import get_club_gateway
 from shared.testing import prepare_schema, truncate_all
 
 ADMIN_ID = 1
@@ -29,10 +30,34 @@ def clean_tables() -> Iterator[None]:
     truncate_all(db)
 
 
+class FakeClubGateway:
+    """Records the booking-decision notifications sent to the Club service."""
+
+    def __init__(self) -> None:
+        self.decisions: list[dict] = []
+        self.fails = False
+
+    def notify_booking_decision(self, club_id: int, **kwargs) -> int:
+        if self.fails:
+            from shared.errors import ServiceUnavailableError
+
+            raise ServiceUnavailableError("Club service is down")
+        self.decisions.append({"club_id": club_id, **kwargs})
+        return 2
+
+
 @pytest.fixture
-def client() -> TestClient:
+def club_gw() -> FakeClubGateway:
+    """The fake Club gateway used by the app during a test."""
+    return FakeClubGateway()
+
+
+@pytest.fixture
+def client(club_gw: FakeClubGateway) -> Iterator[TestClient]:
     """HTTP client for the Resource service app."""
-    return TestClient(app)
+    app.dependency_overrides[get_club_gateway] = lambda: club_gw
+    yield TestClient(app)
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -53,6 +78,7 @@ def make_resource(session: Session) -> Callable[..., Resource]:
         resource_type: ResourceType = ResourceType.ROOM,
         capacity: int | None = 50,
         is_active: bool = True,
+        quantity: int = 1,
     ) -> Resource:
         counter["n"] += 1
         resource = Resource(
@@ -62,6 +88,7 @@ def make_resource(session: Session) -> Callable[..., Resource]:
             location="Building A",
             capacity=capacity,
             is_active=is_active,
+            quantity=quantity,
         )
         session.add(resource)
         session.commit()
@@ -76,8 +103,16 @@ def at(hours: float) -> datetime:
     return base + timedelta(hours=hours)
 
 
-def booking_body(resource_id: int, start: float, end: float, event_id: int = 100) -> dict:
-    """JSON body for POST /internal/bookings."""
+def booking_body(
+    resource_id: int,
+    start: float,
+    end: float,
+    event_id: int = 100,
+    *,
+    quantity: int = 1,
+    auto_approve: bool = True,
+) -> dict:
+    """JSON body for POST /internal/bookings (approved at once unless `auto_approve=False`)."""
     return {
         "resource_id": resource_id,
         "event_id": event_id,
@@ -85,4 +120,6 @@ def booking_body(resource_id: int, start: float, end: float, event_id: int = 100
         "booked_by_user_id": 5,
         "start_time": at(start).isoformat(),
         "end_time": at(end).isoformat(),
+        "quantity": quantity,
+        "auto_approve": auto_approve,
     }

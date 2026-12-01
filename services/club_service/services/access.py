@@ -2,13 +2,16 @@
 
 Permission matrix (for one club):
 
-=====================  ======  =========  ================  =====
-Permission             Admin   President  Committee Leader  Member
-=====================  ======  =========  ================  =====
-manage events          yes     yes        yes               no
-review applications    yes     yes        yes               no
-manage club / members  yes     yes        no                no
-=====================  ======  =========  ================  =====
+=====================  ======  ======================  ================  =====
+Permission             Admin   President / Vice Pres.  Committee Leader  Member
+=====================  ======  ======================  ================  =====
+manage events          yes     yes                     yes               no
+review applications    yes     yes                     yes               no
+manage club / members  yes     yes                     no                no
+=====================  ======  ======================  ================  =====
+
+The vice president shares the president's permissions; only the president or an
+admin appoints or removes the vice president.
 """
 
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from services.club_service.models import Club, ClubRole, GlobalRole, Membership, MembershipStatus
 from services.club_service.models import User
+from shared.auth import ORGANISER_ROLES, PRESIDENT_ROLES
 from shared.errors import ForbiddenError, NotFoundError
 
 
@@ -49,8 +53,8 @@ class ClubAccess:
 
     @property
     def can_manage_events(self) -> bool:
-        """Admins, presidents and committee leaders can organise events."""
-        return self.is_admin or self.club_role in (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER)
+        """Admins, presidents, vice presidents and committee leaders organise events."""
+        return self.is_admin or self.club_role in ORGANISER_ROLES
 
     @property
     def can_review_applications(self) -> bool:
@@ -59,8 +63,13 @@ class ClubAccess:
 
     @property
     def can_manage_club(self) -> bool:
-        """Admins and presidents can edit the club and manage members."""
-        return self.is_admin or self.club_role == ClubRole.PRESIDENT
+        """Admins, presidents and vice presidents edit the club and manage members."""
+        return self.is_admin or self.club_role in PRESIDENT_ROLES
+
+    @property
+    def is_president(self) -> bool:
+        """The club's president (not the vice president)."""
+        return self.club_role == ClubRole.PRESIDENT
 
     def allows(self, permission: ClubPermission) -> bool:
         """Return True if this access level grants `permission`."""

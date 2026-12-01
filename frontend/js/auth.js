@@ -42,7 +42,7 @@ const cemfAuth = (() => {
     const me = await window.api.get("club", "/auth/me");
     session.user = { ...session.user, ...me, memberships: undefined };
     session.managedClubs = me.memberships
-      .filter((m) => m.status === "accepted" && ["president", "committee_leader"].includes(m.club_role))
+      .filter((m) => m.status === "accepted" && ["president", "vice_president", "committee_leader"].includes(m.club_role))
       .map((m) => ({ club_id: m.club_id, club_name: m.club_name, club_role: m.club_role }));
     writeSession(session);
     return session;
@@ -205,7 +205,9 @@ async function toggleFavorite(button, alertBox) {
 
 // ---------------------------------------------------------------- people & posts
 
-const CLUB_ROLE_LABELS = { president: "President", committee_leader: "Committee Leader", member: "Member" };
+const CLUB_ROLE_LABELS = {
+  president: "President", vice_president: "Vice President", committee_leader: "Committee Leader", member: "Member",
+};
 
 function profileHref(userId) {
   return `/pages/profile.html?id=${userId}`;
@@ -426,6 +428,7 @@ function renderHeader() {
   const clubRoles = cemfAuth.managedClubs().map((c) => c.club_role);
   const roleLabel = user?.role === "admin" ? "Administrator"
     : clubRoles.includes("president") ? "Club President"
+    : clubRoles.includes("vice_president") ? "Vice President"
     : clubRoles.includes("committee_leader") ? "Committee Leader"
     : "Student";
 
@@ -437,7 +440,8 @@ function renderHeader() {
     if (cemfAuth.isAdmin() || cemfAuth.managedClubs().length) {
       links.push(["Manage events", "/pages/manage-events.html"]);
     }
-    // Presidents manage their club; committee leaders review its applications there.
+    // Presidents and vice presidents manage their club; committee leaders review its
+    // applications and run their committees there.
     if (!cemfAuth.isAdmin() && cemfAuth.managedClubs().length) {
       links.push(["Manage club", "/pages/manage-club.html"]);
     }

@@ -8,8 +8,8 @@ join each other's tables.
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Engine, MetaData, create_engine, inspect, text
-from sqlalchemy.schema import AddConstraint, CreateColumn, CreateIndex
+from sqlalchemy import CheckConstraint, DateTime, Engine, MetaData, create_engine, inspect, text
+from sqlalchemy.schema import AddConstraint, CreateColumn, CreateIndex, DropConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from shared.config import get_settings
@@ -43,14 +43,24 @@ class TimestampMixin:
 class ServiceDatabase:
     """Owns the declarative base, engine and sessions for one service schema."""
 
-    def __init__(self, schema: str, extensions: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        schema: str,
+        extensions: tuple[str, ...] = (),
+        replace_constraints: tuple[str, ...] = (),
+    ) -> None:
         """Create a database helper bound to `schema` (engine is created lazily).
 
         `extensions` are PostgreSQL extensions the schema needs (e.g. ``btree_gist``);
         they are created once per database by `create_schema_and_tables`.
+        `replace_constraints` names table constraints (full names, e.g.
+        ``ck_resources_quantity_positive``) that were added or changed after the table
+        was created (e.g. an exclusion constraint's condition); they are
+        dropped and re-created from the model each time.
         """
         self.schema = schema
         self.extensions = extensions
+        self.replace_constraints = replace_constraints
         schema_metadata = MetaData(schema=schema, naming_convention=NAMING_CONVENTION)
 
         class Base(DeclarativeBase):
@@ -117,14 +127,33 @@ class ServiceDatabase:
         Safe to run repeatedly and never deletes data: columns added to a model
         after its table was created are added with ``ALTER TABLE ... ADD COLUMN``
         (new NOT NULL columns must have a ``server_default`` for existing rows).
-        Renamed or removed columns are not handled. Returns the columns added.
+        Indexes added to a model later are created, the CHECK constraints of enum
+        columns are re-created so newly added enum values are accepted, and the
+        constraints named in `replace_constraints` are re-created. Renamed or removed
+        columns are not handled. Returns the columns added.
         """
         with self.engine.begin() as conn:
             for extension in self.extensions:
                 conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{extension}"'))
             conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"'))
         self.Base.metadata.create_all(self.engine)
-        return self._add_missing_columns()
+        added = self._add_missing_columns()
+        self._sync_constraints_and_indexes()
+        return added
+
+    def _sync_constraints_and_indexes(self) -> None:
+        """Bring constraints and indexes of existing tables in line with the models."""
+        with self.engine.begin() as conn:
+            for table in self.Base.metadata.sorted_tables:
+                for constraint in table.constraints:
+                    enum_check = isinstance(constraint, CheckConstraint) and getattr(
+                        constraint, "_type_bound", False
+                    )
+                    if enum_check or constraint.name in self.replace_constraints:
+                        conn.execute(DropConstraint(constraint, if_exists=True))
+                        conn.execute(AddConstraint(constraint))
+                for index in table.indexes:
+                    conn.execute(CreateIndex(index, if_not_exists=True))
 
     def _add_missing_columns(self) -> list[str]:
         """Add model columns that are missing from existing tables."""

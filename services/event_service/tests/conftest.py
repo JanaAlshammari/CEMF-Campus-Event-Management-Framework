@@ -20,7 +20,7 @@ from services.event_service.services.gateways import (
     get_registration_gateway,
     get_resource_gateway,
 )
-from shared.auth import ClubRole
+from shared.auth import ORGANISER_ROLES, PRESIDENT_ROLES, ClubRole
 from shared.database import utcnow
 from shared.errors import AppError, ConflictError, NotFoundError, ServiceUnavailableError
 from shared.schemas import ClubAccessInfo
@@ -76,8 +76,8 @@ class FakeClubGateway:
             club_is_active=self.clubs[club_id],
             membership_status="accepted" if role else None,
             club_role=role,
-            can_manage_events=is_admin or role in (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER),
-            can_manage_club=is_admin or role == ClubRole.PRESIDENT,
+            can_manage_events=is_admin or role in ORGANISER_ROLES,
+            can_manage_club=is_admin or role in PRESIDENT_ROLES,
         )
 
 
@@ -93,17 +93,32 @@ class FakeResourceGateway:
         if self.fail_with is not None:
             raise self.fail_with
 
-    def book(self, event, resource_id, user_id, notes) -> BookingInfo:
-        self.calls.append(("book", event.id, resource_id, event.start_time, event.end_time))
+    def book(
+        self,
+        event,
+        resource_id,
+        user_id,
+        notes,
+        *,
+        quantity=1,
+        start=None,
+        end=None,
+        auto_approve=False,
+    ) -> BookingInfo:
+        start, end = start or event.start_time, end or event.end_time
+        self.calls.append(("book", event.id, resource_id, start, end))
+        self.last_book = {"quantity": quantity, "auto_approve": auto_approve, "user_id": user_id}
         self._maybe_fail()
         booking = BookingInfo(
             id=len(self.bookings) + 1,
             resource_id=resource_id,
             resource_name=f"Resource {resource_id}",
             event_id=event.id,
-            start_time=event.start_time,
-            end_time=event.end_time,
-            status="confirmed",
+            club_id=event.club_id,
+            start_time=start,
+            end_time=end,
+            quantity=quantity,
+            status="confirmed" if auto_approve else "pending",
             notes=notes,
             created_at=utcnow(),
             cancelled_at=None,
@@ -113,6 +128,9 @@ class FakeResourceGateway:
 
     def list_for_event(self, event_id: int) -> list[BookingInfo]:
         return [b for b in self.bookings.values() if b.event_id == event_id]
+
+    def list_for_club(self, club_id: int) -> list[BookingInfo]:
+        return [b for b in self.bookings.values() if b.club_id == club_id]
 
     def cancel(self, event_id: int, booking_id: int) -> BookingInfo:
         self.calls.append(("cancel", event_id, booking_id))
@@ -127,8 +145,16 @@ class FakeResourceGateway:
         self._maybe_fail()
         return 0
 
-    def reschedule(self, event_id: int, start: datetime, end: datetime) -> None:
+    def reschedule(
+        self,
+        event_id: int,
+        start: datetime,
+        end: datetime,
+        previous_start: datetime | None = None,
+        previous_end: datetime | None = None,
+    ) -> None:
         self.calls.append(("reschedule", event_id, start, end))
+        self.reschedule_previous = (previous_start, previous_end)
         self._maybe_fail()
 
 

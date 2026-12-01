@@ -190,7 +190,7 @@
     if (cemfAuth.requireLogin()) {
       const clubId = Number(new URLSearchParams(location.search).get("id"));
       const alertBox = document.getElementById("page-alert");
-      const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader" };
+      const ROLE_LABELS = CLUB_ROLE_LABELS;
       let club = null;
       let roster = [];
       let myMembership = null;

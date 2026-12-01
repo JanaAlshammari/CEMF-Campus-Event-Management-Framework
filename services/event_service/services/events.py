@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from services.event_service.models import Event, EventStatus
 from services.event_service.schemas.events import (
+    DEFAULT_BUFFER,
+    MAX_BUFFER,
     BookingInfo,
+    ClubBookingOut,
+    EventBookingCreate,
     EventCreate,
     EventOut,
     EventUpdate,
@@ -36,7 +40,9 @@ from shared.schemas import ClubAccessInfo
 
 logger = logging.getLogger("cemf.events")
 
-NOT_ORGANISER = "Only the club's President or Committee Leaders can manage its events"
+NOT_ORGANISER = (
+    "Only the club's President, Vice President or Committee Leaders can manage its events"
+)
 
 
 def to_event_out(event: Event) -> EventOut:
@@ -185,8 +191,8 @@ def update_event(
     * Capacity changes go to the Registration service first, which enforces seats
       under its own lock and refuses a capacity below the number already registered
       (409). Only then is the event's own copy saved.
-    * A time change moves all resource bookings with it (all-or-nothing, 409 if a
-      resource is taken at the new time).
+    * A time change moves all resource bookings with it, each keeping its setup and
+      clean-up time (all-or-nothing, 409 if a resource is taken at the new time).
     """
     event = get_event(db, event_id)
     require_organiser(club_gw, user, event.club_id)
@@ -214,7 +220,7 @@ def update_event(
                 setattr(event, field, value)
         event.start_time, event.end_time = new_start, new_end
         if time_changed:
-            resource_gw.reschedule(event.id, new_start, new_end)
+            resource_gw.reschedule(event.id, new_start, new_end, old_start, old_end)
             rescheduled = True
         db.commit()
     except Exception:
@@ -222,7 +228,7 @@ def update_event(
         # compensate the changes already made in other services
         if rescheduled:
             try:
-                resource_gw.reschedule(event.id, old_start, old_end)
+                resource_gw.reschedule(event.id, old_start, old_end, new_start, new_end)
             except AppError:
                 logger.exception("Could not restore bookings of event %s", event.id)
         if capacity_changed:
@@ -315,20 +321,82 @@ def list_event_bookings(
     return resource_gw.list_for_event(event.id)
 
 
+def booking_slot(event: Event, data: EventBookingCreate) -> tuple[datetime, datetime]:
+    """The slot to book: setup + event + clean-up (30 minutes each side by default).
+
+    400 `slot_must_cover_event` if the slot doesn't cover the whole event, and
+    400 `buffer_too_long` for more than 6 hours of setup or clean-up.
+    """
+    start = data.start_time or event.start_time - DEFAULT_BUFFER
+    end = data.end_time or event.end_time + DEFAULT_BUFFER
+    if data.start_time is None and start <= utcnow():
+        start = max(event.start_time, utcnow())  # too late for the default setup time
+    if start > event.start_time or end < event.end_time:
+        raise BadRequestError(
+            "The booked time must cover the whole event: start at or before the event "
+            "starts (setup) and end at or after it ends (clean-up)",
+            reason="slot_must_cover_event",
+        )
+    if event.start_time - start > MAX_BUFFER or end - event.end_time > MAX_BUFFER:
+        raise BadRequestError(
+            "Setup and clean-up can each add at most 6 hours to the event",
+            reason="buffer_too_long",
+        )
+    return start, end
+
+
 def book_resource(
     db: Session,
     club_gw: ClubGateway,
     resource_gw: ResourceGateway,
     user: CurrentUser,
     event_id: int,
-    resource_id: int,
-    notes: str | None,
+    data: EventBookingCreate,
 ) -> BookingInfo:
-    """Organisers book a resource for the event's time window (409 if it's taken)."""
+    """Organisers request a venue or equipment for the event's slot (setup + event +
+    clean-up). The request waits for an admin's approval; an admin's own request is
+    approved at once. 409 if the resource is taken or not enough units are free."""
     event = get_event(db, event_id)
     require_organiser(club_gw, user, event.club_id)
     _ensure_editable(event)
-    return resource_gw.book(event, resource_id, user.id, notes)
+    start, end = booking_slot(event, data)
+    return resource_gw.book(
+        event,
+        data.resource_id,
+        user.id,
+        data.notes,
+        quantity=data.quantity,
+        start=start,
+        end=end,
+        auto_approve=user.is_admin,
+    )
+
+
+def list_club_bookings(
+    db: Session,
+    club_gw: ClubGateway,
+    resource_gw: ResourceGateway,
+    user: CurrentUser,
+    club_id: int,
+) -> list[ClubBookingOut]:
+    """Organisers see their club's upcoming bookings and requests with their events."""
+    require_organiser(club_gw, user, club_id)
+    bookings = resource_gw.list_for_club(club_id)
+    ids = {b.event_id for b in bookings}
+    events = {e.id: e for e in db.scalars(select(Event).where(Event.id.in_(ids)))} if ids else {}
+    out = []
+    for b in bookings:
+        e = events.get(b.event_id)
+        out.append(
+            ClubBookingOut(
+                **b.model_dump(),
+                event_title=e.title if e else None,
+                event_start_time=e.start_time if e else None,
+                event_end_time=e.end_time if e else None,
+                event_status=e.status if e else None,
+            )
+        )
+    return out
 
 
 def cancel_resource_booking(

@@ -198,3 +198,40 @@ def test_cannot_read_someone_elses_notification(client, make_user, make_club, ad
 
 def test_notifications_require_login(client):
     assert client.get(f"{API}/notifications").status_code == 401
+
+
+# ---------------------------------------------------------------- venue / equipment decisions
+
+
+def test_booking_decisions_notify_the_requester_and_the_club_leads(
+    client, make_user, make_club, add_member
+):
+    club = make_club(name="Drama Club")
+    president, vp, leader, member = make_user(), make_user(), make_user(), make_user()
+    add_member(president, club, ClubRole.PRESIDENT)
+    add_member(vp, club, ClubRole.VICE_PRESIDENT)
+    add_member(leader, club, ClubRole.COMMITTEE_LEADER)
+    add_member(member, club)
+    body = {
+        "booking_id": 4,
+        "approved": False,
+        "resource_name": "Main Auditorium",
+        "start_time": "2026-12-01T09:30:00+00:00",
+        "end_time": "2026-12-01T12:30:00+00:00",
+        "booked_by_user_id": leader.id,
+        "note": "Closed for maintenance",
+    }
+    url = f"{API}/internal/clubs/{club.id}/booking-decision"
+    assert client.post(url, json=body).status_code == 403  # internal only
+    r = client.post(url, headers=SERVICE_HEADERS, json=body)
+    assert r.status_code == 200 and r.json() == {"notified": 3}
+    [note] = _notifications(client, leader)["items"]
+    assert note["kind"] == "booking_rejected"
+    assert note["title"] == "Booking rejected: Main Auditorium"
+    assert "Closed for maintenance" in note["body"]
+    assert note["link"] == f"/pages/resources.html?club={club.id}#requests"
+    assert _unread(client, president) == 1 and _unread(client, vp) == 1
+    assert _unread(client, member) == 0
+    body["approved"] = True
+    r = client.post(url, headers=SERVICE_HEADERS, json=body)
+    assert _notifications(client, leader)["items"][0]["kind"] == "booking_approved"

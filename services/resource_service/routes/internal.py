@@ -13,10 +13,11 @@ from services.resource_service.schemas.resources import (
     BookingCreate,
     BookingOut,
     CancelResult,
-    TimeWindow,
+    RescheduleWindow,
 )
 from services.resource_service.services import bookings as booking_service
 from shared.auth import require_service_key
+from shared.database import utcnow
 
 router = APIRouter(
     prefix="/internal",
@@ -27,7 +28,8 @@ router = APIRouter(
 
 @router.post("/bookings", response_model=BookingOut, status_code=status.HTTP_201_CREATED)
 def create_booking(data: BookingCreate, db: Session = Depends(get_db)) -> BookingOut:
-    """Book a resource for an event. Overlapping confirmed bookings -> `409 Conflict`."""
+    """Request a resource for an event's slot (pending until an admin approves it, unless
+    `auto_approve`). Taken at that time, or not enough units free -> `409 Conflict`."""
     return booking_service.to_booking_out(booking_service.create_booking(db, data))
 
 
@@ -38,6 +40,15 @@ def list_event_bookings(event_id: int, db: Session = Depends(get_db)) -> list[Bo
         booking_service.to_booking_out(b)
         for b in booking_service.list_bookings(db, event_id=event_id)
     ]
+
+
+@router.get("/clubs/{club_id}/bookings", response_model=list[BookingOut])
+def list_club_bookings(
+    club_id: int, upcoming: bool = True, db: Session = Depends(get_db)
+) -> list[BookingOut]:
+    """A club's bookings and requests (by default only those that haven't ended)."""
+    rows = booking_service.list_bookings(db, club_id=club_id, start=utcnow() if upcoming else None)
+    return [booking_service.to_booking_out(b) for b in rows]
 
 
 @router.post("/events/{event_id}/bookings/{booking_id}/cancel", response_model=BookingOut)
@@ -57,10 +68,18 @@ def cancel_all_event_bookings(event_id: int, db: Session = Depends(get_db)) -> C
 
 @router.post("/events/{event_id}/bookings/reschedule", response_model=list[BookingOut])
 def reschedule_event_bookings(
-    event_id: int, window: TimeWindow, db: Session = Depends(get_db)
+    event_id: int, window: RescheduleWindow, db: Session = Depends(get_db)
 ) -> list[BookingOut]:
-    """Move all of an event's bookings to its new time: all succeed or none (`409`)."""
-    booking_service.reschedule_event_bookings(db, event_id, window.start_time, window.end_time)
+    """Move an event's bookings with its new time, keeping each booking's setup and
+    clean-up time when the previous time is given: all succeed or none (`409`)."""
+    booking_service.reschedule_event_bookings(
+        db,
+        event_id,
+        window.start_time,
+        window.end_time,
+        window.previous_start_time,
+        window.previous_end_time,
+    )
     return [
         booking_service.to_booking_out(b)
         for b in booking_service.list_bookings(db, event_id=event_id)

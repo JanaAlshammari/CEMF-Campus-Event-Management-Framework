@@ -199,6 +199,8 @@ def test_time_change_reschedules_bookings(client, make_event, resource_gw):
     )
     assert response.status_code == 200
     assert ("reschedule", event.id, new_start, new_end) in resource_gw.calls
+    # the previous time is sent so every booking keeps its setup and clean-up time
+    assert resource_gw.reschedule_previous == (event.start_time, event.end_time)
 
 
 def test_reschedule_conflict_keeps_event_unchanged(client, make_event, resource_gw):

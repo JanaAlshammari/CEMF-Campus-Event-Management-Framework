@@ -26,8 +26,21 @@ class ResourceGateway:
         """Use `client`, or one pointing at RESOURCE_SERVICE_URL."""
         self.client = client or ServiceClient(get_settings().resource_service_url, "Resource")
 
-    def book(self, event: Event, resource_id: int, user_id: int, notes: str | None) -> BookingInfo:
-        """Book `resource_id` for the event's time window (409 if it's taken)."""
+    def book(
+        self,
+        event: Event,
+        resource_id: int,
+        user_id: int,
+        notes: str | None,
+        *,
+        quantity: int = 1,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        auto_approve: bool = False,
+    ) -> BookingInfo:
+        """Request `resource_id` for the event, for the slot `start`-`end` (setup to
+        clean-up; default: the event's own time). Pending until an admin approves it,
+        unless `auto_approve`. 409 if it's taken or not enough units are free."""
         data = self.client.post(
             f"{API_PREFIX}/internal/bookings",
             internal=True,
@@ -36,12 +49,19 @@ class ResourceGateway:
                 "event_id": event.id,
                 "club_id": event.club_id,
                 "booked_by_user_id": user_id,
-                "start_time": event.start_time.isoformat(),
-                "end_time": event.end_time.isoformat(),
+                "start_time": (start or event.start_time).isoformat(),
+                "end_time": (end or event.end_time).isoformat(),
+                "quantity": quantity,
                 "notes": notes,
+                "auto_approve": auto_approve,
             },
         )
         return BookingInfo.model_validate(data)
+
+    def list_for_club(self, club_id: int) -> list[BookingInfo]:
+        """A club's bookings and requests that haven't ended yet."""
+        data = self.client.get(f"{API_PREFIX}/internal/clubs/{club_id}/bookings", internal=True)
+        return [BookingInfo.model_validate(item) for item in data]
 
     def list_for_event(self, event_id: int) -> list[BookingInfo]:
         """All bookings (confirmed and cancelled) of an event."""
@@ -62,12 +82,24 @@ class ResourceGateway:
         )
         return int(data["cancelled"])
 
-    def reschedule(self, event_id: int, start: datetime, end: datetime) -> None:
-        """Move all of an event's bookings to a new window (all or nothing, 409 on conflict)."""
+    def reschedule(
+        self,
+        event_id: int,
+        start: datetime,
+        end: datetime,
+        previous_start: datetime | None = None,
+        previous_end: datetime | None = None,
+    ) -> None:
+        """Move an event's bookings with its new time (all or nothing, 409 on conflict).
+        With the previous time, each booking keeps its setup and clean-up time."""
+        body = {"start_time": start.isoformat(), "end_time": end.isoformat()}
+        if previous_start and previous_end:
+            body["previous_start_time"] = previous_start.isoformat()
+            body["previous_end_time"] = previous_end.isoformat()
         self.client.post(
             f"{API_PREFIX}/internal/events/{event_id}/bookings/reschedule",
             internal=True,
-            json={"start_time": start.isoformat(), "end_time": end.isoformat()},
+            json=body,
         )
 
 

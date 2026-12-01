@@ -122,7 +122,7 @@ class ServiceClient:
             raise ServiceUnavailableError(f"{self.service_name} service returned an error")
         if response.status_code >= 400:
             error_cls = _STATUS_TO_ERROR.get(response.status_code, BadRequestError)
-            raise error_cls(_extract_detail(response))
+            raise error_cls(_extract_detail(response), reason=_extract_reason(response))
         if response.status_code == 204 or not response.content:
             return None
         return response.json()
@@ -134,6 +134,16 @@ class ServiceClient:
     def post(self, path: str, **kwargs: Any) -> Any:
         """Send a POST request (see `request`)."""
         return self.request("POST", path, **kwargs)
+
+
+def _extract_reason(response: httpx.Response) -> str | None:
+    """Return the machine-readable `reason` of a JSON error response (passed on unchanged,
+    e.g. `resource_busy` from the Resource service), if any."""
+    try:
+        reason = response.json().get("reason")
+    except (ValueError, AttributeError):
+        return None
+    return str(reason) if reason else None
 
 
 def _extract_detail(response: httpx.Response) -> str:

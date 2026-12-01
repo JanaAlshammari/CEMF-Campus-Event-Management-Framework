@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Venues &amp; equipment · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js"></script>
+  <style>
+    .slot-pending { background-image: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.12) 0 6px, transparent 6px 12px); }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Venues &amp; equipment</h1>
+        <p class="text-slate-600">See when rooms and equipment are free, and request them for your club's events.
+          <a id="admin-link" href="/pages/admin-resources.html#requests" class="hidden font-medium text-brand-600 hover:underline">Review booking requests →</a></p>
+      </div>
+      <div id="club-box" class="hidden">
+        <label for="club-select" class="block text-sm font-medium">Club</label>
+        <select id="club-select" class="mt-1 min-w-[14rem] rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+      </div>
+    </div>
+    <div id="page-alert" role="alert" class="mt-4" hidden></div>
+    <p id="no-access" class="mt-6 hidden rounded-lg border border-slate-200 bg-surface p-6 text-sm text-slate-600">
+      Venues and equipment are booked by club organisers: presidents, vice presidents and committee leaders (and administrators).
+    </p>
+
+    <div id="workspace" class="mt-6 hidden gap-6 lg:grid lg:grid-cols-[1fr_22rem]">
+      <!-- Browse -->
+      <section aria-labelledby="browse-title" class="min-w-0">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="browse-title" class="font-semibold">Availability</h2>
+            <p class="text-sm text-slate-600">Bookings are time slots: a room is free again as soon as the slot before ends.</p>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <div>
+              <label for="day" class="block text-sm font-medium">Day</label>
+              <div class="mt-1 flex items-center gap-1">
+                <button type="button" id="prev-day" class="grid h-10 w-9 place-items-center rounded-lg border border-slate-300 bg-surface hover:bg-slate-100" aria-label="Previous day">‹</button>
+                <input id="day" type="date" class="rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+                <button type="button" id="next-day" class="grid h-10 w-9 place-items-center rounded-lg border border-slate-300 bg-surface hover:bg-slate-100" aria-label="Next day">›</button>
+              </div>
+            </div>
+            <div role="group" aria-label="Show" class="inline-flex rounded-lg border border-slate-300 bg-surface p-0.5 text-sm">
+              <button type="button" data-view="venues" aria-pressed="true" class="rounded-md px-3 py-1.5 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Venues</button>
+              <button type="button" data-view="equipment" aria-pressed="false" class="rounded-md px-3 py-1.5 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Equipment</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600" aria-hidden="true">
+          <span class="inline-flex items-center gap-1.5"><span class="h-3 w-5 rounded bg-brand-600"></span>Your club (approved)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="slot-pending h-3 w-5 rounded bg-brand-300"></span>Your club (pending)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-3 w-5 rounded bg-slate-400"></span>Other clubs (approved)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="slot-pending h-3 w-5 rounded bg-slate-300"></span>Other requests (pending)</span>
+        </div>
+
+        <div id="schedule" class="mt-3" aria-live="polite"></div>
+      </section>
+
+      <!-- Request + this club's requests -->
+      <aside class="mt-8 space-y-6 lg:mt-0">
+        <section class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="request-title">
+          <h2 id="request-title" class="font-semibold">Request a booking</h2>
+          <p class="mb-4 text-sm text-slate-600">For one of the club's upcoming events. <a id="new-event-link" class="font-medium text-brand-600 hover:underline">Create an event</a></p>
+          <div id="request-form"></div>
+        </section>
+
+        <section id="requests" class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="requests-title">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="requests-title" class="font-semibold">Club's bookings</h2>
+            <span id="pending-count" class="hidden rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800"></span>
+          </div>
+          <p class="text-sm text-slate-600">Upcoming requests and their status.</p>
+          <ul id="request-list" class="mt-2 divide-y divide-slate-100"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/bookings.js"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const params = new URLSearchParams(location.search);
+      const alertBox = document.getElementById("page-alert");
+      const select = document.getElementById("club-select");
+      const dayInput = document.getElementById("day");
+      const FIRST_HOUR = 7;   // the day view shows 07:00 - 24:00
+      const LAST_HOUR = 24;
+      let view = params.get("view") === "equipment" ? "equipment" : "venues";
+      let clubNames = new Map();
+      let events = [];
+      let requestForm = null;
+
+      const clubId = () => Number(select.value);
+      const pad = (n) => String(n).padStart(2, "0");
+      const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+      function dayWindow() {
+        const [y, m, d] = dayInput.value.split("-").map(Number);
+        const start = new Date(y, m - 1, d, 0, 0);
+        const end = new Date(y, m - 1, d + 1, 0, 0);
+        return { start, end };
+      }
+
+      // ------------------------------------------------------------ schedule
+      function slotBlock(s, start, span) {
+        const from = Math.max(new Date(s.start_time) - start, FIRST_HOUR * 3600e3);
+        const to = Math.min(new Date(s.end_time) - start, LAST_HOUR * 3600e3);
+        if (to <= from) return "";
+        const left = ((from - FIRST_HOUR * 3600e3) / span) * 100;
+        const width = ((to - from) / span) * 100;
+        const mine = s.club_id === clubId();
+        const pending = s.status === "pending";
+        const color = mine ? (pending ? "bg-brand-300" : "bg-brand-600") : (pending ? "bg-slate-300" : "bg-slate-400");
+        const who = mine ? "Your club" : (clubNames.get(s.club_id) ?? "Another club");
+        const label = `${who}: ${cemfBookings.timeOnly(s.start_time)}–${cemfBookings.timeOnly(s.end_time)}${s.quantity > 1 ? ` (×${s.quantity})` : ""}${pending ? ", pending approval" : ""}`;
+        return `<span class="absolute inset-y-1 rounded ${color} ${pending ? "slot-pending" : ""}" style="left:${left}%;width:${Math.max(width, 0.8)}%" title="${escapeHtml(label)}"><span class="sr-only">${escapeHtml(label)}</span></span>`;
+      }
+
+      function hourTicks() {
+        const hours = [];
+        for (let h = FIRST_HOUR; h < LAST_HOUR; h += 2) hours.push(h);
+        const span = LAST_HOUR - FIRST_HOUR;
+        return `
+          <div class="relative ms-0 h-5 text-[11px] text-slate-500 sm:ms-56" aria-hidden="true">
+            ${hours.map((h) => `<span class="absolute -translate-x-1/2" style="left:${((h - FIRST_HOUR) / span) * 100}%">${pad(h)}:00</span>`).join("")}
+          </div>`;
+      }
+
+      function venueRow(item, start, span) {
+        const r = item.resource;
+        const details = [cemfBookings.typeLabel(r.resource_type), r.capacity ? `${r.capacity} seats` : "", r.location].filter(Boolean).join(" · ");
+        const busy = item.slots.filter((s) => s.status === "confirmed").length;
+        return `
+          <li class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
+            <div class="flex w-full shrink-0 items-start justify-between gap-2 sm:w-56 sm:pe-3">
+              <div class="min-w-0">
+                <p class="truncate font-medium">${escapeHtml(r.name)}</p>
+                <p class="truncate text-xs text-slate-500">${escapeHtml(details)}</p>
+              </div>
+              <button type="button" data-pick="${r.id}" class="shrink-0 rounded-lg border border-brand-600 px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">Request</button>
+            </div>
+            <div class="relative h-8 flex-1 rounded-lg bg-green-50 ring-1 ring-green-200 dark:bg-green-950/30" role="img"
+                 aria-label="${escapeHtml(`${r.name}: ${busy ? `${busy} approved booking${busy === 1 ? "" : "s"} this day` : "free all day"}`)}">
+              ${[...Array(Math.floor((LAST_HOUR - FIRST_HOUR) / 2)).keys()].map((i) => `<span class="absolute inset-y-0 border-s border-green-200/70" style="left:${(i * 2 / (LAST_HOUR - FIRST_HOUR)) * 100}%"></span>`).join("")}
+              ${item.slots.map((s) => slotBlock(s, start, span)).join("")}
+            </div>
+          </li>`;
+      }
+
+      function equipmentRow(item) {
+        const r = item.resource;
+        const slots = item.slots.map((s) => {
+          const mine = s.club_id === clubId();
+          return `<li class="text-xs ${s.status === "pending" ? "text-amber-800" : "text-slate-600"}">${cemfBookings.timeOnly(s.start_time)}–${cemfBookings.timeOnly(s.end_time)}: ${s.quantity} · ${escapeHtml(mine ? "your club" : (clubNames.get(s.club_id) ?? "another club"))}${s.status === "pending" ? " (pending)" : ""}</li>`;
+        }).join("");
+        const free = item.available_quantity;
+        return `
+          <tr class="align-top">
+            <td class="px-4 py-3"><p class="font-medium">${escapeHtml(r.name)}</p>${r.description ? `<p class="text-xs text-slate-500">${escapeHtml(r.description)}</p>` : ""}</td>
+            <td class="px-4 py-3 text-center">${r.quantity}</td>
+            <td class="px-4 py-3 text-center"><span class="font-semibold ${free === 0 ? "text-red-700" : free < r.quantity ? "text-amber-700" : "text-green-700"}">${free}</span>
+              <span class="block text-[11px] text-slate-500">all day</span></td>
+            <td class="px-4 py-3">${item.slots.length ? `<ul class="space-y-0.5">${slots}</ul>` : `<span class="text-xs text-slate-500">No bookings</span>`}</td>
+            <td class="px-4 py-3 text-right"><button type="button" data-pick="${r.id}" class="rounded-lg border border-brand-600 px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">Request</button></td>
+          </tr>`;
+      }
+
+      async function loadSchedule() {
+        const box = document.getElementById("schedule");
+        const { start, end } = dayWindow();
+        const span = (LAST_HOUR - FIRST_HOUR) * 3600e3;
+        box.innerHTML = `<p class="py-6 text-sm text-slate-500">Loading…</p>`;
+        try {
+          const q = new URLSearchParams({ start_time: start.toISOString(), end_time: end.toISOString(), venues: view === "venues" });
+          const items = await api.get("resource", `/resources/schedule?${q}`);
+          if (!items.length) {
+            box.innerHTML = `<p class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No ${view} in the inventory yet.</p>`;
+            return;
+          }
+          box.innerHTML = view === "venues"
+            ? `<div class="rounded-2xl border border-slate-200 bg-surface px-4 pt-3 shadow-sm">${hourTicks()}<ul class="divide-y divide-slate-100">${items.map((i) => venueRow(i, start, span)).join("")}</ul></div>`
+            : `<div class="overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
+                 <table class="min-w-full text-sm">
+                   <caption class="sr-only">Equipment stock and bookings on the chosen day</caption>
+                   <thead class="bg-slate-50 text-left text-slate-500"><tr>
+                     <th scope="col" class="px-4 py-3 font-medium">Equipment</th><th scope="col" class="px-4 py-3 text-center font-medium">In stock</th>
+                     <th scope="col" class="px-4 py-3 text-center font-medium">Free</th><th scope="col" class="px-4 py-3 font-medium">Booked this day</th><th scope="col" class="px-4 py-3"><span class="sr-only">Request</span></th>
+                   </tr></thead>
+                   <tbody class="divide-y divide-slate-100">${items.map(equipmentRow).join("")}</tbody>
+                 </table>
+               </div>`;
+        } catch (err) {
+          box.innerHTML = "";
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      // ------------------------------------------------------------ the club's events and requests
+      async function loadEvents() {
+        const q = new URLSearchParams({ club_id: clubId(), include_unpublished: "true", upcoming: "true", limit: 100 });
+        try {
+          const page = await api.get("event", `/events?${q}`);
+          events = page.items.filter((e) => e.status !== "cancelled" && !e.has_ended);
+        } catch (err) {
+          events = [];
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function loadRequests() {
+        const list = document.getElementById("request-list");
+        try {
+          const rows = await api.get("event", `/clubs/${clubId()}/bookings`);
+          const order = { pending: 0, confirmed: 1, rejected: 2, cancelled: 3 };
+          rows.sort((a, b) => order[a.status] - order[b.status] || new Date(a.start_time) - new Date(b.start_time));
+          list.innerHTML = rows.length
+            ? rows.map((b) => cemfBookings.bookingItem(b, { canCancel: true, showEvent: true })).join("")
+            : `<li class="py-3 text-sm text-slate-500">No upcoming bookings yet.</li>`;
+          const pending = rows.filter((b) => b.status === "pending").length;
+          const badge = document.getElementById("pending-count");
+          badge.textContent = `${pending} pending`;
+          badge.classList.toggle("hidden", !pending);
+        } catch (err) {
+          list.innerHTML = "";
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function loadClub() {
+        document.getElementById("new-event-link").href = `/pages/manage-events.html?club_id=${clubId()}`;
+        await loadEvents();
+        if (!requestForm) {
+          requestForm = cemfBookings.mountRequestForm(document.getElementById("request-form"), {
+            events: () => events,
+            alertEl: alertBox,
+            // show the chosen event's day, so clashes are visible right away
+            onEventChange: (ev) => {
+              const day = localDate(new Date(ev.start_time));
+              if (dayInput.value !== day) {
+                dayInput.value = day;
+                syncUrl();
+                loadSchedule();
+              }
+            },
+            onDone: async () => { await Promise.all([loadRequests(), loadSchedule()]); },
+          });
+          await requestForm.ready;
+        } else {
+          await requestForm.refresh();  // another club: its events
+        }
+        const wanted = Number(params.get("event"));
+        if (wanted && events.some((e) => e.id === wanted)) requestForm.selectEvent(wanted);
+        else if (!params.get("day") && events.length) requestForm.selectEvent(events[0].id);
+        await Promise.all([loadRequests(), loadSchedule()]);
+      }
+
+      // ------------------------------------------------------------ wiring
+      function syncUrl() {
+        const q = new URLSearchParams({ club: clubId(), day: dayInput.value });
+        if (view === "equipment") q.set("view", "equipment");
+        history.replaceState(null, "", `?${q}${location.hash}`);
+      }
+
+      document.querySelectorAll("[data-view]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.view === view));
+        b.addEventListener("click", () => {
+          view = b.dataset.view;
+          document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          syncUrl();
+          loadSchedule();
+        });
+      });
+      function shiftDay(days) {
+        const { start } = dayWindow();
+        start.setDate(start.getDate() + days);
+        dayInput.value = localDate(start);
+        syncUrl();
+        loadSchedule();
+      }
+      document.getElementById("prev-day").addEventListener("click", () => shiftDay(-1));
+      document.getElementById("next-day").addEventListener("click", () => shiftDay(1));
+      dayInput.addEventListener("change", () => { if (dayInput.value) { syncUrl(); loadSchedule(); } });
+      select.addEventListener("change", () => { syncUrl(); loadClub(); });
+
+      document.getElementById("schedule").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-pick]");
+        if (!btn || !requestForm) return;
+        const resources = await cemfBookings.loadResources();
+        const r = resources.find((x) => x.id === Number(btn.dataset.pick));
+        if (r) {
+          requestForm.selectResource(r);
+          document.getElementById("request-title").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+      document.getElementById("request-list").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-cancel-booking]");
+        if (!btn) return;
+        try {
+          if (await cemfBookings.cancelFromButton(btn)) {
+            showAlert(alertBox, `${btn.dataset.name} was released.`, "success");
+            await Promise.all([loadRequests(), loadSchedule()]);
+          }
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      (async () => {
+        try {
+          await cemfAuth.refreshProfile();
+          let clubs = cemfAuth.managedClubs().map((c) => ({ id: c.club_id, name: c.club_name }));
+          const all = await api.get("club", "/clubs?limit=100").catch(() => ({ items: [] }));
+          clubNames = new Map(all.items.map((c) => [c.id, c.name]));
+          if (cemfAuth.isAdmin()) {
+            clubs = all.items.map((c) => ({ id: c.id, name: c.name }));
+            document.getElementById("admin-link").classList.remove("hidden");
+          }
+          if (!clubs.length) return document.getElementById("no-access").classList.remove("hidden");
+          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          if (clubs.some((c) => String(c.id) === params.get("club"))) select.value = params.get("club");
+          dayInput.value = /^\d{4}-\d{2}-\d{2}$/.test(params.get("day") ?? "") ? params.get("day") : localDate(new Date());
+          document.getElementById("club-box").classList.remove("hidden");
+          document.getElementById("workspace").classList.remove("hidden");
+          syncUrl();
+          await loadClub();
+          if (location.hash === "#requests") document.getElementById("requests").scrollIntoView();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      })();
+    }
+  </script>
+</body>
+</html>

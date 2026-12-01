@@ -21,7 +21,6 @@ from services.club_service.models import (
     Club,
     ClubAnnouncement,
     ClubFavorite,
-    ClubRole,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -47,14 +46,15 @@ from services.club_service.services.notifications import (
     preview,
 )
 from services.club_service.services.profiles import logo_url
+from shared.auth import ORGANISER_ROLES as SHARED_ORGANISER_ROLES
 from shared.database import utcnow
 from shared.errors import ConflictError, NotFoundError
 
-ORGANISER_ROLES = (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER)
+ORGANISER_ROLES = tuple(SHARED_ORGANISER_ROLES)
 
 
 def _organised_club_ids(db: Session, user: User) -> set[int]:
-    """Clubs where the user is president or a committee leader."""
+    """Clubs where the user is president, vice president or a committee leader."""
     return set(
         db.scalars(
             select(Membership.club_id).where(

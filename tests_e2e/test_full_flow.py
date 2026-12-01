@@ -205,10 +205,16 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
         "GET",
         "resource",
         "/resources",
-        params={"available_from": start.isoformat(), "available_to": end.isoformat(), "limit": 100},
+        params={
+            "available_from": start.isoformat(),
+            "available_to": (end + timedelta(minutes=30)).isoformat(),
+            "venues": "true",
+            "limit": 100,
+        },
     )
-    assert free["items"], "no free resource to book"
-    api.call(
+    assert free["items"], "no free venue to book"
+    # the request (event + 30 minutes of clean-up) waits for an admin, who approves it
+    request = api.call(
         "leader",
         "POST",
         "event",
@@ -216,6 +222,16 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
         expect=201,
         json={"resource_id": free["items"][0]["id"]},
     )
+    assert request["status"] == "pending"
+    approved = api.call("admin", "POST", "resource", f"/bookings/{request['id']}/approve")
+    assert approved["status"] == "confirmed"
+    for _ in range(20):  # the Club service is told in the background
+        notes = api.call("leader", "GET", "club", "/notifications?limit=5")["items"]
+        if any(n["kind"] == "booking_approved" for n in notes):
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("the requester was not notified of the approval")
     api.call(
         "alice",
         "POST",

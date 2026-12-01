@@ -68,9 +68,10 @@ class Req:
 
 
 def _start_in_days(days: int, hours: int = 0) -> str:
-    """ISO time `days` from now, at the top of the hour (used by --check)."""
+    """ISO time `days` from now, at the top of the hour, ending in Z like JavaScript's
+    toISOString() (a "+00:00" would turn into a space inside a query string)."""
     base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    return (base + timedelta(days=days, hours=hours)).isoformat()
+    return (base + timedelta(days=days, hours=hours)).isoformat().replace("+00:00", "Z")
 
 
 # Pre-request script for the event-creation request (JavaScript + Python twin).
@@ -568,6 +569,16 @@ FOLDERS: dict[str, list[Req]] = {
             saves=[Save("hall_id", "body.items[0].id", lambda b: b["items"][0]["id"])],
         ),
         Req(
+            "Equipment in stock",
+            "GET",
+            "resource",
+            "/resources?venues=false&q=projector",
+            token="leader_token",
+            saves=[Save("projector_id", "body.items[0].id", lambda b: b["items"][0]["id"])],
+            description="`venues=false` lists equipment; `quantity` is the number in stock. "
+            "`venues=true` lists rooms, halls and labs.",
+        ),
+        Req(
             "All bookings (admin)",
             "GET",
             "resource",
@@ -628,22 +639,117 @@ FOLDERS: dict[str, list[Req]] = {
             token="leader_token",
         ),
         Req(
-            "Book the hall for the event",
+            "Hall availability during the event",
+            "GET",
+            "resource",
+            "/resources/{{hall_id}}/availability?start_time={{new_event_start}}"
+            "&end_time={{new_event_end}}",
+            token="leader_token",
+            description="`busy` lists approved slots, `pending` the requests still waiting.",
+        ),
+        Req(
+            "Request the hall for the event (leader)",
             "POST",
             "event",
             "/events/{{new_event_id}}/bookings",
             token="leader_token",
-            body={"resource_id": "{{hall_id}}"},
+            body={"resource_id": "{{hall_id}}", "notes": "Stage and podium, please"},
             status=201,
+            saves=[Save("hall_booking_id", "body.id", lambda b: b["id"])],
+            description="Without times, the slot starts 30 minutes before the event (setup) and "
+            "ends 30 minutes after it (clean-up). The request is `pending` until an admin "
+            "approves it.",
         ),
         Req(
-            "Booking the same hall again is a 409",
+            "Requesting the same hall again is a 409",
             "POST",
             "event",
             "/events/{{new_event_id}}/bookings",
             token="leader_token",
             body={"resource_id": "{{hall_id}}"},
             status=409,
+            reason="already_requested",
+        ),
+        Req(
+            "Request 2 projectors (leader)",
+            "POST",
+            "event",
+            "/events/{{new_event_id}}/bookings",
+            token="leader_token",
+            body={"resource_id": "{{projector_id}}", "quantity": 2},
+            status=201,
+            saves=[Save("projector_booking_id", "body.id", lambda b: b["id"])],
+        ),
+        Req(
+            "A slot that doesn't cover the event is a 400",
+            "POST",
+            "event",
+            "/events/{{new_event_id}}/bookings",
+            token="leader_token",
+            body={
+                "resource_id": "{{projector_id}}",
+                "start_time": "{{new_event_end}}",
+                "end_time": "{{new_event_end}}",
+            },
+            status=400,
+            reason="slot_must_cover_event",
+        ),
+        Req(
+            "Venue schedule for the event's time",
+            "GET",
+            "resource",
+            "/resources/schedule?start_time={{new_event_start}}&end_time={{new_event_end}}"
+            "&venues=true",
+            token="leader_token",
+        ),
+        Req(
+            "Booking requests waiting for approval (admin)",
+            "GET",
+            "resource",
+            "/bookings?status_filter=pending",
+            token="admin_token",
+        ),
+        Req(
+            "Students can't approve bookings (403)",
+            "POST",
+            "resource",
+            "/bookings/{{hall_booking_id}}/approve",
+            token="student_token",
+            status=403,
+        ),
+        Req(
+            "Approve the hall request (admin)",
+            "POST",
+            "resource",
+            "/bookings/{{hall_booking_id}}/approve",
+            token="admin_token",
+            body={"note": "Keys at the front desk"},
+            description="Checks again that the hall is still free, then notifies the club "
+            "(requester, president and vice president).",
+        ),
+        Req(
+            "Approving it again is a 409",
+            "POST",
+            "resource",
+            "/bookings/{{hall_booking_id}}/approve",
+            token="admin_token",
+            status=409,
+            reason="not_pending",
+        ),
+        Req(
+            "Reject the projector request (admin)",
+            "POST",
+            "resource",
+            "/bookings/{{projector_booking_id}}/reject",
+            token="admin_token",
+            body={"note": "The projectors are reserved for exams that day"},
+        ),
+        Req(
+            "The club's bookings with their status (leader)",
+            "GET",
+            "event",
+            "/clubs/{{club_id}}/bookings",
+            token="leader_token",
         ),
     ],
     "4. Registration & Ticketing": [

@@ -104,9 +104,14 @@ def test_database_constraint_blocks_overlap_even_without_service_checks(make_res
     """The exclusion constraint rejects overlaps written straight to the table."""
     resource = make_resource()
     common = {"resource_id": resource.id, "club_id": 1, "booked_by_user_id": 1}
-    session.add(ResourceBooking(event_id=1, start_time=at(1), end_time=at(3), **common))
+    confirmed = BookingStatus.CONFIRMED
+    session.add(
+        ResourceBooking(event_id=1, start_time=at(1), end_time=at(3), status=confirmed, **common)
+    )
     session.commit()
-    session.add(ResourceBooking(event_id=2, start_time=at(2), end_time=at(4), **common))
+    session.add(
+        ResourceBooking(event_id=2, start_time=at(2), end_time=at(4), status=confirmed, **common)
+    )
     with pytest.raises(IntegrityError):
         session.commit()
     session.rollback()

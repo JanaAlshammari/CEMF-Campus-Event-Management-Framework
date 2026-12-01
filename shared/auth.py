@@ -41,7 +41,22 @@ class ClubRole(StrEnum):
 
     MEMBER = "member"
     COMMITTEE_LEADER = "committee_leader"
+    VICE_PRESIDENT = "vice_president"
     PRESIDENT = "president"
+
+
+# The president and the vice president run the club with the same permissions
+# (only the president or an admin appoints or removes the vice president).
+PRESIDENT_ROLES = frozenset({ClubRole.PRESIDENT, ClubRole.VICE_PRESIDENT})
+# Everyone who organises the club's events and posts as the club.
+ORGANISER_ROLES = PRESIDENT_ROLES | {ClubRole.COMMITTEE_LEADER}
+# Display order: president, vice president, committee leaders, members.
+CLUB_ROLE_ORDER = {
+    ClubRole.PRESIDENT: 0,
+    ClubRole.VICE_PRESIDENT: 1,
+    ClubRole.COMMITTEE_LEADER: 2,
+    ClubRole.MEMBER: 3,
+}
 
 
 @dataclass(frozen=True)

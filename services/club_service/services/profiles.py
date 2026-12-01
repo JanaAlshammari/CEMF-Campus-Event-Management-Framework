@@ -17,7 +17,6 @@ from services.club_service.models import (
     Club,
     ClubFavorite,
     ClubPost,
-    ClubRole,
     GlobalRole,
     Membership,
     MembershipStatus,
@@ -37,13 +36,14 @@ from services.club_service.schemas.profiles import (
 from services.club_service.services.access import resolve_club_access
 from services.club_service.services.clubs import ensure_college_exists, get_visible_club
 from shared.config import API_PREFIX
+from shared.auth import CLUB_ROLE_ORDER, ORGANISER_ROLES
 from shared.database import utcnow
 from shared.errors import ConflictError, ForbiddenError, NotFoundError
 from shared.storage import delete_file, save_upload
 
 AVATAR_TYPES: list[str] = ["image/png", "image/jpeg"]
 AVATAR_MAX_MB: int = 2
-ROLE_ORDER = {ClubRole.PRESIDENT: 0, ClubRole.COMMITTEE_LEADER: 1, ClubRole.MEMBER: 2}
+ROLE_ORDER = CLUB_ROLE_ORDER
 
 
 def avatar_url(user: User) -> str | None:
@@ -241,7 +241,7 @@ def to_post_out(db: Session, posts: list[ClubPost], viewer: User) -> list[PostOu
     for p in posts:
         author_role = roles.get((p.club_id, p.author_id))
         is_author = p.author_id == viewer.id
-        leads = viewer_roles.get(p.club_id) in (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER)
+        leads = viewer_roles.get(p.club_id) in ORGANISER_ROLES
         out.append(
             PostOut(
                 id=p.id,

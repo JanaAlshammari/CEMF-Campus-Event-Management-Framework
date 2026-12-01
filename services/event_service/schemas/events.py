@@ -1,6 +1,6 @@
 """Event and event-booking schemas."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -78,10 +78,23 @@ class EventOut(ORMModel):
     has_ended: bool
 
 
+DEFAULT_BUFFER = timedelta(minutes=30)
+MAX_BUFFER = timedelta(hours=6)
+
+
 class EventBookingCreate(BaseModel):
-    """Book a resource for the event's whole time window."""
+    """Request a venue or equipment for the event.
+
+    The booked slot runs from `start_time` (setup) to `end_time` (clean-up / teardown)
+    and must cover the event; each side can add at most 6 hours. Without times, the slot
+    starts 30 minutes before the event and ends 30 minutes after it. `quantity` is the
+    number of units of a piece of equipment (always 1 for a venue).
+    """
 
     resource_id: int
+    quantity: int = Field(default=1, ge=1, le=10_000)
+    start_time: AwareDatetime | None = Field(default=None, description="Setup starts")
+    end_time: AwareDatetime | None = Field(default=None, description="Clean-up ends")
     notes: Notes | None = None
 
 
@@ -93,10 +106,25 @@ class BookingInfo(BaseModel):
     id: int
     resource_id: int
     resource_name: str
+    resource_type: str | None = None
+    resource_location: str = ""
     event_id: int
+    club_id: int | None = None
     start_time: datetime
     end_time: datetime
-    status: str
+    quantity: int = 1
+    status: str = Field(description="pending, confirmed (approved), rejected or cancelled")
     notes: str | None
     created_at: datetime
     cancelled_at: datetime | None
+    decided_at: datetime | None = None
+    decision_note: str | None = None
+
+
+class ClubBookingOut(BookingInfo):
+    """One of a club's bookings, with the event it is for."""
+
+    event_title: str | None
+    event_start_time: datetime | None
+    event_end_time: datetime | None
+    event_status: str | None

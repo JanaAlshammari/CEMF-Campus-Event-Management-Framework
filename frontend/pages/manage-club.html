@@ -20,7 +20,7 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Manage club</h1>
-        <p class="text-slate-600"><span id="page-scope">Profile, membership applications and members.</span> <a id="feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a></p>
+        <p class="text-slate-600"><span id="page-scope">Profile, membership applications and members.</span> <a id="feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a> <a id="resources-link" class="font-medium text-brand-600 hover:underline">Venues &amp; equipment →</a></p>
       </div>
       <div>
         <label for="club-select" class="block text-sm font-medium">Club</label>
@@ -29,7 +29,7 @@
     </div>
     <div id="page-alert" role="alert" class="mt-4" hidden></div>
     <p id="no-clubs" class="mt-6 hidden rounded-lg border border-slate-200 bg-surface p-6 text-sm text-slate-600">
-      You aren't the President or a Committee Leader of any club. Presidents manage their club's profile and members here; presidents and committee leaders review membership applications.
+      You aren't the President, Vice President or a Committee Leader of any club. Presidents manage their club's profile and members here; presidents and committee leaders review membership applications.
     </p>
 
     <div id="workspace" class="mt-6 hidden space-y-6">
@@ -92,7 +92,7 @@
       <!-- Members -->
       <section id="panel-members" role="tabpanel" aria-labelledby="tab-members" hidden>
         <h2 class="font-semibold">Members</h2>
-        <p class="mt-1 text-sm text-slate-600">Committee Leaders can create events, book resources, run check-in and see reports for this club.</p>
+        <p class="mt-1 text-sm text-slate-600">The <span class="font-medium">Vice President</span> runs the club with the president (same permissions; only the president or an administrator appoints or removes them). Committee Leaders can create events, book venues and equipment, run check-in and see reports for this club.</p>
         <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
             <caption class="sr-only">Club members and their roles</caption>
@@ -194,9 +194,11 @@
       const select = document.getElementById("club-select");
       let club = null;
       let studentMatches = [];
-      let clubRoles = new Map();  // club id -> "admin" | "president" | "committee_leader"
-      const canManage = () => ["admin", "president"].includes(clubRoles.get(clubId()));
-      const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader", member: "Member" };
+      let clubRoles = new Map();  // club id -> "admin" | "president" | "vice_president" | "committee_leader"
+      const canManage = () => ["admin", "president", "vice_president"].includes(clubRoles.get(clubId()));
+      // only the president or an admin appoints or removes the vice president
+      const canChangeVp = () => ["admin", "president"].includes(clubRoles.get(clubId()));
+      const ROLE_LABELS = CLUB_ROLE_LABELS;
       const clubId = () => Number(select.value);
 
       // ---------------------------------------------------------- tabs (keyboard accessible)
@@ -237,7 +239,7 @@
         }
         tabs = allTabs.filter((t) => !t.hidden);
         document.getElementById("page-scope").textContent = manage
-          ? "Profile, membership applications and members."
+          ? "Profile, membership applications, committees and members."
           : "Review membership applications and run your committees as a Committee Leader.";
         const current = allTabs.find((t) => t.getAttribute("aria-selected") === "true");
         if (!current || current.hidden) showTab("applications");
@@ -323,13 +325,19 @@
         const rows = document.getElementById("members");
         try {
           const members = await api.get("club", `/clubs/${clubId()}/members`);
+          const hasVp = members.some((m) => m.club_role === "vice_president");
+          const roleButton = (m, role, label, danger = false) =>
+            `<button data-role="${role}" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 ${danger ? "text-red-700 hover:bg-red-50" : "text-brand-700 hover:bg-brand-50"}">${label}</button>`;
           rows.innerHTML = members.length
             ? members.map((m) => {
-                const action = m.club_role === "member"
-                  ? `<button data-role="committee_leader" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Make Committee Leader</button>`
-                  : m.club_role === "committee_leader"
-                    ? `<button data-role="member" data-user="${m.user.id}" data-name="${escapeHtml(m.user.full_name)}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Remove leader role</button>`
-                    : "";
+                const buttons = [];
+                if (m.club_role === "member") buttons.push(roleButton(m, "committee_leader", "Make Committee Leader"));
+                if (m.club_role === "committee_leader") buttons.push(roleButton(m, "member", "Remove leader role", true));
+                if (canChangeVp() && !hasVp && ["member", "committee_leader"].includes(m.club_role)) {
+                  buttons.push(roleButton(m, "vice_president", "Make Vice President"));
+                }
+                if (canChangeVp() && m.club_role === "vice_president") buttons.push(roleButton(m, "member", "Remove vice president role", true));
+                const action = buttons.join("");
                 return `
                   <tr>
                     <td class="px-4 py-3"><div class="font-medium"><a href="${profileHref(m.user.id)}" class="hover:underline">${escapeHtml(m.user.full_name)}</a></div><div class="text-xs text-slate-500">${escapeHtml(m.user.email)}</div></td>
@@ -349,8 +357,9 @@
         if (!btn) return;
         try {
           await api.put("club", `/clubs/${clubId()}/members/${btn.dataset.user}/role`, { club_role: btn.dataset.role });
-          showAlert(alertBox, btn.dataset.role === "committee_leader"
-            ? `${btn.dataset.name} is now a Committee Leader.` : `${btn.dataset.name} is now a regular member.`, "success");
+          showAlert(alertBox, btn.dataset.role === "member"
+            ? `${btn.dataset.name} is now a regular member.`
+            : `${btn.dataset.name} is now ${btn.dataset.role === "vice_president" ? "the Vice President" : "a Committee Leader"}.`, "success");
           await Promise.all([loadMembers(), loadCommittees()]);
         } catch (err) {
           showAlert(alertBox, err.message);
@@ -673,6 +682,7 @@
       // ---------------------------------------------------------- load
       async function loadClub() {
         document.getElementById("feedback-link").href = `/pages/club-feedback.html?club_id=${clubId()}`;
+        document.getElementById("resources-link").href = `/pages/resources.html?club=${clubId()}`;
         try {
           applyRoleToTabs();
           club = await api.get("club", `/clubs/${clubId()}`);
@@ -700,7 +710,7 @@
           }
           clubRoles = new Map(clubs.map((c) => [c.id, c.role]));
           if (!clubs.length) return document.getElementById("no-clubs").classList.remove("hidden");
-          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.role === "committee_leader" ? " (committee leader)" : ""}</option>`).join("");
+          select.innerHTML = clubs.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}${c.role === "committee_leader" ? " (committee leader)" : c.role === "vice_president" ? " (vice president)" : ""}</option>`).join("");
           if (clubs.some((c) => String(c.id) === params.get("club_id"))) select.value = params.get("club_id");
           document.getElementById("workspace").classList.remove("hidden");
           let saved = null;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Resources · CEMF Admin</title>
+  <title>Venues, equipment &amp; bookings · CEMF Admin</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,23 +18,39 @@
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
     <a href="/pages/admin.html" class="text-sm font-medium text-brand-600 hover:underline">← Administration</a>
-    <h1 class="mt-3 text-3xl font-semibold tracking-tight">Resources & bookings</h1>
-    <p class="mt-1 text-slate-600">Manage bookable rooms and equipment, and review every booking.</p>
+    <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-3xl font-semibold tracking-tight">Venues, equipment &amp; bookings</h1>
+        <p class="mt-1 text-slate-600">Approve or reject clubs' booking requests, manage the inventory and review every booking.</p>
+      </div>
+      <a href="/pages/resources.html" class="rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">Availability calendar</a>
+    </div>
     <div id="page-alert" role="alert" class="mt-6" hidden></div>
 
     <div id="admin-area" class="hidden">
-      <div class="mt-6 gap-6 lg:grid lg:grid-cols-[1fr_22rem]">
-        <section>
+      <!-- Pending requests -->
+      <section id="requests" class="mt-8" aria-labelledby="requests-title">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="requests-title" class="font-semibold">Booking requests</h2>
+          <span id="pending-badge" class="hidden rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800"></span>
+        </div>
+        <p class="text-sm text-slate-600">Each request covers setup, the event and clean-up. Approving checks again that the venue or enough equipment is still free; the club is notified either way.</p>
+        <ul id="request-cards" class="mt-3 grid gap-4 lg:grid-cols-2" aria-live="polite"></ul>
+      </section>
+
+      <div class="mt-10 gap-6 lg:grid lg:grid-cols-[1fr_22rem]">
+        <section aria-labelledby="inventory-title">
           <div class="flex items-center justify-between">
-            <h2 class="font-semibold">Resources</h2>
+            <h2 id="inventory-title" class="font-semibold">Inventory</h2>
             <label class="flex items-center gap-2 text-sm text-slate-600">
               <input id="show-inactive" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Show removed
             </label>
           </div>
           <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
             <table class="min-w-full text-sm">
+              <caption class="sr-only">Venues and equipment</caption>
               <thead class="bg-slate-50 text-left text-slate-500">
-                <tr><th class="px-4 py-3 font-medium">Name</th><th class="px-4 py-3 font-medium">Type</th><th class="px-4 py-3 font-medium">Location</th><th class="px-4 py-3 font-medium">Capacity</th><th class="px-4 py-3"></th></tr>
+                <tr><th scope="col" class="px-4 py-3 font-medium">Name</th><th scope="col" class="px-4 py-3 font-medium">Type</th><th scope="col" class="px-4 py-3 font-medium">Location</th><th scope="col" class="px-4 py-3 font-medium">Seats</th><th scope="col" class="px-4 py-3 font-medium">In stock</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
               </thead>
               <tbody id="resource-rows" class="divide-y divide-slate-100"></tbody>
             </table>
@@ -44,7 +60,7 @@
         <section class="mt-6 lg:mt-0">
           <form id="resource-form" class="space-y-4 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" novalidate>
             <div class="flex items-center justify-between">
-              <h2 id="form-title" class="font-semibold">Add resource</h2>
+              <h2 id="form-title" class="font-semibold">Add a venue or equipment</h2>
               <button type="button" id="reset-form" class="hidden text-sm text-brand-600 hover:underline">+ New</button>
             </div>
             <div id="form-alert" role="alert" hidden></div>
@@ -55,38 +71,46 @@
             <div>
               <label for="type" class="block text-sm font-medium">Type</label>
               <select id="type" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
-                <option value="room">Room</option><option value="hall">Hall</option><option value="lab">Lab</option>
-                <option value="equipment">Equipment</option><option value="other">Other</option>
+                <optgroup label="Venues"><option value="room">Room</option><option value="hall">Hall</option><option value="lab">Lab</option><option value="other">Other space</option></optgroup>
+                <optgroup label="Equipment"><option value="equipment">Equipment</option></optgroup>
               </select>
+            </div>
+            <div id="quantity-box" hidden>
+              <label for="quantity" class="block text-sm font-medium">Units in stock</label>
+              <input id="quantity" type="number" min="1" max="10000" value="1" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              <p class="mt-1 text-xs text-slate-500">Several events can share them at the same time, up to this number.</p>
             </div>
             <div>
               <label for="location" class="block text-sm font-medium">Location</label>
               <input id="location" maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
             </div>
-            <div>
-              <label for="capacity" class="block text-sm font-medium">Capacity <span class="font-normal text-slate-500">(optional)</span></label>
+            <div id="capacity-box">
+              <label for="capacity" class="block text-sm font-medium">Seats <span class="font-normal text-slate-500">(optional)</span></label>
               <input id="capacity" type="number" min="1" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
             </div>
             <div>
               <label for="description" class="block text-sm font-medium">Description</label>
               <textarea id="description" rows="3" maxlength="2000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
             </div>
-            <button id="save-btn" class="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-on-brand hover:bg-brand-700">Add resource</button>
+            <button id="save-btn" class="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-on-brand hover:bg-brand-700">Add</button>
           </form>
         </section>
       </div>
 
-      <section class="mt-10">
+      <section class="mt-10" aria-labelledby="all-title">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">All bookings</h2>
-          <select id="booking-status" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm">
-            <option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="">All</option>
-          </select>
+          <h2 id="all-title" class="font-semibold">All bookings</h2>
+          <label class="flex items-center gap-2 text-sm">Show
+            <select id="booking-status" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm">
+              <option value="confirmed">Approved</option><option value="pending">Pending</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="">All</option>
+            </select>
+          </label>
         </div>
         <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
           <table class="min-w-full text-sm">
+            <caption class="sr-only">Bookings</caption>
             <thead class="bg-slate-50 text-left text-slate-500">
-              <tr><th class="px-4 py-3 font-medium">Resource</th><th class="px-4 py-3 font-medium">When</th><th class="px-4 py-3 font-medium">Event</th><th class="px-4 py-3 font-medium">Status</th><th class="px-4 py-3"></th></tr>
+              <tr><th scope="col" class="px-4 py-3 font-medium">Resource</th><th scope="col" class="px-4 py-3 font-medium">Slot</th><th scope="col" class="px-4 py-3 font-medium">Club &amp; event</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody id="booking-rows" class="divide-y divide-slate-100"></tbody>
           </table>
@@ -98,6 +122,7 @@
   <script src="/js/config.js"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/bookings.js"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const alertBox = document.getElementById("page-alert");
@@ -105,18 +130,110 @@
       const form = document.getElementById("resource-form");
       let resources = [];
       let editingId = null;
+      let clubNames = new Map();
+      const eventCache = new Map();  // event id -> event (or null if it can't be loaded)
+
+      async function eventsFor(ids) {
+        const missing = [...new Set(ids)].filter((id) => !eventCache.has(id));
+        await Promise.all(missing.map((id) => api.get("event", `/events/${id}`)
+          .then((e) => eventCache.set(id, e)).catch(() => eventCache.set(id, null))));
+      }
+
+      function eventLine(b) {
+        const e = eventCache.get(b.event_id);
+        const club = clubNames.get(b.club_id) ?? `Club #${b.club_id}`;
+        return `<span class="font-medium">${escapeHtml(club)}</span>
+          <a href="/pages/event.html?id=${b.event_id}" class="block text-brand-700 hover:underline">${escapeHtml(e?.title ?? `Event #${b.event_id}`)}</a>`;
+      }
+
+      // ------------------------------------------------------------ requests
+      async function loadRequests() {
+        const list = document.getElementById("request-cards");
+        try {
+          const pending = await api.get("resource", "/bookings?status_filter=pending");
+          await eventsFor(pending.map((b) => b.event_id));
+          const checks = await Promise.all(pending.map((b) => api.get("resource",
+            `/resources/${b.resource_id}/availability?${new URLSearchParams({ start_time: b.start_time, end_time: b.end_time, quantity: b.quantity })}`)
+            .catch(() => null)));
+          const badge = document.getElementById("pending-badge");
+          badge.textContent = `${pending.length} waiting`;
+          badge.classList.toggle("hidden", !pending.length);
+          list.innerHTML = pending.length ? pending.map((b, i) => requestCard(b, checks[i])).join("")
+            : `<li class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 lg:col-span-2">No requests waiting. New requests from clubs appear here.</li>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      function requestCard(b, check) {
+        const e = eventCache.get(b.event_id);
+        const others = check ? check.pending.filter((s) => !(s.event_id === b.event_id && s.club_id === b.club_id)).length : 0;
+        const status = !check ? ""
+          : check.is_available
+            ? `<p class="rounded-lg bg-green-50 px-3 py-1.5 text-sm text-green-800">${b.quantity > 1 || check.total_quantity > 1 ? `${check.available_quantity} of ${check.total_quantity} free for this slot` : "Free for this slot"}: can be approved.</p>`
+            : `<p class="rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-800">${check.total_quantity > 1 ? `Only ${check.available_quantity} of ${check.total_quantity} free` : "Already booked"} during this slot: approving will fail.</p>`;
+        return `
+          <li class="flex flex-col rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="font-semibold">${escapeHtml(b.resource_name)}${b.quantity > 1 ? ` <span class="font-normal text-slate-600">× ${b.quantity}</span>` : ""}
+                  <span class="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">${escapeHtml(cemfBookings.typeLabel(b.resource_type))}</span></p>
+                <p class="text-sm">${eventLine(b)}</p>
+              </div>
+              ${cemfBookings.statusBadge("pending")}
+            </div>
+            <p class="mt-2 text-sm text-slate-700">${escapeHtml(cemfBookings.slotText(b, e?.start_time, e?.end_time))}</p>
+            ${b.notes ? `<p class="mt-1 text-sm text-slate-600">Note from the club: ${escapeHtml(b.notes)}</p>` : ""}
+            <p class="mt-1 text-xs text-slate-500">Requested ${relativeTime(b.created_at)}${others ? ` · ${others} other request${others === 1 ? "" : "s"} for an overlapping time` : ""}</p>
+            <div class="mt-3 space-y-2">${status}</div>
+            <form data-decide="${b.id}" class="mt-auto space-y-2 pt-3">
+              <label for="note-${b.id}" class="sr-only">Note to the club (optional)</label>
+              <input id="note-${b.id}" name="note" maxlength="500" placeholder="Note to the club (optional; recommended when rejecting)" class="block w-full rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm" />
+              <div class="flex justify-end gap-2">
+                <button type="submit" value="reject" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50">Reject</button>
+                <button type="submit" value="approve" class="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50" ${check && !check.is_available ? "disabled" : ""}>Approve</button>
+              </div>
+            </form>
+          </li>`;
+      }
+
+      document.getElementById("request-cards").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const formEl = e.target.closest("[data-decide]");
+        const action = e.submitter?.value;
+        if (!formEl || !action) return;
+        const note = formEl.elements.note.value.trim() || null;
+        formEl.querySelectorAll("button").forEach((b) => (b.disabled = true));
+        try {
+          const b = await api.post("resource", `/bookings/${formEl.dataset.decide}/${action}`, { note });
+          showAlert(alertBox, `${b.resource_name}: request ${action === "approve" ? "approved" : "rejected"}. The club has been notified.`, "success");
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        await Promise.all([loadRequests(), loadBookings()]);
+      });
+
+      // ------------------------------------------------------------ inventory
+      function syncTypeFields() {
+        const equipment = form.type.value === "equipment";
+        document.getElementById("quantity-box").hidden = !equipment;
+        document.getElementById("capacity-box").hidden = equipment;
+      }
+      form.type.addEventListener("change", syncTypeFields);
 
       function setFormMode(resource) {
         editingId = resource ? resource.id : null;
         formAlert.hidden = true;
-        document.getElementById("form-title").textContent = resource ? `Edit: ${resource.name}` : "Add resource";
-        document.getElementById("save-btn").textContent = resource ? "Save changes" : "Add resource";
+        document.getElementById("form-title").textContent = resource ? `Edit: ${resource.name}` : "Add a venue or equipment";
+        document.getElementById("save-btn").textContent = resource ? "Save changes" : "Add";
         document.getElementById("reset-form").classList.toggle("hidden", !resource);
         form.name.value = resource?.name ?? "";
         form.type.value = resource?.resource_type ?? "room";
+        form.quantity.value = resource?.quantity ?? 1;
         form.location.value = resource?.location ?? "";
         form.capacity.value = resource?.capacity ?? "";
         form.description.value = resource?.description ?? "";
+        syncTypeFields();
       }
 
       async function loadResources() {
@@ -125,26 +242,29 @@
         if (document.getElementById("show-inactive").checked) params.set("include_inactive", "true");
         try {
           resources = (await api.get("resource", `/resources?${params}`)).items;
+          resources.sort((a, b) => (a.is_venue === b.is_venue ? a.name.localeCompare(b.name) : a.is_venue ? -1 : 1));
           rows.innerHTML = resources.length
             ? resources.map((r) => `
                 <tr class="${r.is_active ? "" : "text-slate-500"}">
                   <td class="px-4 py-3 font-medium">${escapeHtml(r.name)}${r.is_active ? "" : " (removed)"}</td>
-                  <td class="px-4 py-3 capitalize">${escapeHtml(r.resource_type)}</td>
+                  <td class="px-4 py-3">${escapeHtml(cemfBookings.typeLabel(r.resource_type))}</td>
                   <td class="px-4 py-3">${escapeHtml(r.location) || "—"}</td>
-                  <td class="px-4 py-3">${r.capacity ?? "—"}</td>
+                  <td class="px-4 py-3">${r.is_venue ? (r.capacity ?? "—") : "—"}</td>
+                  <td class="px-4 py-3">${r.is_venue ? "—" : r.quantity}</td>
                   <td class="whitespace-nowrap px-4 py-3 text-right">
                     <button data-edit="${r.id}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Edit</button>
                     ${r.is_active
-                      ? `<button data-remove="${r.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Remove</button>`
+                      ? `<button data-remove="${r.id}" data-name="${escapeHtml(r.name)}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Remove</button>`
                       : `<button data-restore="${r.id}" class="rounded-lg px-2 py-1 text-green-700 hover:bg-green-50">Restore</button>`}
                   </td>
                 </tr>`).join("")
-            : `<tr><td colspan="5" class="px-4 py-6 text-slate-500">No resources yet.</td></tr>`;
+            : `<tr><td colspan="6" class="px-4 py-6 text-slate-500">No venues or equipment yet.</td></tr>`;
         } catch (err) {
           showAlert(alertBox, err.message);
         }
       }
 
+      // ------------------------------------------------------------ all bookings
       async function loadBookings() {
         const rows = document.getElementById("booking-rows");
         const status = document.getElementById("booking-status").value;
@@ -152,16 +272,20 @@
         if (status) params.set("status_filter", status);
         try {
           const bookings = await api.get("resource", `/bookings?${params}`);
+          await eventsFor(bookings.map((b) => b.event_id));
           rows.innerHTML = bookings.length
-            ? bookings.map((b) => `
-                <tr>
-                  <td class="px-4 py-3 font-medium">${escapeHtml(b.resource_name)}</td>
-                  <td class="whitespace-nowrap px-4 py-3 text-slate-600">${escapeHtml(formatRange(b.start_time, b.end_time))}</td>
-                  <td class="px-4 py-3"><a href="/pages/event.html?id=${b.event_id}" class="text-brand-700 hover:underline">Event #${b.event_id}</a></td>
-                  <td class="px-4 py-3">${statusBadge(b.status)}</td>
-                  <td class="px-4 py-3 text-right">${b.status === "confirmed"
-                    ? `<button data-cancel="${b.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Cancel</button>` : ""}</td>
-                </tr>`).join("")
+            ? bookings.map((b) => {
+                const e = eventCache.get(b.event_id);
+                return `
+                <tr class="align-top">
+                  <td class="px-4 py-3 font-medium">${escapeHtml(b.resource_name)}${b.quantity > 1 ? ` <span class="font-normal text-slate-600">× ${b.quantity}</span>` : ""}</td>
+                  <td class="px-4 py-3 text-slate-600">${escapeHtml(cemfBookings.slotText(b, e?.start_time, e?.end_time))}</td>
+                  <td class="px-4 py-3">${eventLine(b)}</td>
+                  <td class="px-4 py-3">${cemfBookings.statusBadge(b.status)}${b.decision_note ? `<p class="mt-1 max-w-[14rem] text-xs text-slate-500">${escapeHtml(b.decision_note)}</p>` : ""}</td>
+                  <td class="px-4 py-3 text-right">${b.status === "confirmed" || b.status === "pending"
+                    ? `<button data-cancel="${b.id}" data-name="${escapeHtml(b.resource_name)}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Cancel</button>` : ""}</td>
+                </tr>`;
+              }).join("")
             : `<tr><td colspan="5" class="px-4 py-6 text-slate-500">No bookings.</td></tr>`;
         } catch (err) {
           showAlert(alertBox, err.message);
@@ -172,7 +296,7 @@
         try {
           await fn();
           showAlert(alertBox, message, "success");
-          await Promise.all([loadResources(), loadBookings()]);
+          await Promise.all([loadResources(), loadBookings(), loadRequests()]);
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -182,22 +306,27 @@
         e.preventDefault();
         const name = form.name.value.trim();
         if (name.length < 2) return showAlert(formAlert, "Name must be at least 2 characters.");
-        const capacity = form.capacity.value ? Number(form.capacity.value) : null;
+        const equipment = form.type.value === "equipment";
+        const capacity = !equipment && form.capacity.value ? Number(form.capacity.value) : null;
         if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) {
-          return showAlert(formAlert, "Capacity must be a whole number of at least 1.");
+          return showAlert(formAlert, "Seats must be a whole number of at least 1.");
         }
+        const quantity = equipment ? Number(form.quantity.value) : 1;
+        if (!Number.isInteger(quantity) || quantity < 1) return showAlert(formAlert, "Units in stock must be a whole number of at least 1.");
         const body = {
           name, resource_type: form.type.value, location: form.location.value.trim(),
-          capacity, description: form.description.value.trim(),
+          capacity, quantity, description: form.description.value.trim(),
         };
         try {
           if (editingId) await api.patch("resource", `/resources/${editingId}`, body);
           else await api.post("resource", "/resources", body);
-          showAlert(alertBox, editingId ? "Resource updated." : "Resource added.", "success");
+          showAlert(alertBox, editingId ? `${name} updated.` : `${name} added.`, "success");
           setFormMode(null);
+          cemfBookings.loadResources({ refresh: true }).catch(() => {});
           await loadResources();
         } catch (err) {
-          showAlert(formAlert, err.message);
+          const details = (err.errors ?? []).map((x) => x.message).join(" ");
+          showAlert(formAlert, details ? `${err.message}: ${details}` : err.message);
         }
       });
 
@@ -205,13 +334,20 @@
         const edit = e.target.closest("[data-edit]");
         const remove = e.target.closest("[data-remove]");
         const restore = e.target.closest("[data-restore]");
-        if (edit) setFormMode(resources.find((r) => r.id === Number(edit.dataset.edit)));
-        if (remove) run(() => api.del("resource", `/resources/${remove.dataset.remove}`), "Resource removed.");
-        if (restore) run(() => api.patch("resource", `/resources/${restore.dataset.restore}`, { is_active: true }), "Resource restored.");
+        if (edit) {
+          setFormMode(resources.find((r) => r.id === Number(edit.dataset.edit)));
+          form.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        if (remove && confirm(`Remove ${remove.dataset.name}? Its booking history is kept.`)) {
+          run(() => api.del("resource", `/resources/${remove.dataset.remove}`), "Removed.");
+        }
+        if (restore) run(() => api.patch("resource", `/resources/${restore.dataset.restore}`, { is_active: true }), "Restored.");
       });
       document.getElementById("booking-rows").addEventListener("click", (e) => {
         const cancel = e.target.closest("[data-cancel]");
-        if (cancel) run(() => api.post("resource", `/bookings/${cancel.dataset.cancel}/cancel`), "Booking cancelled.");
+        if (cancel && confirm(`Cancel this booking of ${cancel.dataset.name}? The slot becomes free.`)) {
+          run(() => api.post("resource", `/bookings/${cancel.dataset.cancel}/cancel`), "Booking cancelled.");
+        }
       });
       document.getElementById("reset-form").addEventListener("click", () => setFormMode(null));
       document.getElementById("show-inactive").addEventListener("change", loadResources);
@@ -221,8 +357,13 @@
         showAlert(alertBox, "This page is only available to system administrators.");
       } else {
         document.getElementById("admin-area").classList.remove("hidden");
-        loadResources();
-        loadBookings();
+        syncTypeFields();
+        (async () => {
+          const clubs = await api.get("club", "/clubs?include_inactive=true&limit=100").catch(() => ({ items: [] }));
+          clubNames = new Map(clubs.items.map((c) => [c.id, c.name]));
+          await Promise.all([loadRequests(), loadResources(), loadBookings()]);
+          if (location.hash === "#requests") document.getElementById("requests").scrollIntoView();
+        })();
       }
     }
   </script>

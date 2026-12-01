@@ -48,6 +48,8 @@ class NotificationKind(StrEnum):
     ANNOUNCEMENT = "announcement"
     VOLUNTEER_CALL = "volunteer_call"
     EVENT_PUBLISHED = "event_published"
+    BOOKING_APPROVED = "booking_approved"  # a venue / equipment request was approved
+    BOOKING_REJECTED = "booking_rejected"
 
 
 class ChannelKind(StrEnum):

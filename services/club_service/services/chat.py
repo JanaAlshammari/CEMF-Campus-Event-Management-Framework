@@ -8,14 +8,14 @@ Channel             Members         Committee                           Leadersh
 ==================  ==============  ==================================  ===========
 Member              read + post     read + post if in the committee     no
 Committee leader    read + post     read + post if in it or leads it    read + post
-President           read + post     read + post (every committee)       read + post
+President / VP      read + post     read + post (every committee)       read + post
 Admin               read, delete    read, delete                        read, delete
 Pending / outsider  no              no                                  no
 ==================  ==============  ==================================  ===========
 
 Admins see a club's channels to moderate them but don't take part in the chat. The
-president and admins can delete any message; authors edit and delete their own. In
-an inactive club the channels stay readable but nobody can post.
+president, the vice president and admins can delete any message; authors edit and
+delete their own. In an inactive club the channels stay readable but nobody can post.
 """
 
 from dataclasses import dataclass
@@ -50,14 +50,15 @@ from services.club_service.schemas.chat import (
 )
 from services.club_service.services.access import ClubAccess, resolve_club_access
 from services.club_service.services.profiles import logo_url
+from shared.auth import CLUB_ROLE_ORDER, ORGANISER_ROLES, PRESIDENT_ROLES
 from shared.database import utcnow
 from shared.errors import ConflictError, ForbiddenError, NotFoundError
 
 CHANNEL_INFO = {
     ChannelKind.MEMBERS: ("Club members", "Everyone in the club"),
-    ChannelKind.LEADERSHIP: ("Leadership", "The president and the committee leaders"),
+    ChannelKind.LEADERSHIP: ("Leadership", "The president, vice president and committee leaders"),
 }
-LEADERS = (ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER)
+LEADERS = ORGANISER_ROLES
 KIND_ORDER = {ChannelKind.MEMBERS: 0, ChannelKind.COMMITTEE: 1, ChannelKind.LEADERSHIP: 2}
 PREVIEW_LENGTH = 120
 
@@ -85,11 +86,11 @@ def rights_for(access: ClubAccess, channel: ChatChannel, in_committee: bool) -> 
             and committee is not None
             and committee.leader_user_id == access.user_id
         )
-        belongs = role == ClubRole.PRESIDENT or leads or (role is not None and in_committee)
+        belongs = role in PRESIDENT_ROLES or leads or (role is not None and in_committee)
     return ChannelRights(
         can_read=belongs or access.is_admin,
         can_post=belongs and access.club_is_active,
-        can_moderate=access.is_admin or role == ClubRole.PRESIDENT,
+        can_moderate=access.is_admin or role in PRESIDENT_ROLES,
     )
 
 
@@ -200,7 +201,7 @@ def _member_ids(db: Session, channel: ChatChannel, roles: dict) -> list[int]:
     return [
         uid
         for uid, (_, role) in roles.items()
-        if role == ClubRole.PRESIDENT
+        if role in PRESIDENT_ROLES
         or uid in listed
         or (uid == leader_id and role == ClubRole.COMMITTEE_LEADER)
     ]
@@ -324,7 +325,7 @@ def list_channel_members(db: Session, user: User, channel_id: int) -> list[Chann
     channel, _ = _open_channel(db, user, channel_id)
     roles = _accepted_roles(db, channel.club_id)
     leader_id = channel.committee.leader_user_id if channel.committee else None
-    order = {ClubRole.PRESIDENT: 0, ClubRole.COMMITTEE_LEADER: 1, ClubRole.MEMBER: 2}
+    order = CLUB_ROLE_ORDER
     people = [
         ChannelMember(
             id=uid,
@@ -449,12 +450,15 @@ def edit_message(db: Session, user: User, message_id: int, data: MessageCreate) 
 
 
 def delete_message(db: Session, user: User, message_id: int) -> None:
-    """The author (while still in the channel), the president or an admin deletes it."""
+    """The author (while still in the channel), the president, the vice president or an
+    admin deletes it."""
     message = _message_or_404(db, message_id)
     _, rights = _open_channel(db, user, message.channel_id)
     mine = message.author_id == user.id
     if not ((mine and rights.can_post) or rights.can_moderate):
-        raise ForbiddenError("Only the author, the president or an administrator can delete it")
+        raise ForbiddenError(
+            "Only the author, the president, the vice president or an administrator can delete it"
+        )
     db.delete(message)
     db.commit()
 

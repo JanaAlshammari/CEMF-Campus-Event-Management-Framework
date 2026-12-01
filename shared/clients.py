@@ -76,6 +76,36 @@ class ClubGateway:
         )
         return int(data["notified"])
 
+    def notify_booking_decision(
+        self,
+        club_id: int,
+        *,
+        booking_id: int,
+        approved: bool,
+        resource_name: str,
+        start_time: datetime,
+        end_time: datetime,
+        booked_by_user_id: int,
+        note: str | None,
+    ) -> int:
+        """Ask the Club service to tell the requester, the president and the vice president
+        that a venue/equipment request was approved or rejected (internal call).
+        Returns how many users were notified."""
+        data = self.client.post(
+            f"{API_PREFIX}/internal/clubs/{club_id}/booking-decision",
+            internal=True,
+            json={
+                "booking_id": booking_id,
+                "approved": approved,
+                "resource_name": resource_name[:150],
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+                "booked_by_user_id": booked_by_user_id,
+                "note": note,
+            },
+        )
+        return int(data["notified"])
+
 
 def get_club_gateway() -> ClubGateway:
     """FastAPI dependency providing the Club gateway."""

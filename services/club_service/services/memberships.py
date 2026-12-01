@@ -40,6 +40,7 @@ from services.club_service.services.clubs import ensure_college_exists
 from services.club_service.services.committees import release_leadership
 from services.club_service.services.notifications import add_notifications
 from services.club_service.services.profiles import logo_url
+from shared.auth import CLUB_ROLE_ORDER
 from shared.database import utcnow
 from shared.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
@@ -270,22 +271,24 @@ def _notify_decision(db: Session, membership: Membership) -> None:
 
 
 def list_members(db: Session, club_id: int, actor: User) -> list[Membership]:
-    """President/admin views accepted members (president first, then leaders, then members)."""
+    """President, vice president or admin views accepted members (president first, then the
+    vice president, committee leaders and members)."""
     require_club_permission(db, actor, club_id, ClubPermission.MANAGE_CLUB)
     members = db.scalars(
         select(Membership)
         .options(*_with_relations())
         .where(Membership.club_id == club_id, Membership.status == MembershipStatus.ACCEPTED)
     ).all()
-    order = {ClubRole.PRESIDENT: 0, ClubRole.COMMITTEE_LEADER: 1, ClubRole.MEMBER: 2}
+    order = CLUB_ROLE_ORDER
     return sorted(members, key=lambda m: (order[m.club_role], m.user.full_name.lower()))
 
 
 def set_member_role(
     db: Session, club_id: int, user_id: int, club_role: str, actor: User
 ) -> Membership:
-    """President/admin assigns or removes the Committee Leader role for an accepted member."""
-    require_club_permission(db, actor, club_id, ClubPermission.MANAGE_CLUB)
+    """President, vice president or admin assigns or removes the Committee Leader role;
+    only the president or an admin appoints or removes the vice president (one per club)."""
+    access = require_club_permission(db, actor, club_id, ClubPermission.MANAGE_CLUB)
     membership = db.scalar(
         select(Membership).where(
             Membership.club_id == club_id,
@@ -299,7 +302,24 @@ def set_member_role(
         raise BadRequestError(
             "The president's role can't be changed here; an administrator reassigns presidents"
         )
-    if membership.club_role != ClubRole(club_role):
+    new_role = ClubRole(club_role)
+    touches_vp = ClubRole.VICE_PRESIDENT in (membership.club_role, new_role)
+    if touches_vp and not (access.is_admin or access.is_president):
+        raise ForbiddenError("Only the president or an administrator can change the vice president")
+    if new_role == ClubRole.VICE_PRESIDENT and membership.club_role != new_role:
+        current_vp = db.scalar(
+            select(Membership.id).where(
+                Membership.club_id == club_id,
+                Membership.status == MembershipStatus.ACCEPTED,
+                Membership.club_role == ClubRole.VICE_PRESIDENT,
+            )
+        )
+        if current_vp is not None:
+            raise ConflictError(
+                "The club already has a vice president. Remove that role first.",
+                reason="vice_president_exists",
+            )
+    if membership.club_role != new_role:
         membership.club_role = ClubRole(club_role)
         membership.role_since = utcnow()
         if membership.club_role != ClubRole.COMMITTEE_LEADER:

@@ -1718,6 +1718,35 @@
           ]
         },
         {
+          "name": "Equipment in stock",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/resources?venues=false&q=projector"
+            },
+            "description": "`venues=false` lists equipment; `quantity` is the number in stock. `venues=true` lists rooms, halls and labs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('projector_id', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "All bookings (admin)",
           "request": {
             "method": "GET",
@@ -1927,32 +1956,19 @@
           ]
         },
         {
-          "name": "Book the hall for the event",
+          "name": "Hall availability during the event",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
               {
                 "key": "Authorization",
                 "value": "Bearer {{leader_token}}"
               }
             ],
             "url": {
-              "raw": "{{event_url}}/api/v1/events/{{new_event_id}}/bookings"
+              "raw": "{{resource_url}}/api/v1/resources/{{hall_id}}/availability?start_time={{new_event_start}}&end_time={{new_event_end}}"
             },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"resource_id\": {{hall_id}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
+            "description": "`busy` lists approved slots, `pending` the requests still waiting."
           },
           "event": [
             {
@@ -1960,14 +1976,56 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status is 201', () => pm.response.to.have.status(201));"
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Booking the same hall again is a 409",
+          "name": "Request the hall for the event (leader)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events/{{new_event_id}}/bookings"
+            },
+            "description": "Without times, the slot starts 30 minutes before the event (setup) and ends 30 minutes after it (clean-up). The request is `pending` until an admin approves it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource_id\": {{hall_id}},\n  \"notes\": \"Stage and podium, please\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('hall_booking_id', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Requesting the same hall again is a 409",
           "request": {
             "method": "POST",
             "header": [
@@ -2000,7 +2058,307 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status is 409', () => pm.response.to.have.status(409));"
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('reason is already_requested', () => pm.expect(pm.response.json().reason).to.eql('already_requested'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Request 2 projectors (leader)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events/{{new_event_id}}/bookings"
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource_id\": \"{{projector_id}}\",\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('projector_booking_id', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A slot that doesn't cover the event is a 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events/{{new_event_id}}/bookings"
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource_id\": \"{{projector_id}}\",\n  \"start_time\": \"{{new_event_end}}\",\n  \"end_time\": \"{{new_event_end}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('reason is slot_must_cover_event', () => pm.expect(pm.response.json().reason).to.eql('slot_must_cover_event'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Venue schedule for the event's time",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/resources/schedule?start_time={{new_event_start}}&end_time={{new_event_end}}&venues=true"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Booking requests waiting for approval (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/bookings?status_filter=pending"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Students can't approve bookings (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/bookings/{{hall_booking_id}}/approve"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve the hall request (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/bookings/{{hall_booking_id}}/approve"
+            },
+            "description": "Checks again that the hall is still free, then notifies the club (requester, president and vice president).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Keys at the front desk\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approving it again is a 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/bookings/{{hall_booking_id}}/approve"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('reason is not_pending', () => pm.expect(pm.response.json().reason).to.eql('not_pending'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject the projector request (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{resource_url}}/api/v1/bookings/{{projector_booking_id}}/reject"
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"The projectors are reserved for exams that day\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The club's bookings with their status (leader)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/clubs/{{club_id}}/bookings"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }

@@ -16,11 +16,17 @@ from sqlalchemy.orm import Session
 from services.club_service.database import get_db
 from services.club_service.models import User
 from services.club_service.routes.clubs import access_to_out
-from services.club_service.schemas.announcements import EventPublishedNotice
+from services.club_service.schemas.announcements import (
+    BookingDecisionNotice,
+    EventPublishedNotice,
+)
 from services.club_service.schemas.clubs import ClubAccessOut
 from services.club_service.schemas.users import InternalUserOut
 from services.club_service.services.access import resolve_club_access
-from services.club_service.services.notifications import notify_event_published
+from services.club_service.services.notifications import (
+    notify_booking_decision,
+    notify_event_published,
+)
 from services.club_service.services.users import get_user
 from shared.auth import require_service_key
 
@@ -73,3 +79,12 @@ def internal_event_published(
     """The Event service reports a published event: notify the club's members and the
     students who favorited it (not the organiser who published it)."""
     return NotifiedCount(notified=notify_event_published(db, club_id, data))
+
+
+@router.post("/clubs/{club_id}/booking-decision", response_model=NotifiedCount)
+def internal_booking_decision(
+    club_id: int, data: BookingDecisionNotice, db: Session = Depends(get_db)
+) -> NotifiedCount:
+    """The Resource service reports that an admin approved or rejected a venue/equipment
+    request: notify the requester and the club's president and vice president."""
+    return NotifiedCount(notified=notify_booking_decision(db, club_id, data))

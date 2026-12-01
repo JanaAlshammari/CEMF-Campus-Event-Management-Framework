@@ -85,7 +85,7 @@
       accepted: "bg-green-50 text-green-800 ring-green-200",
       rejected: "bg-slate-100 text-slate-600 ring-slate-200",
     };
-    const ROLE_LABELS = { president: "President", committee_leader: "Committee Leader", member: "Member" };
+    const ROLE_LABELS = CLUB_ROLE_LABELS;
 
     function statusLabel(m) {
       if (m.status === "accepted") return ROLE_LABELS[m.club_role];

@@ -37,8 +37,9 @@
         <p class="mt-1 text-sm text-slate-600">View every club's events (including drafts) and cancel any event.</p>
       </a></li>
       <li><a href="/pages/admin-resources.html" class="block h-full rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm transition hover:border-brand-300 hover:shadow">
-        <h2 class="font-semibold">Resources &amp; bookings</h2>
-        <p class="mt-1 text-sm text-slate-600">Manage rooms and equipment; view and cancel all bookings.</p>
+        <h2 class="font-semibold">Venues, equipment &amp; bookings</h2>
+        <p class="mt-1 text-sm text-slate-600">Approve or reject clubs' booking requests, manage venues and equipment stock, review all bookings.</p>
+        <p id="stat-bookings" class="mt-3 text-sm font-medium text-brand-700"></p>
       </a></li>
       <li class="sm:col-span-2"><a href="/pages/admin-reports.html" class="block h-full rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm transition hover:border-brand-300 hover:shadow">
         <h2 class="font-semibold">Feedback reports</h2>
@@ -60,6 +61,8 @@
         // Small live numbers on the cards; failures just leave them blank.
         api.get("club", "/users?limit=1").then((p) => (document.getElementById("stat-users").textContent = `${p.total} accounts`)).catch(() => {});
         api.get("club", "/clubs?include_inactive=true&limit=1").then((p) => (document.getElementById("stat-clubs").textContent = `${p.total} clubs`)).catch(() => {});
+        api.get("resource", "/bookings?status_filter=pending").then((rows) => (document.getElementById("stat-bookings").textContent =
+          rows.length ? `${rows.length} request${rows.length === 1 ? "" : "s"} waiting for approval` : "No requests waiting")).catch(() => {});
         api.get("feedback", "/reports/feedback").then((r) => (document.getElementById("stat-feedback").textContent =
           `${r.response_count} responses · average ${r.average_rating ?? "–"} / 5`)).catch(() => {});
       }

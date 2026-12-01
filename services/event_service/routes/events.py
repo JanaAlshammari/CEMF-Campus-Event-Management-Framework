@@ -183,10 +183,14 @@ def book_resource(
     resource_gw: ResourceGateway = Depends(get_resource_gateway),
     db: Session = Depends(get_db),
 ) -> BookingInfo:
-    """**Organisers:** book a resource for the event's time (`409` if already taken)."""
-    return event_service.book_resource(
-        db, club_gw, resource_gw, user, event_id, data.resource_id, data.notes
-    )
+    """**Organisers:** request a venue or equipment for the event.
+
+    The slot (`start_time`-`end_time`) includes setup before and clean-up after the
+    event (default: 30 minutes each side) and must cover the event. Requests are
+    `pending` until an admin approves them (an admin's own request is approved at once).
+    `409` if the resource is taken or not enough units are free at that time.
+    """
+    return event_service.book_resource(db, club_gw, resource_gw, user, event_id, data)
 
 
 @router.post("/{event_id}/bookings/{booking_id}/cancel", response_model=BookingInfo)

@@ -52,11 +52,11 @@ CEMF puts the whole lifecycle of a club event in one place:
 | Role | Scope | Main permissions |
 |---|---|---|
 | **Student** | Global | Register an account; browse and search clubs and published events; apply to clubs with the **application form** (4 questions in English and Arabic, details prefilled from their profile; max **1 pending** application per club); register for events (max **1 seat** per event, capacity enforced); cancel a registration; view/download QR tickets; download **only their own** certificates; submit feedback **once**, **after** the event ends, and **only if they attended**. |
-| **Club Committee Leader** | Per club | Event organizer for their club: create/edit/publish/cancel club events; book/modify/cancel resources; open check-in, scan QR codes or enter ticket codes manually, see the live check-in count; create surveys; view registration, attendance and feedback reports for the club's events; **accept/reject membership applications** together with the President; post **club announcements** (public or members-only); add and remove members of **the committees they lead**; chat in the club's **Leadership** group and in their committee's group. |
-| **Club President** | Per club | Everything a Committee Leader can do for their club, **plus**: edit the club profile (name, description, activities, logo); accept/reject membership applications; view the member list; assign/remove the Committee Leader role for club members; **create, rename and delete committees** and choose their leaders; read and post in **every** chat group of the club and delete any message in it. |
-| **System Administrator** | Global | Create/update/deactivate users and assign roles; create/update/deactivate clubs; add/edit/remove bookable resources; view/cancel any event; view all resource bookings and system-wide event/feedback reports. |
+| **Club Committee Leader** | Per club | Event organizer for their club: create/edit/publish/cancel club events; **request venues and equipment** for them (time slots with setup and clean-up, approved by an admin) and withdraw or release them; open check-in, scan QR codes or enter ticket codes manually, see the live check-in count; create surveys; view registration, attendance and feedback reports for the club's events; **accept/reject membership applications** together with the President; post **club announcements** (public or members-only); add and remove members of **the committees they lead**; chat in the club's **Leadership** group and in their committee's group. |
+| **Club President** / **Vice President** | Per club | Everything a Committee Leader can do for their club, **plus**: edit the club profile (name, description, activities, logo); accept/reject membership applications; view the member list; assign/remove the Committee Leader role for club members; **create, rename and delete committees** and choose their leaders; read and post in **every** chat group of the club and delete any message in it. The **Vice President** has exactly the same club permissions (management, official announcements, chats); only the president or an admin appoints or removes the vice president (at most one per club). |
+| **System Administrator** | Global | Create/update/deactivate users and assign roles; create/update/deactivate clubs; manage the **venue and equipment inventory** (rooms, halls, labs, and equipment with units in stock); **approve or reject clubs' booking requests** (with a note to the club); view/cancel any event or booking; system-wide event/feedback reports. |
 
-> **Note:** *Student* and *Admin* are account-level roles. *Club President* and *Club Committee Leader* are **club-scoped** roles stored on the student's membership in a specific club. One student can be a President of one club and an ordinary member of another.
+> **Note:** *Student* and *Admin* are account-level roles. *Club President*, *Vice President* and *Club Committee Leader* are **club-scoped** roles stored on the student's membership in a specific club. One student can be a President of one club and an ordinary member of another.
 
 ### 1.3 The Six Services
 
@@ -87,7 +87,7 @@ CEMF puts the whole lifecycle of a club event in one place:
 | Level | Roles | Where it lives | How a service checks it |
 |---|---|---|---|
 | Global | `student`, `admin` | `User.role` (Club service), copied into the JWT | Any service reads it from the verified token (`require_roles(...)` in `shared/auth.py`) |
-| Club-scoped | `member`, `committee_leader`, `president` | `Membership.club_role` for **accepted** members of one club | Resolved live by the Club service. Other services call `GET /api/v1/clubs/{club_id}/access`, forwarding the user's token |
+| Club-scoped | `member`, `committee_leader`, `vice_president`, `president` | `Membership.club_role` for **accepted** members of one club | Resolved live by the Club service. Other services call `GET /api/v1/clubs/{club_id}/access`, forwarding the user's token |
 
 Club roles are deliberately **not** stored in the JWT. A token lives for 8 hours, and a president can promote or demote a committee leader at any moment, so club roles are always looked up live. The `/access` response returns both levels together:
 
@@ -97,7 +97,7 @@ Club roles are deliberately **not** stored in the JWT. A token lives for 8 hours
   "can_manage_events": true, "can_manage_club": false }
 ```
 
-| Permission (for one club) | Admin | President | Committee Leader | Member |
+| Permission (for one club) | Admin | President / Vice President | Committee Leader | Member |
 |---|---|---|---|---|
 | `can_manage_events`: create/edit events, bookings, check-in, surveys, reports | ✅ | ✅ | ✅ | ❌ |
 | `can_review_applications`: see application answers, accept/reject applicants | ✅ | ✅ | ✅ | ❌ |
@@ -138,16 +138,17 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Max 1 check-in per ticket (`QR` or `manual`) | Organisers **open check-in** (from `CHECKIN_OPENS_MINUTES_BEFORE` before the start until the event ends). The Registration service validates the ticket and marks it used in **one atomic UPDATE** (`WHERE checked_in_at IS NULL`), so simultaneous scans of the same ticket can't both succeed; the Attendance table's unique constraints are a second guard. Rejections return `404`/`409` with `{"detail": "...", "reason": "..."}`: `not_found`, `wrong_event`, `cancelled`, `already_checked_in`, `check_in_closed`, `event_cancelled` |
 | Certificate | **Attendance threshold:** the student checked in no later than `CERTIFICATE_MAX_LATE_MINUTES` (default 30) after the event's start. Then a certificate with a unique id (e.g. `CEMF-2026-7KQ2-M9XA`) is created with the check-in, and its PDF (ReportLab) is rendered in a **background task after the scanner already got its response**, so check-ins are never delayed. If rendering fails, the PDF is produced on the owner's next download. **Only the owner** can list or download it (`404` for everyone else, including organisers) |
 | Feedback | One survey per event, created by the club's organisers: a required overall rating (1–5), an optional comment and up to 10 extra `rating`/`text` questions. A student can submit **only after the event ends** (`400 event_not_ended`), **only if they checked in**, verified live with the Attendance service (`403 not_attended`), and **only once** (`409 already_submitted`, also a unique constraint so simultaneous double-submits can't both be saved). Questions are locked after the first response; the survey can still be closed/reopened. Reports show **average rating, response count and 1–5 distribution** (counts and %), response rate vs. attendees, per-question results, and **anonymous** comments. Admins get a system-wide report |
-| Resource booking | Overlap check and save happen atomically in PostgreSQL: the resource row is locked (`SELECT … FOR UPDATE`) while checking and saving, and an **exclusion constraint** (`btree_gist`) rejects any overlapping confirmed booking at the database level. Simultaneous requests can never double-book. Overlap → `409 Conflict`. Back-to-back slots (10:00–12:00 then 12:00–14:00) are allowed |
+| Venue & equipment bookings | **Time slots, not whole days.** A booking holds a venue or equipment from the start of **setup** to the end of **clean-up** around its event (default 30 minutes each side, at most 6 hours each; the slot must cover the event: `400 slot_must_cover_event` / `buffer_too_long`). As soon as a slot ends, another event can use the same room or equipment (back-to-back slots such as 09:30–12:30 then 12:30–15:00 are allowed). **Venues** (room, hall, lab, other) are booked whole; **equipment** has a quantity in stock, and overlapping bookings share it: the free units are the stock minus the most units in use *at the same moment* during the slot. A request is refused with `409 resource_busy` / `409 insufficient_quantity` when the venue is taken or not enough units are free, `409 already_requested` if the event already has that resource. Checks and saves are atomic in PostgreSQL: the resource row is locked (`SELECT … FOR UPDATE`), and an **exclusion constraint** (`btree_gist`) rejects any overlapping approved booking of a venue (or single-unit equipment) at the database level, so simultaneous requests can never double-book |
+| Booking approval | Clubs' requests start **Pending approval** and don't hold the slot yet; an admin **approves** them (checked again under the lock: `409` if the venue or the units were taken meanwhile; `409 not_pending` if already decided) or **rejects** them, optionally with a note. The requester and the club's president and vice president get a notification either way, and the club sees the status and note on its bookings. An admin's own requests are approved at once. Organisers can withdraw a pending request or release an approved booking. Removing a resource is refused while it has upcoming approved or pending bookings; equipment stock can't be lowered below the units approved for one moment (`409 quantity_in_use`) |
 | Event visibility | Students see **published** events only; drafts are visible only to the club's President / Committee Leaders and admins |
 | Event dates | All fields required, start must be in the future, `end_time > start_time`; times are sent with a timezone (ISO 8601) and stored in UTC |
-| Event time change | All of the event's resource bookings move with it, all or nothing (`409` if any resource is busy at the new time; the event stays unchanged) |
+| Event time change | All of the event's bookings and requests move with it, **each keeping its setup and clean-up time**, all or nothing (`409` if an approved resource is busy at the new time; the event stays unchanged) |
 | Event cancellation | 1) releases all resource bookings, 2) closes the event's seats and cancels all registrations (`cancel_reason = event_cancelled`, tickets invalid), so no registration can slip in afterwards, 3) marks the event `cancelled`. Steps 1–2 are idempotent: if a service is unreachable, the event is not marked cancelled (`503`) and the request can simply be retried |
 | Colleges & favorites | Clubs belong to a **college** (admin-managed list with English, short and Arabic names); the Clubs page has tabs **All** + one per college. Any student can **favorite** any club without being a member (star on club cards and profiles, *My favorites* filter); favorites will also drive notifications about the club's announcements and events. A college that still has clubs can't be deleted (`409`), so no club silently loses its college |
 | Student profiles | Every user has a profile (*My profile* in the header): name, major, college, department, bio, photo, optional **LinkedIn** and **X** links (only real linkedin.com / x.com links are accepted, always stored as `https://`; `@handle` works for X), and their clubs with roles. **Email and university ID never appear on a profile**, and the favorites list is visible only to its owner. Member names across the app (club members, leaders, post authors, applicants) open the person's profile |
 | Club application form | Students apply with one form for every club: their **details prefilled from their profile** (name, email and university ID shown; major, college and department editable, optionally saved back to the profile) and **4 questions shown in English and Arabic** (*Why did you choose this club?*, *What will you add to the club?*, *Suggest an event idea the club could organize.*, and an optional *Additional info about yourself*), answered in either language (max 1000 characters each). The first three are required (`400 answers_required`), and so is a major (`400 major_required`). Each application stores the question text with the answer and a snapshot of the details, so it reads the same later even if the questions or the profile change. The **president and committee leaders** review applications (the first decision wins; the reviewer is recorded and shown). Managing members and roles stays with the president. The questions are defined once in `services/club_service/application_questions.py` |
 | Announcements vs. member posts | Two kinds of club content are kept apart. **Announcements** are official news posted *as the club* by its president, committee leaders or an admin, each with an **audience**: **Public** (workshops, events, open volunteer calls: every student sees them on the club page's *Announcements* tab and in the campus-wide **Announcements** feed, which has college tabs and club and type filters) or **Members only** (seen only by the club's accepted members and admins; non-members get `includes_members_only: false`). Each has a type (*announcement*, *workshop / event*, *volunteer call*) and can link one of the club's events. **Member posts** (*Member posts* tab) are written by members as themselves. Club chat groups are a separate feature (below) |
-| Committees | A club's **committees** (e.g. *Media*, *Events*) are set up by the **president or an admin**: name (unique per club, case-insensitive), optional description and a **leader**, who must already have the Committee Leader role (`400 not_committee_leader`). The president, admins and **the committee's own leader** add and remove its members (accepted club members only: `400 not_a_member`, `409 already_in_committee`); a member can leave a committee. When a leader loses the Committee Leader role (or becomes president) they stop leading their committees. Club members and admins can see the committee list |
+| Committees | A club's **committees** (e.g. *Media*, *Events*) are set up by the **president or an admin**: name (unique per club, case-insensitive), optional description and a **leader**, who must already have the Committee Leader role (`400 not_committee_leader`). The president, admins and **the committee's own leader** add and remove its members (accepted club members only: `400 not_a_member`, `409 already_in_committee`); a member can leave a committee. When a leader loses the Committee Leader role (or becomes president or vice president) they stop leading their committees. Club members and admins can see the committee list |
 | Club chat groups (Messages) | Every club has three kinds of chat groups: **Club members** (every accepted member), one group **per committee** (its members, its leader and the president) and **Leadership** (the president and the committee leaders). **Access is checked on every request against the current membership, role and committee**, so a student only ever sees and opens groups they belong to (`403` otherwise, also for pending applicants); losing a role or leaving a committee removes access at once. Authors edit and delete their own messages (1–2000 characters, marked *edited*); the president deletes any message in the club. **Admins** can read a club's groups and delete messages (moderation) but don't post. Groups of an inactive club are read-only (`409 club_inactive`). Unread counts are kept per user and group; your own messages count as read. Deleting a committee deletes its group and messages |
 | Notifications | A **bell** in the header shows the unread count (checked every minute and when the tab is opened again); the **Notifications** page lists them, opens each one's link (marking it read) and has **Mark all as read**. A user is notified when their **application is accepted or rejected**, and when a club they **joined** or **favorited** posts an **announcement** or **volunteer call** or **publishes an event**. Members-only announcements notify members only; the person who caused a notification never gets it; deactivated users get none. Notifications are saved in the same transaction as the action. Publishing an event is reported by the Event service to the Club service's internal endpoint in the background, so the publish never fails because of notifications |
 | Club posts | Each club has a **Posts** feed that **every logged-in student can read**, members or not (also shown on the author's profile). **Only accepted members can post** in a club (`403 members_only` otherwise); authors edit their own posts (marked *edited*); the author, the president, committee leaders and admins can delete. Posts in inactive clubs are hidden. Official announcements posted as the club are a separate feature |
@@ -450,6 +451,7 @@ Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD
 |---|---|---|
 | System Administrator | `admin@example.edu` | Global admin |
 | Club President | `president@example.edu` | President of *Computer Science Club* |
+| Club Vice President | `vp@example.edu` | Vice President of *Computer Science Club* (same permissions as the president) |
 | Club Committee Leader | `leader@example.edu` | Committee Leader of *Computer Science Club* |
 | Student | `student@example.edu` | Has a **pending** application to *Computer Science Club* |
 | Student (member) | `member@example.edu` | Ordinary member of *Computer Science Club* (can be promoted) |
@@ -463,7 +465,7 @@ Also created:
 - **Announcements:** the Computer Science Club has a public workshop announcement linked to *Intro to Python Workshop*, a members-only meeting (in Arabic) and a public volunteer call; the Photography Club has a public photo walk. They create the matching notifications (e.g. Noura gets the photo walk because she favorited the Photography Club). Re-seeding doesn't repeat them
 - **Committees & chat groups:** the Computer Science Club has a *Media* committee (led by Omar, with Fahad) and an *Events* committee (no leader yet), and a few messages in *Club members* (one in Arabic), *Media* and *Leadership*. Log in as `member@` (Club members + Media), `leader@` (also Leadership) or `president@` (every group) to compare. Re-seeding doesn't repeat them
 - **Application:** new demo applications get application-form answers (one in Arabic), so the president and Omar (committee leader) can review a complete example. Re-seeding doesn't change an existing application
-- **Resources:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30), Portable Projector, Sound System
+- **Venues & equipment:** Main Auditorium (hall, 400), Seminar Room 101 (room, 40), Computer Lab 3 (lab, 30); Portable Projector (4 in stock), Sound System (2), Wireless Microphone (6). Seminar Room 101 is **approved** for the workshop (with 30 minutes of setup and clean-up), and the draft hackathon meeting has two requests **waiting for approval** (Computer Lab 3 and 2 projectors), so the admin's approval queue can be demoed straight away
 - **Events (Computer Science Club):** *Intro to Python Workshop* (published, 10 days ahead, Seminar Room 101 booked) and *Hackathon Planning Meeting* (draft, 14 days ahead)
 - **Registrations:** `student@example.edu` and `member@example.edu` are registered for the workshop, each with a QR ticket
 - **Feedback history:** 4 older finished Computer Science Club events with attendance and ratings that dip, so the club feedback page shows a timeline and the **declining** flag
@@ -563,7 +565,7 @@ pytest -k membership -v                  # tests whose name matches "membership"
 
 ### 5.5 Postman
 
-The collection is a runnable tour of all six services: 86 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
+The collection is a runnable tour of all six services: 97 requests in 8 folders (authentication, clubs, resources, events, registration, attendance, feedback, clean-up). Each request checks its status code and saves tokens/ids for the next ones.
 
 1. Seed the demo data and start all services.
 2. Open Postman → **Import** → select `postman/CEMF.postman_collection.json` and `postman/CEMF.local.postman_environment.json`.
@@ -574,14 +576,14 @@ The collection is generated from `scripts/build_postman.py`. After changing an e
 
 ```bash
 python -m scripts.build_postman            # regenerate the JSON files
-python -m scripts.build_postman --check    # regenerate + run all 86 requests
+python -m scripts.build_postman --check    # regenerate + run all 97 requests
 ```
 
 ### 5.6 End-to-End Test (all six services)
 
 `tests_e2e/` drives one complete lifecycle through the real services:
 - Admin creates a club → a student applies → the president accepts and promotes them to Committee Leader.
-- The leader creates an event, books a free resource and publishes.
+- The leader creates an event, requests a free hall and equipment for it, and publishes; the admin approves the hall.
 - Students register; capacity and duplicate checks are exercised.
 - QR and manual check-in; a duplicate scan is rejected.
 - A PDF certificate is issued (owner-only download).
@@ -840,12 +842,13 @@ Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `202
 | `GET /events?include_unpublished=true&club_id={id}` | Organisers of that club / Admin | Also show drafts and cancelled events (admins may omit `club_id`) |
 | `POST /events` | President / Committee Leader / Admin | Create a **draft** event (`club_id`, `title`, `description`, `location`, `start_time`, `end_time`, `capacity`) |
 | `GET /events/{id}` | Logged in | Event details (drafts: organisers/admin only, otherwise `404`) |
-| `PATCH /events/{id}` | Organisers / Admin | Edit; a time change reschedules all bookings (`409` on conflict); capacity can't go below current registrations (`409`) |
+| `PATCH /events/{id}` | Organisers / Admin | Edit; a time change moves all bookings, keeping their setup and clean-up time (`409` on conflict); capacity can't go below current registrations (`409`) |
 | `POST /events/{id}/publish` | Organisers / Admin | Draft → published; afterwards the club's members and fans are notified (background call to the Club service; a failure is logged and never undoes the publish) |
 | `POST /events/{id}/cancel` | Organisers / Admin | `{"reason": "..."}`: release all resources, cancel all registrations (tickets invalid), then cancel the event |
-| `GET /events/{id}/bookings` | Organisers / Admin | Resources booked for the event |
-| `POST /events/{id}/bookings` | Organisers / Admin | `{"resource_id": 1, "notes": "..."}`: book for the event's time window (`409` if taken) |
-| `POST /events/{id}/bookings/{booking_id}/cancel` | Organisers / Admin | Release one resource |
+| `GET /events/{id}/bookings` | Organisers / Admin | Venues and equipment requested for the event, with status (`pending`, `confirmed` = approved, `rejected` with the admin's note, `cancelled`) |
+| `POST /events/{id}/bookings` | Organisers / Admin | `{"resource_id", "quantity", "start_time", "end_time", "notes"}`: request a venue or equipment for a slot covering setup + event + clean-up (default: 30 minutes each side). Pending until an admin approves (an admin's own request is approved at once). `409 resource_busy` / `insufficient_quantity` / `already_requested`, `400 slot_must_cover_event` / `buffer_too_long` |
+| `POST /events/{id}/bookings/{booking_id}/cancel` | Organisers / Admin | Withdraw a request or release an approved booking |
+| `GET /clubs/{id}/bookings` | Organisers / Admin | The club's upcoming bookings and requests with each event's title and time |
 
 "Organisers" = the event club's President and Committee Leaders, checked live through the Club service.
 
@@ -853,22 +856,25 @@ Times are ISO 8601 **with a timezone**, e.g. `2026-12-10T16:00:00+03:00` or `202
 
 | Method & path | Who | Purpose |
 |---|---|---|
-| `GET /resources` | Logged in | Search (`q`, `resource_type`, `min_capacity`, `limit`, `offset`); with `available_from` + `available_to`, only resources free for that whole window. Admins: `include_inactive` |
+| `GET /resources` | Logged in | Search (`q`, `resource_type`, `venues=true\|false`, `min_capacity`, `limit`, `offset`); with `available_from` + `available_to`, only resources with at least `quantity` units free for that whole window (`available_quantity`). Admins: `include_inactive` |
+| `GET /resources/schedule?start_time=…&end_time=…` | Logged in | Every active resource (venues first) with its approved and pending slots in the window (up to 31 days) and the units free for the whole window (`venues=true\|false`) |
 | `GET /resources/{id}` | Logged in | Resource details |
-| `GET /resources/{id}/availability?start_time=…&end_time=…` | Logged in | `is_available` plus the list of busy slots in that window |
-| `POST /resources` | Admin | Add (`name`, `resource_type`: `room`/`hall`/`lab`/`equipment`/`other`, `location`, `capacity`, `description`) |
-| `PATCH /resources/{id}` | Admin | Edit, or re-activate with `{"is_active": true}` |
-| `DELETE /resources/{id}` | Admin | Remove (deactivate, history kept). `409` while it has upcoming bookings |
-| `GET /bookings` | Admin | All bookings (`resource_id`, `event_id`, `club_id`, `status_filter`, `start_time`, `end_time`) |
+| `GET /resources/{id}/availability?start_time=…&end_time=…&quantity=…` | Logged in | `total_quantity`, `available_quantity`, `is_available`, approved slots (`busy`) and requests waiting (`pending`) in that window |
+| `POST /resources` | Admin | Add (`name`, `resource_type`: `room`/`hall`/`lab`/`other` (venues) or `equipment`, `location`, `capacity`, `quantity` in stock (equipment; venues are always 1), `description`) |
+| `PATCH /resources/{id}` | Admin | Edit, or re-activate with `{"is_active": true}`; stock can't go below the units approved for one moment (`409 quantity_in_use`) |
+| `DELETE /resources/{id}` | Admin | Remove (deactivate, history kept). `409` while it has upcoming approved or pending bookings |
+| `GET /bookings` | Admin | All bookings (`resource_id`, `event_id`, `club_id`, `status_filter` (e.g. `pending` for the approval queue), `start_time`, `end_time`) |
 | `GET /bookings/{id}` | Admin | One booking |
-| `POST /bookings/{id}/cancel` | Admin | Cancel any booking |
-| `POST /internal/bookings` | Services (`X-Service-Key`) | Create a booking (atomic, `409` on overlap) |
+| `POST /bookings/{id}/approve`, `POST /bookings/{id}/reject` | Admin | `{"note": "..."}` (optional): decide a pending request (approval re-checks availability: `409`; `409 not_pending` if already decided). The club is notified |
+| `POST /bookings/{id}/cancel` | Admin | Cancel any booking or request |
+| `POST /internal/bookings` | Services (`X-Service-Key`) | Request a booking (atomic; `auto_approve` for admins; `409` when taken or out of stock) |
+| `GET /internal/clubs/{club_id}/bookings` | Services | A club's bookings that haven't ended |
 | `GET /internal/events/{event_id}/bookings` | Services | An event's bookings |
 | `POST /internal/events/{event_id}/bookings/{booking_id}/cancel` | Services | Cancel one of an event's bookings |
 | `POST /internal/events/{event_id}/bookings/cancel` | Services | Cascade: cancel all of an event's bookings (safe to repeat) |
-| `POST /internal/events/{event_id}/bookings/reschedule` | Services | Move all of an event's bookings (all or nothing) |
+| `POST /internal/events/{event_id}/bookings/reschedule` | Services | Move an event's bookings to its new time, keeping their setup and clean-up time when `previous_start_time` / `previous_end_time` are sent (all or nothing) |
 
-Clubs never call the booking endpoints directly. They book through the Event service, which checks their club role first.
+Clubs never call the booking endpoints directly. They book through the Event service, which checks their club role first. When an admin decides a request, the Resource service tells the Club service (`POST /internal/clubs/{id}/booking-decision`), which notifies the requester, the president and the vice president.
 
 ### 8.4 Registration & Ticketing Service — `http://localhost:8003/api/v1`
 
@@ -929,15 +935,16 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | `/pages/profile.html` (`?id=…` for others) | Logged in | **Student profile**: photo, name, major · college · department, bio, LinkedIn / X, clubs with roles, their club posts; on your own: **Edit profile** form, photo upload, private favorites list and email |
 | `/pages/login.html`, `/pages/register.html` | Public | Log in / create a student account |
 | `/pages/events.html` | Logged in | Browse and search published events (filter by club, include past events) |
-| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. After an event, attendees get a star-rating feedback form. Organisers also get publish/cancel actions, **Run check-in**, **Feedback & report**, resource booking with live availability, and the registration list |
+| `/pages/event.html?id=…` | Logged in | Event details and live seat count. Students register / cancel and open their ticket. After an event, attendees get a star-rating feedback form. Organisers also get publish/cancel actions, **Run check-in**, **Feedback & report**, the event's **venue & equipment** requests with their status, a request form (setup / clean-up minutes pre-filled to 30, live availability and stock check), and the registration list |
 | `/pages/my-tickets.html` | Students | Upcoming and past registrations; show the QR ticket and code; cancel before the event; **Give feedback** for events you attended; **My certificates** with PDF download |
 | `/pages/check-in.html?event_id=…` | Organisers / Admin | Open/close check-in, scan QR codes with the device camera or type codes, instant green/red result with reason (plus sound/vibration), live count vs. registrations, recent check-ins |
-| `/pages/manage-events.html` | Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events |
-| `/pages/admin-resources.html` | Admin | Add/edit/remove/restore resources; view and cancel all bookings |
+| `/pages/manage-events.html` | Presidents / Vice Presidents / Committee Leaders / Admin | List all of a club's events (incl. drafts), create and edit events. A new event can pick a **venue** (only venues free for the event plus 30 minutes before and after are listed); after saving, a **Venue & equipment** panel requests more and shows each request's status |
+| `/pages/admin-resources.html` | Admin | **Booking requests** queue (each shows whether it can still be approved; approve / reject with a note to the club), the venue & equipment **inventory** (seats, units in stock; add / edit / remove / restore), and all bookings by status |
+| `/pages/resources.html` (`?club=…`, `&day=…`, `&view=equipment`) | Presidents / Vice Presidents / Committee Leaders / Admin | **Venues & equipment**: a day calendar of every venue (approved and pending slots, the club's own highlighted), equipment stock with units free that day, a request form for one of the club's upcoming events (setup / clean-up time, availability check, helper note) and the club's bookings with their status (withdraw / release). Linked from Manage club, Manage events and each event |
 | `/pages/feedback.html?event_id=…` | Organisers / Admin | Create the survey (with a question builder), open/close it, and see the report: average with stars, response count and rate, distribution bars, per-question results, anonymous comments |
 | `/pages/admin-reports.html` | Admin | System-wide feedback: overall average, distribution, and every event's response count and average (filter by club) |
 | `/pages/apply.html?club=…` | Students | **Club application form**: details prefilled from the profile (editable, optional *update my profile*), the 4 questions in English and Arabic (the last one optional) with character counters; after sending, back to the club page |
-| `/pages/manage-club.html` | Presidents / Committee Leaders / Admin | Tabs: review membership applications (details, bilingual answers, accept/reject, who decided), **Committees** (the president creates, edits and deletes committees and picks leaders; leaders add and remove members of the committees they lead; each links to its chat group). **Committee leaders see only these two tabs**; member list with **Make / remove Committee Leader**, edit profile and logo. Admins can also assign the president and (de)activate the club |
+| `/pages/manage-club.html` | Presidents / Vice Presidents / Committee Leaders / Admin | Tabs: review membership applications (details, bilingual answers, accept/reject, who decided), **Committees** (the president creates, edits and deletes committees and picks leaders; leaders add and remove members of the committees they lead; each links to its chat group). **Committee leaders see only these two tabs**; member list with **Make / remove Committee Leader** and (president / admin) **Make / remove Vice President**, edit profile and logo. Admins can also assign the president and (de)activate the club |
 | `/pages/admin.html` | Admin | Administration hub with live counts, linking to all admin pages |
 | `/pages/admin-users.html` | Admin | Search users; create accounts with a role; edit, reset password, deactivate |
 | `/pages/admin-clubs.html` | Admin | All clubs incl. inactive with their college; create a club with a college and president; activate/deactivate; open club management; **manage the colleges** (add, rename, Arabic name, tab order, delete empty ones) |
@@ -984,6 +991,6 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 **Verification at the end of Sprint 6:**
 - `pytest`: unit and API tests for every service. They pass, including concurrency tests for double-booking, overfilling, double check-in and double feedback.
 - `pytest tests_e2e`: one complete lifecycle across all six running services.
-- `python -m scripts.build_postman --check`: all 86 Postman requests.
+- `python -m scripts.build_postman --check`: all 97 Postman requests.
 - `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors.
 - Every user role's main flows clicked through in a real browser (Microsoft Edge), at desktop and phone widths, with no script errors.

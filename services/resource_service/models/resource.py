@@ -1,4 +1,4 @@
-"""Bookable resource model (rooms, halls, labs, equipment)."""
+"""Bookable resource model: venues (rooms, halls, labs) and equipment."""
 
 from enum import StrEnum
 
@@ -11,7 +11,7 @@ from shared.enums import enum_column_type
 
 
 class ResourceType(StrEnum):
-    """Kinds of bookable resources."""
+    """Kinds of bookable resources. Everything except `equipment` is a venue."""
 
     ROOM = "room"
     HALL = "hall"
@@ -23,6 +23,9 @@ class ResourceType(StrEnum):
 class Resource(TimestampMixin, Base):
     """A campus resource that can be booked for events.
 
+    Venues (rooms, halls, labs, other spaces) are booked whole: `quantity` is always 1.
+    Equipment has a `quantity` in stock (e.g. 6 projectors) and each booking takes
+    some of them for its time slot.
     "Removing" a resource deactivates it so past booking history is kept.
     """
 
@@ -36,9 +39,16 @@ class Resource(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     location: Mapped[str] = mapped_column(String(200), default="")
     capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     __table_args__ = (
         Index("uq_resources_name_lower", func.lower(name), unique=True),
         CheckConstraint("capacity IS NULL OR capacity > 0", name="capacity_positive"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
     )
+
+    @property
+    def is_venue(self) -> bool:
+        """Rooms, halls, labs and other spaces (booked whole)."""
+        return self.resource_type != ResourceType.EQUIPMENT

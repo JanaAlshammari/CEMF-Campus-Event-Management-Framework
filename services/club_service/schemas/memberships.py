@@ -102,9 +102,10 @@ class ApplicationDecision(BaseModel):
 
 
 class MemberRoleUpdate(BaseModel):
-    """President assigns or removes the Committee Leader role."""
+    """President (or vice president) assigns the Committee Leader role; only the president
+    or an admin assigns or removes the Vice President role."""
 
-    club_role: Literal["member", "committee_leader"]
+    club_role: Literal["member", "committee_leader", "vice_president"]
 
 
 class MembershipOut(ORMModel):

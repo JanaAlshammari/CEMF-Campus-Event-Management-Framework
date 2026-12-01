@@ -57,6 +57,7 @@ DEMO_USERS: list[DemoUser] = [
     DemoUser("leader", "leader@example.edu", "Omar Alharbi", GlobalRole.STUDENT, "2210002"),
     DemoUser("student", "student@example.edu", "Noura Alshammari", GlobalRole.STUDENT, "2210003"),
     DemoUser("member", "member@example.edu", "Fahad Aldossary", GlobalRole.STUDENT, "2210004"),
+    DemoUser("vp", "vp@example.edu", "Reem Alotaibi", GlobalRole.STUDENT, "2210005"),
 ]
 
 # Placeholder colleges (Clubs page tabs) until the real list is imported.
@@ -235,6 +236,7 @@ DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
     ("president", "Computer Science Club", MembershipStatus.ACCEPTED, ClubRole.PRESIDENT),
     ("leader", "Computer Science Club", MembershipStatus.ACCEPTED, ClubRole.COMMITTEE_LEADER),
     ("member", "Computer Science Club", MembershipStatus.ACCEPTED, ClubRole.MEMBER),
+    ("vp", "Computer Science Club", MembershipStatus.ACCEPTED, ClubRole.VICE_PRESIDENT),
     ("student", "Computer Science Club", MembershipStatus.PENDING, ClubRole.MEMBER),
 ]
 
@@ -627,13 +629,27 @@ DEMO_RESOURCES: list[dict] = [
     {"name": "Main Auditorium", "resource_type": "hall", "location": "Building 1", "capacity": 400},
     {"name": "Seminar Room 101", "resource_type": "room", "location": "Building 2", "capacity": 40},
     {"name": "Computer Lab 3", "resource_type": "lab", "location": "Building 2", "capacity": 30},
-    {"name": "Portable Projector", "resource_type": "equipment", "location": "IT Store"},
-    {"name": "Sound System", "resource_type": "equipment", "location": "IT Store"},
+    {
+        "name": "Portable Projector",
+        "resource_type": "equipment",
+        "location": "IT Store",
+        "quantity": 4,
+    },
+    {"name": "Sound System", "resource_type": "equipment", "location": "IT Store", "quantity": 2},
+    {
+        "name": "Wireless Microphone",
+        "resource_type": "equipment",
+        "location": "IT Store",
+        "quantity": 6,
+    },
 ]
 
 
 def seed_resources() -> dict[str, int]:
-    """Create demo resources (Resource service schema). Returns name -> id."""
+    """Create demo venues and equipment (Resource service schema). Returns name -> id.
+
+    Equipment created before quantities existed (quantity 1) gets its demo stock.
+    """
     from services.resource_service.database import db as resource_db
     from services.resource_service.models import Resource
 
@@ -648,6 +664,8 @@ def seed_resources() -> dict[str, int]:
                 resource = Resource(description="", is_active=True, **data)
                 db.add(resource)
                 db.flush()
+            elif resource.quantity == 1 and data.get("quantity", 1) > 1:
+                resource.quantity = data["quantity"]
             ids[data["name"]] = resource.id
             print(f"[{'new' if created else 'ok '}] resource  {data['name']}")
         db.commit()
@@ -713,7 +731,9 @@ def seed_events(club_id: int, organiser_id: int) -> dict[str, int]:
 def seed_bookings(
     events: dict[str, int], resources: dict[str, int], club_id: int, organiser_id: int
 ) -> None:
-    """Book the seminar room for the published workshop (atomic booking rules apply)."""
+    """Book the seminar room for the published workshop (approved, as if by an admin) with
+    30 minutes of setup and clean-up, and leave two requests waiting for approval for the
+    draft hackathon meeting (Computer Lab 3 and two projectors)."""
     from services.event_service.database import db as event_db
     from services.event_service.models import Event
     from services.resource_service.database import db as resource_db
@@ -721,33 +741,45 @@ def seed_bookings(
     from services.resource_service.schemas.resources import BookingCreate
     from services.resource_service.services.bookings import create_booking
 
-    event_id = events["Intro to Python Workshop"]
-    resource_id = resources["Seminar Room 101"]
-    with event_db.session() as edb:
-        event = edb.get(Event, event_id)
-        start, end = event.start_time, event.end_time
-    with resource_db.session() as db:
-        exists = db.scalar(
-            select(ResourceBooking.id).where(
-                ResourceBooking.event_id == event_id,
-                ResourceBooking.resource_id == resource_id,
-                ResourceBooking.status == BookingStatus.CONFIRMED,
+    buffer = timedelta(minutes=30)
+    demo = [
+        # (event, resource, quantity, approved?)
+        ("Intro to Python Workshop", "Seminar Room 101", 1, True),
+        ("Hackathon Planning Meeting", "Computer Lab 3", 1, False),
+        ("Hackathon Planning Meeting", "Portable Projector", 2, False),
+    ]
+    for title, resource_name, quantity, approved in demo:
+        event_id = events[title]
+        resource_id = resources[resource_name]
+        with event_db.session() as edb:
+            event = edb.get(Event, event_id)
+            start, end = event.start_time - buffer, event.end_time + buffer
+        with resource_db.session() as db:
+            exists = db.scalar(
+                select(ResourceBooking.id).where(
+                    ResourceBooking.event_id == event_id,
+                    ResourceBooking.resource_id == resource_id,
+                    ResourceBooking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING]),
+                )
             )
-        )
-        if exists is None:
-            create_booking(
-                db,
-                BookingCreate(
-                    resource_id=resource_id,
-                    event_id=event_id,
-                    club_id=club_id,
-                    booked_by_user_id=organiser_id,
-                    start_time=start,
-                    end_time=end,
-                ),
+            if exists is None:
+                create_booking(
+                    db,
+                    BookingCreate(
+                        resource_id=resource_id,
+                        event_id=event_id,
+                        club_id=club_id,
+                        booked_by_user_id=organiser_id,
+                        start_time=start,
+                        end_time=end,
+                        quantity=quantity,
+                        auto_approve=approved,
+                    ),
+                )
+            label = (
+                f"{resource_name} x{quantity} -> {title} ({'approved' if approved else 'pending'})"
             )
-        label = "Seminar Room 101 -> Intro to Python Workshop"
-        print(f"[{'new' if exists is None else 'ok '}] booking  {label}")
+            print(f"[{'new' if exists is None else 'ok '}] booking  {label}")
 
 
 def seed_registrations(event_id: int, club_id: int, attendees: dict[str, int]) -> None:

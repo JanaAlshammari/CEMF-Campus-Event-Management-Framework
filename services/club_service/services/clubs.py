@@ -24,6 +24,7 @@ from services.club_service.schemas.clubs import (
     Leader,
 )
 from services.club_service.schemas.users import UserBrief
+from shared.auth import CLUB_ROLE_ORDER, ORGANISER_ROLES
 from services.club_service.services.access import (
     ClubPermission,
     get_club_or_404,
@@ -106,17 +107,18 @@ def to_club_out(db: Session, clubs: list[Club], viewer_id: int | None = None) ->
 
 
 def to_club_profile(db: Session, club: Club, viewer_id: int | None = None) -> ClubProfileOut:
-    """The full profile: club data plus the current president and committee leaders."""
+    """The full profile: club data plus the current president, vice president and
+    committee leaders."""
     rows = db.execute(
         select(Membership, User)
         .join(User, User.id == Membership.user_id)
         .where(
             Membership.club_id == club.id,
             Membership.status == MembershipStatus.ACCEPTED,
-            Membership.club_role.in_([ClubRole.PRESIDENT, ClubRole.COMMITTEE_LEADER]),
+            Membership.club_role.in_(ORGANISER_ROLES),
         )
     ).all()
-    order = {ClubRole.PRESIDENT: 0, ClubRole.COMMITTEE_LEADER: 1}
+    order = CLUB_ROLE_ORDER
     leaders = sorted(
         (
             Leader(

@@ -8,7 +8,16 @@ trusted extension, so the database owner (``cemf_user``) can create it.
 from shared.config import SERVICE_SCHEMAS
 from shared.database import ServiceDatabase
 
-db = ServiceDatabase(SERVICE_SCHEMAS["resource_service"], extensions=("btree_gist",))
+db = ServiceDatabase(
+    SERVICE_SCHEMAS["resource_service"],
+    extensions=("btree_gist",),
+    # added or changed with equipment quantities (re-created on existing tables)
+    replace_constraints=(
+        "ex_resource_bookings_no_overlap",
+        "ck_resources_quantity_positive",
+        "ck_resource_bookings_quantity_positive",
+    ),
+)
 Base = db.Base
 get_db = db.get_db
 

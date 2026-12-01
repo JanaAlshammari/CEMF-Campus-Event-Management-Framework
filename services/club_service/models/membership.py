@@ -82,4 +82,11 @@ class Membership(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("status = 'accepted' AND club_role = 'president'"),
         ),
+        # 3) at most ONE vice president per club.
+        Index(
+            "uq_memberships_one_vice_president_per_club",
+            "club_id",
+            unique=True,
+            postgresql_where=text("status = 'accepted' AND club_role = 'vice_president'"),
+        ),
     )

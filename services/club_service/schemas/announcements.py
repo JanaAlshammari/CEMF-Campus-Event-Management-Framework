@@ -115,6 +115,18 @@ class MarkedRead(BaseModel):
     updated: int
 
 
+class BookingDecisionNotice(BaseModel):
+    """Sent by the Resource service when an admin decides a venue/equipment request."""
+
+    booking_id: int
+    approved: bool
+    resource_name: str = Field(max_length=150)
+    start_time: datetime
+    end_time: datetime
+    booked_by_user_id: int
+    note: str | None = Field(default=None, max_length=500)
+
+
 class EventPublishedNotice(BaseModel):
     """Sent by the Event service when an event is published (internal)."""
 
