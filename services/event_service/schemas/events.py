@@ -61,7 +61,7 @@ class EventCreate(BaseModel):
     start_time: AwareDatetime
     end_time: AwareDatetime
     capacity: Capacity | None = Field(
-        default=None, description="Seat limit; required in person, optional online (unlimited)"
+        default=None, description="Seat limit; null (or left out) means unlimited seats"
     )
     volunteer_hours: VolunteerHours | None = None
     mode: EventMode = EventMode.IN_PERSON
@@ -77,14 +77,12 @@ class EventCreate(BaseModel):
             raise ValueError("Online events need a meeting link")
         if self.mode == EventMode.IN_PERSON:
             self.meeting_url = None
-            if self.capacity is None:
-                raise ValueError("In-person events need a capacity (seats)")
         return self
 
 
 class EventUpdate(BaseModel):
     """Edit an event; only provided fields change (the club can't be changed).
-    `capacity: null` makes an online event unlimited.
+    `capacity: null` makes the event unlimited (no seat limit).
     `volunteer_hours: null` makes it a regular (non-volunteering) event again."""
 
     title: Title | None = None

@@ -54,12 +54,30 @@ NationalId = Annotated[
 Email = Annotated[EmailStr, AfterValidator(lambda v: v.lower())]
 
 
+def _require_national_id(value: str) -> str:
+    """Sign-up needs a real 10-digit National ID (no "" to clear it)."""
+    if not _NATIONAL_ID_RE.match(value):
+        raise ValueError("National ID must be exactly 10 digits")
+    return value
+
+
+# Sign-up only: both IDs are mandatory there. Other forms (profile, admin) keep them optional,
+# so accounts created before they were required stay valid.
+RequiredUniversityId = Annotated[
+    str, StringConstraints(strip_whitespace=True), AfterValidator(_check_university_id)
+]
+RequiredNationalId = Annotated[
+    str, StringConstraints(strip_whitespace=True), AfterValidator(_require_national_id)
+]
+
+
 class RegisterRequest(BaseModel):
-    """Public student self-registration."""
+    """Public student self-registration (university ID and National ID are required)."""
 
     email: Email
     full_name: FullName
-    university_id: UniversityId = None
+    university_id: RequiredUniversityId
+    national_id: RequiredNationalId
     password: Password
 
 

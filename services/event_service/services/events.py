@@ -27,7 +27,7 @@ from services.event_service.services.gateways import (
     RegistrationGateway,
     ResourceGateway,
 )
-from shared.auth import CurrentUser
+from shared.auth import PRESIDENT_ROLES, CurrentUser
 from shared.database import utcnow
 from shared.errors import (
     AppError,
@@ -218,11 +218,6 @@ def update_event(
 
     old_capacity = event.capacity
     new_capacity = data.capacity if "capacity" in data.model_fields_set else old_capacity
-    new_mode = data.mode or event.mode
-    if new_mode == EventMode.IN_PERSON and new_capacity is None:
-        raise BadRequestError(
-            "In-person events need a capacity (seats)", reason="capacity_required"
-        )
     capacity_changed = new_capacity != old_capacity
     if capacity_changed:
         registration_gw.set_capacity(event.id, new_capacity)  # 409 -> nothing changed yet
@@ -325,6 +320,43 @@ def notify_published(club_gw: ClubGateway, event: EventOut, publisher_id: int) -
         )
     except AppError:
         logger.exception("Could not send notifications for published event %s", event.id)
+
+
+def delete_draft(
+    db: Session,
+    club_gw: ClubGateway,
+    resource_gw: ResourceGateway,
+    user: CurrentUser,
+    event_id: int,
+) -> None:
+    """Delete a draft the user no longer wants. Only its creator may, and only while
+    they are the club's President or Vice President (not other officers or admins).
+
+    * someone who can't see the draft -> 404 (drafts aren't revealed)
+    * another organiser, or the creator without a President / VP role -> 403
+      `not_draft_creator`
+    * a published or cancelled event -> 409 `not_draft` (cancel it instead)
+
+    Its venue / equipment requests are released first, so nothing stays reserved for it.
+    Drafts can't have registrations, check-ins or feedback, so nothing else refers to it.
+    """
+    event = get_event(db, event_id)
+    access = club_gw.get_access(event.club_id, user.token)
+    if event.status == EventStatus.DRAFT and not access.can_manage_events:
+        raise NotFoundError("Event not found")
+    if event.created_by_user_id != user.id or access.club_role not in PRESIDENT_ROLES:
+        raise ForbiddenError(
+            "Only the President or Vice President who created this draft can delete it",
+            reason="not_draft_creator",
+        )
+    if event.status != EventStatus.DRAFT:
+        raise ConflictError(
+            f"Only drafts can be deleted (this event is {event.status}); cancel it instead",
+            reason="not_draft",
+        )
+    resource_gw.cancel_all(event.id)  # 503 if the Resource service is down: nothing deleted
+    db.delete(event)
+    db.commit()
 
 
 def cancel_event(

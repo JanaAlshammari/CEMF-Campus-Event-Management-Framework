@@ -632,6 +632,8 @@ FOLDERS: dict[str, list[Req]] = {
             body={
                 "email": "postman{{$timestamp}}@example.edu",
                 "full_name": "Postman Student",
+                "university_id": "{{$timestamp}}",
+                "national_id": "{{$timestamp}}",
                 "password": "Postman123",
             },
             status=201,

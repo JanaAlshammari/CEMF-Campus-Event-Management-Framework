@@ -126,7 +126,13 @@ async def setup(client: httpx.AsyncClient, users: int) -> dict:
         async with gate:
             await client.post(
                 url("club", "/auth/register"),
-                json={"email": email, "full_name": f"Load User {i}", "password": PASSWORD},
+                json={
+                    "email": email,
+                    "full_name": f"Load User {i}",
+                    "university_id": f"6{stamp % 10**5:05d}{i:04d}",  # sign-up needs both IDs
+                    "national_id": f"7{stamp % 10**5:05d}{i:04d}",
+                    "password": PASSWORD,
+                },
             )
             return await login(client, email, PASSWORD)
 

@@ -51,6 +51,7 @@ class Api:
     def __init__(self) -> None:
         self.http = httpx.Client(timeout=15)
         self.tokens: dict[str, str] = {}
+        self.students = 0  # numbers each new account's (unique) IDs
 
     def call(
         self, who: str | None, method: str, service: str, path: str, expect: int = 200, **kwargs
@@ -71,13 +72,21 @@ class Api:
 
     def new_student(self, who: str, stamp: int) -> int:
         email = f"e2e-{who}-{stamp}@example.edu"
+        self.students += 1
+        suffix = f"{stamp % 10**7:07d}{self.students:02d}"  # sign-up needs both IDs
         user = self.call(
             None,
             "POST",
             "club",
             "/auth/register",
             expect=201,
-            json={"email": email, "full_name": f"E2E {who.title()}", "password": PASSWORD},
+            json={
+                "email": email,
+                "full_name": f"E2E {who.title()}",
+                "university_id": f"8{suffix}",
+                "national_id": f"9{suffix}",
+                "password": PASSWORD,
+            },
         )
         self.login(who, email, PASSWORD)
         return user["id"]

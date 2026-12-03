@@ -56,6 +56,7 @@ def register_student(db: Session, data: RegisterRequest) -> User:
         full_name=data.full_name,
         password=data.password,
         university_id=data.university_id,
+        national_id=data.national_id,
         role=GlobalRole.STUDENT,
     )
 

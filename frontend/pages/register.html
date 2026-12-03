@@ -36,9 +36,17 @@
       </div>
 
       <div>
-        <label for="university_id" class="block text-sm font-medium">University ID <span class="font-normal text-slate-500">(optional)</span></label>
-        <input id="university_id" name="university_id" type="text" inputmode="numeric" maxlength="20"
+        <label for="university_id" class="block text-sm font-medium">University ID</label>
+        <input id="university_id" name="university_id" type="text" inputmode="numeric" maxlength="20" required pattern="\d{6,20}"
                class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
+      </div>
+
+      <div>
+        <label for="national_id" class="block text-sm font-medium">National ID</label>
+        <input id="national_id" name="national_id" type="text" inputmode="numeric" maxlength="10" required pattern="\d{10}"
+               aria-describedby="national-id-hint"
+               class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
+        <p id="national-id-hint" class="mt-1 text-xs text-slate-500">10 digits. Used for your volunteer-hours records; only you and administrators can see it.</p>
       </div>
 
       <div>
@@ -82,7 +90,8 @@
       if (form.full_name.value.trim().length < 2) return "Please enter your full name.";
       if (!form.email.checkValidity() || !form.email.value.trim()) return "Please enter a valid email address.";
       const uid = form.university_id.value.trim();
-      if (uid && !/^\d{6,20}$/.test(uid)) return "University ID must be 6 to 20 digits.";
+      if (!/^\d{6,20}$/.test(uid)) return "Please enter your University ID (6 to 20 digits).";
+      if (!/^\d{10}$/.test(form.national_id.value.trim())) return "Please enter your National ID (exactly 10 digits).";
       if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
         return "Password must be at least 8 characters and include a letter and a number.";
       }
@@ -103,7 +112,8 @@
         await api.post("club", "/auth/register", {
           full_name: form.full_name.value.trim(),
           email: form.email.value.trim(),
-          university_id: form.university_id.value.trim() || null,
+          university_id: form.university_id.value.trim(),
+          national_id: form.national_id.value.trim(),
           password: form.password.value,
         }, { auth: false });
         window.location.href = "/pages/login.html?registered=1";

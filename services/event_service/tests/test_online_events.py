@@ -83,15 +83,27 @@ def test_online_events_have_unlimited_seats_by_default(client, registration_gw):
     body.pop("capacity")
     created = client.post(EVENTS, headers=LEADER, json=body)
     assert created.status_code == 201 and created.json()["capacity"] is None
-    # in person, a capacity is required
-    no_seats = event_body()
-    no_seats.pop("capacity")
-    assert client.post(EVENTS, headers=LEADER, json=no_seats).status_code == 400
     url = f"{EVENTS}/{created.json()['id']}"
     limited = client.patch(url, headers=LEADER, json={"capacity": 30})
     assert limited.json()["capacity"] == 30
     assert ("set_capacity", created.json()["id"], 30) in registration_gw.calls
     unlimited = client.patch(url, headers=LEADER, json={"capacity": None}).json()
     assert unlimited["capacity"] is None
-    needs_seats = client.patch(url, headers=LEADER, json={"mode": "in_person"})
-    assert needs_seats.status_code == 400 and needs_seats.json()["reason"] == "capacity_required"
+    # an unlimited event can also move in person (in-person events may be unlimited too)
+    in_person = client.patch(url, headers=LEADER, json={"mode": "in_person"})
+    assert in_person.status_code == 200 and in_person.json()["capacity"] is None
+
+
+def test_in_person_events_can_have_unlimited_seats(client, registration_gw):
+    body = event_body()
+    body.pop("capacity")
+    created = client.post(EVENTS, headers=LEADER, json=body)
+    assert created.status_code == 201 and created.json()["capacity"] is None
+    explicit = client.post(EVENTS, headers=LEADER, json={**event_body(), "capacity": None})
+    assert explicit.status_code == 201 and explicit.json()["capacity"] is None
+    url = f"{EVENTS}/{created.json()['id']}"
+    limited = client.patch(url, headers=LEADER, json={"capacity": 40})
+    assert limited.json()["capacity"] == 40
+    back = client.patch(url, headers=LEADER, json={"capacity": None})
+    assert back.status_code == 200 and back.json()["capacity"] is None
+    assert ("set_capacity", created.json()["id"], None) in registration_gw.calls

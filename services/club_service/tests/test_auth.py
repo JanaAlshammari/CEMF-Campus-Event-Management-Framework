@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
+import pytest
 
 from services.club_service.models import GlobalRole
 from services.club_service.tests.conftest import PASSWORD, auth
@@ -18,10 +19,11 @@ def _register(client, **overrides):
         "email": "New.Student@Example.edu",
         "full_name": "New Student",
         "university_id": "2219999",
+        "national_id": "1012345678",
         "password": "Secret123",
     }
     body.update(overrides)
-    return client.post(REGISTER, json=body)
+    return client.post(REGISTER, json={k: v for k, v in body.items() if v is not None})
 
 
 def test_register_creates_student_with_hashed_password(client, session):
@@ -30,7 +32,36 @@ def test_register_creates_student_with_hashed_password(client, session):
     data = response.json()
     assert data["email"] == "new.student@example.edu"  # normalised to lowercase
     assert data["role"] == "student"
+    assert data["university_id"] == "2219999"
+    assert data["national_id"] == "1012345678"
     assert "password" not in data and "password_hash" not in data
+
+
+@pytest.mark.parametrize("missing", ["university_id", "national_id"])
+def test_register_requires_university_id_and_national_id(client, missing):
+    assert _register(client, **{missing: None}).status_code == 400
+    assert _register(client, **{missing: ""}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("university_id", "12345"),
+        ("university_id", "22a9999"),
+        ("national_id", "123456789"),
+        ("national_id", "12345678901"),
+        ("national_id", "10123x5678"),
+    ],
+)
+def test_register_rejects_malformed_ids(client, field, value):
+    assert _register(client, **{field: value}).status_code == 400
+
+
+def test_register_duplicate_national_id_returns_409(client):
+    assert _register(client).status_code == 201
+    response = _register(client, email="other@example.edu", university_id="2218888")
+    assert response.status_code == 409
+    assert response.json()["reason"] == "national_id_taken"
 
 
 def test_register_cannot_choose_admin_role(client):
@@ -41,7 +72,7 @@ def test_register_cannot_choose_admin_role(client):
 
 def test_register_duplicate_email_returns_409(client):
     assert _register(client).status_code == 201
-    response = _register(client, university_id="2218888")
+    response = _register(client, university_id="2218888", national_id="1087654321")
     assert response.status_code == 409
 
 

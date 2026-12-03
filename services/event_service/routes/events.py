@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from services.event_service.database import get_db
@@ -158,6 +158,25 @@ def publish_event(
     out = event_service.to_event_out(event)
     background_tasks.add_task(event_service.notify_published, club_gw, out, user.id)
     return out
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_draft(
+    event_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    club_gw: ClubGateway = Depends(get_club_gateway),
+    resource_gw: ResourceGateway = Depends(get_resource_gateway),
+    db: Session = Depends(get_db),
+) -> Response:
+    """**The draft's creator (President / Vice President):** delete a draft event.
+
+    Only the user who created the draft, while President or Vice President of its club
+    (`403 not_draft_creator` for anyone else). Published or cancelled events can't be
+    deleted (`409 not_draft`): cancel them instead. Its venue / equipment requests are
+    released.
+    """
+    event_service.delete_draft(db, club_gw, resource_gw, user, event_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{event_id}/cancel", response_model=EventOut)

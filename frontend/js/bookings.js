@@ -121,9 +121,12 @@ window.cemfBookings = (() => {
   //   onDone,           // async () => {} after a successful request
   //   onEventChange,    // (event) => {} when another event is chosen
   //   alertEl,          // element for success / error messages
+  //   kinds,            // what can be requested: ["venue", "equipment"] (default) or one
+  //                     // of them, e.g. ["equipment"] once the event has its venue
   // })
   function mountRequestForm(root, {
     event = null, events = () => [], onDone = async () => {}, onEventChange = () => {}, alertEl,
+    kinds = ["venue", "equipment"],
   }) {
     const uid = `bk${Math.random().toString(36).slice(2, 8)}`;
     const admin = cemfAuth.isAdmin();
@@ -134,7 +137,7 @@ window.cemfBookings = (() => {
             <label for="${uid}-event" class="block text-sm font-medium">Event</label>
             <select id="${uid}-event" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
           </div>`}
-        <fieldset>
+        <fieldset data-kind-picker>
           <legend class="text-sm font-medium">What do you need?</legend>
           <div class="mt-1 inline-flex rounded-lg border border-slate-300 bg-surface p-0.5 text-sm" role="group">
             <button type="button" data-kind="venue" aria-pressed="true" class="rounded-md px-3 py-1 font-medium aria-pressed:bg-brand-600 aria-pressed:text-on-brand">Venue</button>
@@ -161,10 +164,7 @@ window.cemfBookings = (() => {
             <input id="${uid}-cleanup" type="number" min="0" max="${MAX_BUFFER_MIN}" step="5" value="${DEFAULT_BUFFER_MIN}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
           </div>
         </div>
-        <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <p class="font-medium">Include setup and clean-up time</p>
-          <p class="mt-0.5">The booking holds the venue or equipment from the start of setup until clean-up is finished, so leave enough time to arrange the room, test equipment and tidy up. We've added 30 minutes before and after the event; other events can use it as soon as your slot ends.</p>
-        </div>
+        <p class="text-xs text-slate-500">Includes setup and clean-up time (30 min each by default).</p>
         <p data-slot class="text-sm text-slate-700"></p>
         <div data-availability aria-live="polite" class="text-sm"></div>
         <div>
@@ -180,7 +180,7 @@ window.cemfBookings = (() => {
     const availEl = root.querySelector("[data-availability]");
     const slotEl = root.querySelector("[data-slot]");
     const submit = root.querySelector("[data-submit]");
-    let kind = "venue";
+    let kind = kinds[0];
     let resources = [];
     let checkTimer = null;
     let lastCheck = 0;
@@ -350,7 +350,24 @@ window.cemfBookings = (() => {
       }
     });
 
+    // Show only the allowed kinds: the Venue / Equipment switch is hidden for just one.
+    function applyKinds() {
+      if (!kinds.includes(kind)) kind = kinds[0];
+      root.querySelector("[data-kind-picker]").hidden = kinds.length < 2;
+      root.querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === kind)));
+    }
+    applyKinds();
+
     const api_ = {
+      setKinds(list) {
+        const before = kind;
+        kinds = list.length ? list : ["venue", "equipment"];
+        applyKinds();
+        if (kind !== before) {
+          fillResources();
+          scheduleCheck();
+        }
+      },
       async refresh({ reloadResources = false } = {}) {
         try {
           resources = (await loadResources({ refresh: reloadResources })).filter((r) => r.is_active);
@@ -382,6 +399,7 @@ window.cemfBookings = (() => {
       currentEvent,
       selectResource(r) {
         kind = r.is_venue ? "venue" : "equipment";
+        if (!kinds.includes(kind)) return;
         root.querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === kind)));
         fillResources();
         $("resource").value = String(r.id);

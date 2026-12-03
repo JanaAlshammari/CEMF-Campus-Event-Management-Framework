@@ -1894,7 +1894,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"postman{{$timestamp}}@example.edu\",\n  \"full_name\": \"Postman Student\",\n  \"password\": \"Postman123\"\n}",
+              "raw": "{\n  \"email\": \"postman{{$timestamp}}@example.edu\",\n  \"full_name\": \"Postman Student\",\n  \"university_id\": \"{{$timestamp}}\",\n  \"national_id\": \"{{$timestamp}}\",\n  \"password\": \"Postman123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

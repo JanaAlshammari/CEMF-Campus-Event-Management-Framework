@@ -78,9 +78,11 @@
             <input id="meeting-url" type="url" maxlength="500" placeholder="https://meet.google.com/... or https://zoom.us/j/..." class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
             <p class="mt-1 text-xs text-slate-500">Only the club's organisers and registered students can see it, on the event page.</p>
           </div>
-          <div>
+          <div id="location-box">
             <label for="location" class="block text-sm font-medium">Location</label>
-            <input id="location" required maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            <select id="location" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+              <option value="">Loading locations…</option>
+            </select>
           </div>
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div>
@@ -92,10 +94,22 @@
               <input id="end" type="datetime-local" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
             </div>
           </div>
+          <div id="venue-box">
+            <label for="venue" class="block text-sm font-medium">Venue</label>
+            <select id="venue" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+              <option value="">Choose a location first</option>
+            </select>
+            <p id="venue-hint" class="mt-1 text-xs text-slate-500">Free venues at this location, including 30 min setup and clean-up. An administrator approves the request.</p>
+          </div>
           <div>
-            <label for="capacity" class="block text-sm font-medium">Capacity (seats) <span id="capacity-optional" class="hidden font-normal text-slate-500">(optional)</span></label>
-            <input id="capacity" type="number" min="1" max="100000" required aria-describedby="capacity-help" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
-            <p id="capacity-help" class="mt-1 hidden text-xs text-slate-500">Leave empty for unlimited seats, or set a limit (e.g. the meeting tool's maximum).</p>
+            <label for="capacity" class="block text-sm font-medium">Capacity (seats)</label>
+            <div class="mt-1 flex items-center gap-3">
+              <input id="capacity" type="number" min="1" max="100000" class="block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100 disabled:text-slate-400" />
+              <label class="flex shrink-0 items-center gap-2 text-sm">
+                <input id="capacity-unlimited" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Unlimited
+              </label>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">Tick <span class="font-medium">Unlimited</span> if there's no seat limit; no number is needed then.</p>
           </div>
           <div class="rounded-xl border border-slate-200 p-3">
             <label class="flex items-center gap-2 text-sm font-medium">
@@ -103,17 +117,10 @@
               Volunteering event
             </label>
             <div id="volunteer-box" class="mt-3 hidden">
-              <label for="volunteer-hours" class="block text-sm font-medium">Volunteer hours credited</label>
+              <label for="volunteer-hours" class="block text-sm font-medium">Volunteer hours</label>
               <input id="volunteer-hours" type="number" min="0.5" max="24" step="0.5" aria-describedby="volunteer-hint" class="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-2" />
-              <p id="volunteer-hint" class="mt-1 text-xs text-slate-500">Each student who checks in gets these hours added to the volunteer hours on their profile. Starts at the event's length; use half hours, up to 24.</p>
+              <p id="volunteer-hint" class="mt-1 text-xs text-slate-500">Added to each checked-in student's volunteer hours (0.5 to 24, in half hours).</p>
             </div>
-          </div>
-          <div id="venue-box">
-            <label for="venue" class="block text-sm font-medium">Venue <span class="font-normal text-slate-500">(optional)</span></label>
-            <select id="venue" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
-              <option value="">Choose the start and end times first</option>
-            </select>
-            <p id="venue-hint" class="mt-1 text-xs text-slate-500">Only venues free from 30 minutes before the event until 30 minutes after it (setup and clean-up) are listed. The request goes to an administrator for approval; add equipment after saving.</p>
           </div>
           <p class="text-xs text-slate-500">New events are saved as drafts. Publish them from the list or the event page.</p>
           <button id="save-btn" class="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Create draft</button>
@@ -125,7 +132,7 @@
           <p id="booking-panel-event" class="text-sm text-slate-600"></p>
           <ul id="booking-list" class="mt-3 divide-y divide-slate-100"></ul>
           <details class="mt-3 rounded-xl border border-slate-200 p-4" open>
-            <summary class="cursor-pointer font-medium text-brand-700">Request a venue or equipment</summary>
+            <summary id="booking-request-title" class="cursor-pointer font-medium text-brand-700">Request equipment</summary>
             <div id="booking-request" class="mt-4"></div>
           </details>
         </section>
@@ -149,6 +156,7 @@
       let bookingEvent = null;   // the event shown in the Venue & equipment panel
       let bookingForm = null;
       let venueTimer = null;
+      let venues = [];           // active venues; their locations come from the clubs workbook
 
       function setFormMode(event) {
         editingId = event ? event.id : null;
@@ -158,10 +166,10 @@
         document.getElementById("reset-form").classList.toggle("hidden", !event);
         form.title.value = event?.title ?? "";
         form.description.value = event?.description ?? "";
-        form.location.value = event?.location ?? "";
+        fillLocations(event?.location ?? "");
         form.start.value = event ? isoToLocalInput(event.start_time) : "";
         form.end.value = event ? isoToLocalInput(event.end_time) : "";
-        form.capacity.value = event?.capacity ?? "";
+        setCapacity(event ? event.capacity : "");
         setVolunteer(event?.volunteer_hours ?? null);
         setMode(event?.mode ?? "in_person");
         document.getElementById("meeting-url").value = "";
@@ -170,7 +178,8 @@
             .then((r) => { if (editingId === event.id) document.getElementById("meeting-url").value = r.meeting_url; })
             .catch(() => {});
         }
-        // a venue can be chosen here for a new in-person event; existing events use the panel below
+        // The venue is chosen (and required) here for a new in-person event; an existing
+        // event keeps its booking, shown in the panel below.
         document.getElementById("venue-box").classList.toggle("hidden", Boolean(event) || currentMode() === "online");
         document.getElementById("venue").value = "";
         if (event) showBookingPanel(event);
@@ -186,25 +195,56 @@
       function applyMode() {
         const online = currentMode() === "online";
         document.getElementById("meeting-box").classList.toggle("hidden", !online);
+        // online events have no location or venue (the location is saved as "Online")
+        document.getElementById("location-box").classList.toggle("hidden", online);
         if (!editingId) document.getElementById("venue-box").classList.toggle("hidden", online);
-        if (online && !form.location.value.trim()) form.location.value = "Online";
-        if (!online && form.location.value.trim() === "Online") form.location.value = "";
-        // Online events have unlimited seats unless a limit is set.
-        form.capacity.required = !online;
-        form.capacity.placeholder = online ? "Unlimited" : "";
-        document.getElementById("capacity-optional").classList.toggle("hidden", !online);
-        document.getElementById("capacity-help").classList.toggle("hidden", !online);
+        // online events usually have no seat limit
+        if (online && !form.capacity.value.trim()) setUnlimited(true);
       }
       for (const radio of form.querySelectorAll('input[name="mode"]')) radio.addEventListener("change", applyMode);
+
+      // ------------------------------------------------------------ capacity
+      const unlimitedBox = document.getElementById("capacity-unlimited");
+      function setUnlimited(on) {
+        unlimitedBox.checked = on;
+        form.capacity.disabled = on;
+        if (on) form.capacity.value = "";
+      }
+      // "" = a new event (a number is expected), null = unlimited, a number = that limit
+      function setCapacity(capacity) {
+        setUnlimited(capacity === null);
+        form.capacity.value = capacity ?? "";
+      }
+      unlimitedBox.addEventListener("change", () => {
+        setUnlimited(unlimitedBox.checked);
+        if (!unlimitedBox.checked) form.capacity.focus();
+        if (!editingId) scheduleVenueRefresh();
+      });
+
+      // ------------------------------------------------------------ locations
+      async function loadVenues() {
+        try {
+          venues = (await cemfBookings.loadResources()).filter((r) => r.is_active && r.is_venue && r.location);
+        } catch (err) {
+          venues = [];
+          showAlert(alertBox, `Couldn't load the locations: ${err.message}`);
+        }
+      }
+      // The distinct locations of the venues (imported from the workbook's Venues sheet).
+      // An edited event keeps its current location even if no venue lists it.
+      function fillLocations(selected) {
+        const list = [...new Set(venues.map((v) => v.location.trim()))].sort((a, b) => a.localeCompare(b, "ar"));
+        const current = selected && selected !== "Online" ? selected : "";
+        if (current && !list.includes(current)) list.unshift(current);
+        form.location.innerHTML = `<option value="">${list.length ? "Choose a location…" : "No locations available"}</option>`
+          + list.map((l) => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join("");
+        form.location.value = current;
+      }
+      form.location.addEventListener("change", () => { if (!editingId) refreshVenues(); });
 
       // ------------------------------------------------------------ volunteering
       const volunteerCheck = document.getElementById("is-volunteer");
       const volunteerHours = document.getElementById("volunteer-hours");
-      function eventLengthHours() {
-        if (!form.start.value || !form.end.value) return null;
-        const hours = (new Date(form.end.value) - new Date(form.start.value)) / 3600000;
-        return hours > 0 ? Math.min(24, Math.max(0.5, Math.round(hours * 2) / 2)) : null;
-      }
       function setVolunteer(hours) {
         volunteerCheck.checked = hours != null;
         volunteerHours.value = hours ?? "";
@@ -212,13 +252,22 @@
       }
       volunteerCheck.addEventListener("change", () => {
         document.getElementById("volunteer-box").classList.toggle("hidden", !volunteerCheck.checked);
-        if (volunteerCheck.checked && !volunteerHours.value) volunteerHours.value = eventLengthHours() ?? "";
         if (volunteerCheck.checked) volunteerHours.focus();
       });
 
       // ------------------------------------------------------------ venue picker (new events)
+      // Lists the venues at the chosen location that are free for the event's time
+      // plus 30 minutes of setup and clean-up.
+      const VENUE_HINT = "Free venues at this location, including 30 min setup and clean-up. An administrator approves the request.";
       async function refreshVenues() {
         const venueSel = document.getElementById("venue");
+        const hint = document.getElementById("venue-hint");
+        const location = form.location.value;
+        hint.textContent = VENUE_HINT;
+        if (!location) {
+          venueSel.innerHTML = `<option value="">Choose a location first</option>`;
+          return;
+        }
         if (!form.start.value || !form.end.value || new Date(form.end.value) <= new Date(form.start.value)) {
           venueSel.innerHTML = `<option value="">Choose the start and end times first</option>`;
           return;
@@ -230,16 +279,17 @@
         const q = new URLSearchParams({ available_from: slot.start, available_to: slot.end, venues: "true", limit: 100 });
         try {
           const page = await api.get("resource", `/resources?${q}`);
-          const seats = Number(form.capacity.value) || 0;
-          venueSel.innerHTML = `<option value="">No venue for now</option>` + page.items.map((r) => {
-            const small = r.capacity && seats > r.capacity ? " - too small" : "";
-            const detail = [r.capacity ? `${r.capacity} seats` : "", r.location].filter(Boolean).join(", ");
-            return `<option value="${r.id}" data-name="${escapeHtml(r.name)}" data-location="${escapeHtml(r.location)}">${escapeHtml(r.name)}${detail ? ` (${escapeHtml(detail)})` : ""}${small}</option>`;
-          }).join("");
+          if (form.location.value !== location) return;  // the location changed meanwhile
+          const free = page.items.filter((r) => (r.location ?? "").trim() === location);
+          const seats = unlimitedBox.checked ? 0 : Number(form.capacity.value) || 0;
+          venueSel.innerHTML = free.length
+            ? `<option value="">Choose a venue…</option>` + free.map((r) => {
+                const small = r.capacity && seats > r.capacity ? " - too small" : "";
+                return `<option value="${r.id}" data-name="${escapeHtml(r.name)}">${escapeHtml(r.name)}${r.capacity ? ` (${r.capacity} seats)` : ""}${small}</option>`;
+              }).join("")
+            : `<option value="">No free venue here at this time</option>`;
           if ([...venueSel.options].some((o) => o.value === keep)) venueSel.value = keep;
-          document.getElementById("venue-hint").textContent = page.items.length
-            ? `${page.items.length} venue${page.items.length === 1 ? " is" : "s are"} free from ${cemfBookings.timeOnly(slot.start)} (setup) until ${cemfBookings.timeOnly(slot.end)} (clean-up). The request goes to an administrator for approval; add equipment after saving.`
-            : "No venue is free for this time (including 30 minutes of setup and clean-up). Try another time, or save the event and request one later.";
+          if (!free.length) hint.textContent = "Every venue at this location is booked then (incl. 30 min setup and clean-up). Try another time or location.";
         } catch (err) {
           venueSel.innerHTML = `<option value="">Couldn't load venues</option>`;
         }
@@ -249,12 +299,6 @@
         venueTimer = setTimeout(refreshVenues, 300);
       }
       for (const id of ["start", "end", "capacity"]) form[id].addEventListener("change", () => { if (!editingId) scheduleVenueRefresh(); });
-      document.getElementById("venue").addEventListener("change", (e) => {
-        const opt = e.target.selectedOptions[0];
-        if (opt?.value && !form.location.value.trim()) {
-          form.location.value = [opt.dataset.name, opt.dataset.location].filter(Boolean).join(", ");
-        }
-      });
 
       // ------------------------------------------------------------ venue & equipment panel
       async function loadEventBookings() {
@@ -264,6 +308,11 @@
           list.innerHTML = bookings.length
             ? bookings.map((b) => cemfBookings.bookingItem(b, { event: bookingEvent, canCancel: true })).join("")
             : `<li class="py-2 text-sm text-slate-500">Nothing requested yet.</li>`;
+          // The venue is chosen when the event is created, so only equipment is offered
+          // here, unless the event has no venue (rejected, released, or an older event).
+          const hasVenue = bookings.some((b) => ["pending", "confirmed"].includes(b.status) && b.resource_type !== "equipment");
+          bookingForm.setKinds(hasVenue ? ["equipment"] : ["venue", "equipment"]);
+          document.getElementById("booking-request-title").textContent = hasVenue ? "Request equipment" : "Request a venue or equipment";
         } catch (err) {
           list.innerHTML = "";
           showAlert(alertBox, err.message);
@@ -275,7 +324,7 @@
         document.getElementById("booking-panel-event").textContent = `For ${event.title}, ${formatRange(event.start_time, event.end_time)}.`;
         if (!bookingForm) {
           bookingForm = cemfBookings.mountRequestForm(document.getElementById("booking-request"), {
-            event, alertEl: alertBox, onDone: loadEventBookings,
+            event, alertEl: alertBox, onDone: loadEventBookings, kinds: ["equipment"],
           });
         } else {
           bookingForm.setEvent(event);
@@ -302,8 +351,9 @@
       function validate() {
         if (form.title.value.trim().length < 3) return "Title must be at least 3 characters.";
         if (!form.description.value.trim()) return "Please add a description.";
-        if (form.location.value.trim().length < 2) return "Please enter a location.";
-        if (currentMode() === "online") {
+        const online = currentMode() === "online";
+        if (!online && !form.location.value) return "Please choose a location.";
+        if (online) {
           const link = document.getElementById("meeting-url").value.trim();
           if (!/^https?:\/\/\S+$/.test(link)) return "Online events need a meeting link starting with https://";
         }
@@ -312,13 +362,12 @@
         const end = new Date(form.end.value);
         if (start <= new Date()) return "The event must start in the future.";
         if (end <= start) return "The end time must be after the start time.";
+        if (!online && !editingId && !document.getElementById("venue").value) {
+          return "Please choose a venue at this location.";
+        }
         const capacity = Number(form.capacity.value);
-        if (currentMode() === "online" && !form.capacity.value.trim()) {
-          // unlimited
-        } else if (!Number.isInteger(capacity) || capacity < 1) {
-          return currentMode() === "online"
-            ? "Capacity must be a whole number of at least 1, or empty for unlimited seats."
-            : "In-person events need a capacity: a whole number of at least 1.";
+        if (!unlimitedBox.checked && (!form.capacity.value.trim() || !Number.isInteger(capacity) || capacity < 1)) {
+          return "Enter a capacity (a whole number of at least 1), or tick Unlimited.";
         }
         if (volunteerCheck.checked) {
           const hours = Number(volunteerHours.value);
@@ -327,6 +376,14 @@
           }
         }
         return null;
+      }
+
+      // Only the President / Vice President who created a draft may delete it (the
+      // Event service enforces the same rule).
+      function canDeleteDraft(e) {
+        return e.status === "draft"
+          && e.created_by_user_id === cemfAuth.getUser()?.id
+          && cemfAuth.managedClubs().some((c) => c.club_id === e.club_id && ["president", "vice_president"].includes(c.club_role));
       }
 
       function row(e) {
@@ -342,6 +399,7 @@
             <td class="whitespace-nowrap px-4 py-3 text-right">
               ${editable ? `<button data-edit="${e.id}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Edit</button>` : ""}
               ${e.status === "draft" && !e.has_ended ? `<button data-publish="${e.id}" class="rounded-lg px-2 py-1 text-green-700 hover:bg-green-50">Publish</button>` : ""}
+              ${canDeleteDraft(e) ? `<button data-delete="${e.id}" class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50">Delete</button>` : ""}
             </td>
           </tr>`;
       }
@@ -373,10 +431,10 @@
         const body = {
           title: form.title.value.trim(),
           description: form.description.value.trim(),
-          location: form.location.value.trim(),
+          location: currentMode() === "online" ? "Online" : form.location.value,
           start_time: localInputToIso(form.start.value),
           end_time: localInputToIso(form.end.value),
-          capacity: form.capacity.value.trim() ? Number(form.capacity.value) : null,
+          capacity: unlimitedBox.checked ? null : Number(form.capacity.value),
           volunteer_hours: volunteerCheck.checked ? Number(volunteerHours.value) : null,
           mode: currentMode(),
           meeting_url: currentMode() === "online" ? document.getElementById("meeting-url").value.trim() : null,
@@ -400,7 +458,7 @@
                   ? ` ${venueOpt.dataset.name} is booked.`
                   : ` ${venueOpt.dataset.name} was requested (setup and clean-up: 30 minutes each); an administrator will approve it.`;
               } catch (err) {
-                message += ` The venue couldn't be requested: ${err.message}`;
+                message += ` The venue couldn't be requested (${err.message}); choose another one under Venue & equipment below.`;
               }
             }
             showAlert(alertBox, message, "success");
@@ -418,6 +476,20 @@
       document.getElementById("event-rows").addEventListener("click", async (e) => {
         const editBtn = e.target.closest("[data-edit]");
         const publishBtn = e.target.closest("[data-publish]");
+        const deleteBtn = e.target.closest("[data-delete]");
+        if (deleteBtn) {
+          const id = Number(deleteBtn.dataset.delete);
+          const draft = events.find((x) => x.id === id);
+          if (!confirm(`Delete the draft "${draft?.title ?? ""}"? Its venue and equipment requests are withdrawn. This can't be undone.`)) return;
+          try {
+            await api.del("event", `/events/${id}`);
+            if (editingId === id) setFormMode(null);
+            showAlert(alertBox, "Draft deleted.", "success");
+            await loadEvents();
+          } catch (err) {
+            showAlert(alertBox, err.message);
+          }
+        }
         if (editBtn) {
           setFormMode(events.find((x) => x.id === Number(editBtn.dataset.edit)));
           form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -456,6 +528,8 @@
           }
           document.getElementById("workspace").classList.remove("hidden");
           document.getElementById("workspace").classList.add("lg:grid");
+          await loadVenues();
+          setFormMode(null);  // fills the location list
           await loadEvents();
           const editId = Number(params.get("edit"));
           const toEdit = events.find((x) => x.id === editId);
