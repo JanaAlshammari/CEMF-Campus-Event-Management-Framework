@@ -28,9 +28,9 @@ This README describes the project exactly as it is on this branch, from a fresh 
 For a complete walkthrough, follow sections 3 to 5. In short, with Python 3.11+ and PostgreSQL 14+ installed:
 
 ```powershell
-git clone https://github.com/JanaAlshammari/cemf-soa.git
-cd cemf-soa
-git checkout <branch-name>                 # the branch you are running, e.g. pre-real-info
+git clone https://github.com/JanaAlshammari/CEMF-Campus-Event-Management-Framework.git
+cd CEMF-Campus-Event-Management-Framework
+git checkout <branch-name>                 # the branch you are running, e.g. final-project
 
 python -m venv venv                        # macOS / Linux: python3 -m venv venv
 .\venv\Scripts\Activate.ps1                # macOS / Linux: source venv/bin/activate
@@ -254,7 +254,7 @@ The following are **explicitly not part of CEMF** and must not be built:
 ## 2. Project Directory Structure
 
 ```
-cemf-soa/
+CEMF-Campus-Event-Management-Framework/
 ├── README.md                     ← you are here
 ├── requirements.txt              ← Python dependencies (all services)
 ├── .env.example                  ← configuration template (copy to .env)
@@ -347,9 +347,9 @@ psql --version
 ### 3.2 Clone the Repository
 
 ```bash
-git clone https://github.com/JanaAlshammari/cemf-soa.git
-cd cemf-soa
-git checkout <branch-name>      # the branch you want to run, e.g. pre-real-info
+git clone https://github.com/JanaAlshammari/CEMF-Campus-Event-Management-Framework.git
+cd CEMF-Campus-Event-Management-Framework
+git checkout <branch-name>      # the branch you want to run, e.g. final-project
 ```
 
 ### 3.3 Create and Activate a Virtual Environment
@@ -763,8 +763,8 @@ black --check .
 git config --global user.name  "Your Name"
 git config --global user.email "your-github-email@example.com"
 
-git clone https://github.com/JanaAlshammari/cemf-soa.git
-cd cemf-soa
+git clone https://github.com/JanaAlshammari/CEMF-Campus-Event-Management-Framework.git
+cd CEMF-Campus-Event-Management-Framework
 git checkout development
 ```
 
