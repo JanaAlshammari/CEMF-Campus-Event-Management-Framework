@@ -1,6 +1,6 @@
 # CEMF — Campus Event Management Framework
 
-**Course:** CSC 305 — Semester 1, 2026/2027
+**Course:** ARTI303 - Programming for AI — Semester 1, 2026/2027
 **Institution:** Imam Abdulrahman Bin Faisal University — College of Computer Science & Information Technology
 
 ## Group Members — ARTI303 - Programming for AI
