@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from services.club_service.application_questions import APPLICATION_QUESTIONS
 from services.club_service.models import (
+    Club,
     ClubRole,
     College,
     GlobalRole,
@@ -36,7 +37,7 @@ from services.club_service.services.access import (
     get_club_or_404,
     require_club_permission,
 )
-from services.club_service.services.clubs import ensure_college_exists
+from services.club_service.services.clubs import applications_status, ensure_college_exists
 from services.club_service.services.committees import release_leadership
 from services.club_service.services.notifications import add_notifications
 from services.club_service.services.profiles import logo_url
@@ -98,6 +99,12 @@ def get_application_form(db: Session, club_id: int, user: User) -> ApplicationFo
         existing = _open_membership(db, club_id, user.id)
         if existing is not None:
             blocked = "pending" if existing.status == MembershipStatus.PENDING else "member"
+        elif applications_status(club) != "open":
+            blocked = (
+                "applications_not_open"
+                if applications_status(club) == "not_open_yet"
+                else "applications_closed"
+            )
 
     return ApplicationFormOut(
         club_id=club.id,
@@ -117,6 +124,8 @@ def get_application_form(db: Session, club_id: int, user: User) -> ApplicationFo
         ),
         can_apply=blocked is None,
         blocked_reason=blocked,
+        registration_start=club.registration_start,
+        registration_end=club.registration_end,
     )
 
 
@@ -160,10 +169,26 @@ def _applicant_details(db: Session, student: User, data: ApplicationCreate) -> d
     }
 
 
+def _ensure_applications_open(club: Club) -> None:
+    """409 when the club's application window is not open right now."""
+    status = applications_status(club)
+    if status == "not_open_yet":
+        raise ConflictError(
+            f"Applications to {club.name} open on {club.registration_start:%d %b %Y, %H:%M} UTC",
+            reason="applications_not_open",
+        )
+    if status == "closed":
+        raise ConflictError(
+            f"Applications to {club.name} closed on {club.registration_end:%d %b %Y, %H:%M} UTC",
+            reason="applications_closed",
+        )
+
+
 def apply_to_club(db: Session, club_id: int, student: User, data: ApplicationCreate) -> Membership:
     """A student applies to a club with the application form.
 
-    At most one pending application (or membership) per club.
+    At most one pending application (or membership) per club, and only while the club's
+    application window is open (`409 applications_not_open` / `applications_closed`).
     """
     if student.role != GlobalRole.STUDENT:
         raise ForbiddenError("Only students can apply to clubs")
@@ -176,6 +201,7 @@ def apply_to_club(db: Session, club_id: int, student: User, data: ApplicationCre
         if existing.status == MembershipStatus.PENDING:
             raise ConflictError("You already have a pending application for this club")
         raise ConflictError("You are already a member of this club")
+    _ensure_applications_open(club)
 
     answers = _collect_answers(data)
     details = _applicant_details(db, student, data)

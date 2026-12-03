@@ -1,7 +1,7 @@
 """Club announcement and notification schemas."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -80,6 +80,9 @@ class FeedClub(BaseModel):
 # ---------------------------------------------------------------- notifications
 
 
+NotificationCategory = Literal["clubs", "followed", "events", "bookings", "other"]
+
+
 class NotificationOut(BaseModel):
     """One notification."""
 
@@ -91,6 +94,25 @@ class NotificationOut(BaseModel):
     club_id: int | None
     created_at: datetime
     read_at: datetime | None
+    category: NotificationCategory = Field(
+        default="other",
+        description="clubs (your clubs & committees), followed (favorited clubs), events "
+        "(events & certificates), bookings or other",
+    )
+
+
+class CategoryCount(BaseModel):
+    """How many notifications a category has, and how many are unread."""
+
+    total: int
+    unread: int
+
+
+class NotificationSummary(BaseModel):
+    """Counts for the Notifications page tabs."""
+
+    unread_count: int
+    categories: dict[NotificationCategory, CategoryCount]
 
 
 class NotificationPage(BaseModel):

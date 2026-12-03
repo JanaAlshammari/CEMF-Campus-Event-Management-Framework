@@ -9,17 +9,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
-  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <div id="section-tabs" data-section="manage" class="mb-8" hidden></div>
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-semibold tracking-tight">Manage events</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">Manage events</h1>
         <p class="mt-1 text-slate-600">Create, edit and publish events for the clubs you organise. <a id="club-feedback-link" class="font-medium text-brand-600 hover:underline">Club feedback report →</a> <a id="resources-link" class="font-medium text-brand-600 hover:underline">Venues &amp; equipment →</a></p>
       </div>
       <div>
@@ -61,6 +62,22 @@
             <label for="description" class="block text-sm font-medium">Description</label>
             <textarea id="description" required rows="4" maxlength="5000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
           </div>
+          <fieldset>
+            <legend class="block text-sm font-medium">Format</legend>
+            <div class="mt-1 grid grid-cols-2 gap-2" role="radiogroup">
+              <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                <input type="radio" name="mode" value="in_person" checked class="h-4 w-4" /> In person
+              </label>
+              <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                <input type="radio" name="mode" value="online" class="h-4 w-4" /> Online
+              </label>
+            </div>
+          </fieldset>
+          <div id="meeting-box" class="hidden">
+            <label for="meeting-url" class="block text-sm font-medium">Meeting link</label>
+            <input id="meeting-url" type="url" maxlength="500" placeholder="https://meet.google.com/... or https://zoom.us/j/..." class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            <p class="mt-1 text-xs text-slate-500">Only the club's organisers and registered students can see it, on the event page.</p>
+          </div>
           <div>
             <label for="location" class="block text-sm font-medium">Location</label>
             <input id="location" required maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
@@ -76,8 +93,20 @@
             </div>
           </div>
           <div>
-            <label for="capacity" class="block text-sm font-medium">Capacity (seats)</label>
-            <input id="capacity" type="number" min="1" max="100000" required class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            <label for="capacity" class="block text-sm font-medium">Capacity (seats) <span id="capacity-optional" class="hidden font-normal text-slate-500">(optional)</span></label>
+            <input id="capacity" type="number" min="1" max="100000" required aria-describedby="capacity-help" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+            <p id="capacity-help" class="mt-1 hidden text-xs text-slate-500">Leave empty for unlimited seats, or set a limit (e.g. the meeting tool's maximum).</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3">
+            <label class="flex items-center gap-2 text-sm font-medium">
+              <input id="is-volunteer" type="checkbox" aria-controls="volunteer-box" class="h-4 w-4 rounded border-slate-300" />
+              Volunteering event
+            </label>
+            <div id="volunteer-box" class="mt-3 hidden">
+              <label for="volunteer-hours" class="block text-sm font-medium">Volunteer hours credited</label>
+              <input id="volunteer-hours" type="number" min="0.5" max="24" step="0.5" aria-describedby="volunteer-hint" class="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-2" />
+              <p id="volunteer-hint" class="mt-1 text-xs text-slate-500">Each student who checks in gets these hours added to the volunteer hours on their profile. Starts at the event's length; use half hours, up to 24.</p>
+            </div>
           </div>
           <div id="venue-box">
             <label for="venue" class="block text-sm font-medium">Venue <span class="font-normal text-slate-500">(optional)</span></label>
@@ -104,10 +133,10 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/bookings.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script src="/js/bookings.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const params = new URLSearchParams(location.search);
@@ -133,12 +162,59 @@
         form.start.value = event ? isoToLocalInput(event.start_time) : "";
         form.end.value = event ? isoToLocalInput(event.end_time) : "";
         form.capacity.value = event?.capacity ?? "";
-        // a venue can be chosen here for a new event; existing events use the panel below
-        document.getElementById("venue-box").classList.toggle("hidden", Boolean(event));
+        setVolunteer(event?.volunteer_hours ?? null);
+        setMode(event?.mode ?? "in_person");
+        document.getElementById("meeting-url").value = "";
+        if (event?.mode === "online") {  // organisers can read the link to edit it
+          api.get("event", `/events/${event.id}/meeting-link`)
+            .then((r) => { if (editingId === event.id) document.getElementById("meeting-url").value = r.meeting_url; })
+            .catch(() => {});
+        }
+        // a venue can be chosen here for a new in-person event; existing events use the panel below
+        document.getElementById("venue-box").classList.toggle("hidden", Boolean(event) || currentMode() === "online");
         document.getElementById("venue").value = "";
         if (event) showBookingPanel(event);
         else { hideBookingPanel(); refreshVenues(); }
       }
+
+      // ------------------------------------------------------------ online / in person
+      const currentMode = () => form.querySelector('input[name="mode"]:checked').value;
+      function setMode(mode) {
+        form.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
+        applyMode();
+      }
+      function applyMode() {
+        const online = currentMode() === "online";
+        document.getElementById("meeting-box").classList.toggle("hidden", !online);
+        if (!editingId) document.getElementById("venue-box").classList.toggle("hidden", online);
+        if (online && !form.location.value.trim()) form.location.value = "Online";
+        if (!online && form.location.value.trim() === "Online") form.location.value = "";
+        // Online events have unlimited seats unless a limit is set.
+        form.capacity.required = !online;
+        form.capacity.placeholder = online ? "Unlimited" : "";
+        document.getElementById("capacity-optional").classList.toggle("hidden", !online);
+        document.getElementById("capacity-help").classList.toggle("hidden", !online);
+      }
+      for (const radio of form.querySelectorAll('input[name="mode"]')) radio.addEventListener("change", applyMode);
+
+      // ------------------------------------------------------------ volunteering
+      const volunteerCheck = document.getElementById("is-volunteer");
+      const volunteerHours = document.getElementById("volunteer-hours");
+      function eventLengthHours() {
+        if (!form.start.value || !form.end.value) return null;
+        const hours = (new Date(form.end.value) - new Date(form.start.value)) / 3600000;
+        return hours > 0 ? Math.min(24, Math.max(0.5, Math.round(hours * 2) / 2)) : null;
+      }
+      function setVolunteer(hours) {
+        volunteerCheck.checked = hours != null;
+        volunteerHours.value = hours ?? "";
+        document.getElementById("volunteer-box").classList.toggle("hidden", hours == null);
+      }
+      volunteerCheck.addEventListener("change", () => {
+        document.getElementById("volunteer-box").classList.toggle("hidden", !volunteerCheck.checked);
+        if (volunteerCheck.checked && !volunteerHours.value) volunteerHours.value = eventLengthHours() ?? "";
+        if (volunteerCheck.checked) volunteerHours.focus();
+      });
 
       // ------------------------------------------------------------ venue picker (new events)
       async function refreshVenues() {
@@ -227,13 +303,29 @@
         if (form.title.value.trim().length < 3) return "Title must be at least 3 characters.";
         if (!form.description.value.trim()) return "Please add a description.";
         if (form.location.value.trim().length < 2) return "Please enter a location.";
+        if (currentMode() === "online") {
+          const link = document.getElementById("meeting-url").value.trim();
+          if (!/^https?:\/\/\S+$/.test(link)) return "Online events need a meeting link starting with https://";
+        }
         if (!form.start.value || !form.end.value) return "Please choose start and end times.";
         const start = new Date(form.start.value);
         const end = new Date(form.end.value);
         if (start <= new Date()) return "The event must start in the future.";
         if (end <= start) return "The end time must be after the start time.";
         const capacity = Number(form.capacity.value);
-        if (!Number.isInteger(capacity) || capacity < 1) return "Capacity must be a whole number of at least 1.";
+        if (currentMode() === "online" && !form.capacity.value.trim()) {
+          // unlimited
+        } else if (!Number.isInteger(capacity) || capacity < 1) {
+          return currentMode() === "online"
+            ? "Capacity must be a whole number of at least 1, or empty for unlimited seats."
+            : "In-person events need a capacity: a whole number of at least 1.";
+        }
+        if (volunteerCheck.checked) {
+          const hours = Number(volunteerHours.value);
+          if (!volunteerHours.value || hours < 0.5 || hours > 24 || hours * 2 !== Math.round(hours * 2)) {
+            return "Volunteer hours must be between 0.5 and 24, in half hours.";
+          }
+        }
         return null;
       }
 
@@ -243,7 +335,8 @@
         return `
           <tr>
             <td class="px-4 py-3"><a href="/pages/event.html?id=${e.id}" class="font-medium text-brand-700 hover:underline">${escapeHtml(e.title)}</a>
-              <div class="text-xs text-slate-500">${escapeHtml(e.location)} · ${e.capacity} seats</div></td>
+              <div class="text-xs text-slate-500">${escapeHtml(e.location)} · ${e.capacity == null ? "Unlimited seats" : `${e.capacity} seats`}</div>
+              ${e.volunteer_hours != null || e.mode === "online" ? `<div class="mt-1 flex flex-wrap gap-1">${e.mode === "online" ? '<span class="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Online</span>' : ""}${volunteerBadge(e)}</div>` : ""}</td>
             <td class="whitespace-nowrap px-4 py-3 text-slate-600">${escapeHtml(formatDateTime(e.start_time))}</td>
             <td class="px-4 py-3">${statusBadge(status)}</td>
             <td class="whitespace-nowrap px-4 py-3 text-right">
@@ -283,7 +376,10 @@
           location: form.location.value.trim(),
           start_time: localInputToIso(form.start.value),
           end_time: localInputToIso(form.end.value),
-          capacity: Number(form.capacity.value),
+          capacity: form.capacity.value.trim() ? Number(form.capacity.value) : null,
+          volunteer_hours: volunteerCheck.checked ? Number(volunteerHours.value) : null,
+          mode: currentMode(),
+          meeting_url: currentMode() === "online" ? document.getElementById("meeting-url").value.trim() : null,
         };
         const saveBtn = document.getElementById("save-btn");
         saveBtn.disabled = true;

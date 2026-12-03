@@ -65,6 +65,7 @@ class Req:
     reason: str | None = None  # expected `reason` in an error body
     saves: list[Save] = field(default_factory=list)
     description: str = ""
+    kiosk: bool = False  # send the kiosk session token (X-Kiosk-Token) instead of a JWT
 
 
 def _start_in_days(days: int, hours: int = 0) -> str:
@@ -214,6 +215,71 @@ FOLDERS: dict[str, list[Req]] = {
             token="student_token",
         ),
         Req(
+            "A National ID must be 10 digits (400)",
+            "PATCH",
+            "club",
+            "/profiles/me",
+            token="leader_token",
+            body={"national_id": "12345"},
+            status=400,
+            description="`national_id` (exactly 10 digits) is used for volunteering records and is "
+            'shown only to the student and to admins. `""` clears it; another account\'s ID is '
+            "`409 national_id_taken`.",
+        ),
+        Req(
+            "A suggestion needs a known topic (400)",
+            "POST",
+            "club",
+            "/suggestions",
+            token="student_token",
+            body={"category": "party", "title": "Movie night", "body": "A monthly movie night."},
+            status=400,
+            description="Students send ideas to the admins with `POST /suggestions`: "
+            "`category` `event_idea`, `interest_team`, `new_club`, `site_improvement` or `other`, "
+            "a `title` and a `body` (10 a day).",
+        ),
+        Req(
+            "My suggestions (student)",
+            "GET",
+            "club",
+            "/suggestions/me",
+            token="student_token",
+        ),
+        Req(
+            "All suggestions with their authors (admin)",
+            "GET",
+            "club",
+            "/suggestions?status=new",
+            token="admin_token",
+            description="Admins answer with `PATCH /suggestions/{id}` (`status`, `admin_note`); "
+            "the student is notified.",
+        ),
+        Req(
+            "Find the Photography Club",
+            "GET",
+            "club",
+            "/clubs?q=photography",
+            token="student_token",
+            saves=[Save("photo_club_id", "body.items[0].id", lambda b: b["items"][0]["id"])],
+            description="Each club has `registration_start` / `registration_end` (its recruitment "
+            "window), `applications_open` and `applications_status`: `open`, `not_open_yet` or "
+            "`closed`. The seed closed the Photography Club's window 10 days ago.",
+        ),
+        Req(
+            "Applying outside the club's window is a 409",
+            "POST",
+            "club",
+            "/clubs/{{photo_club_id}}/applications",
+            token="student_token",
+            body={"answers": {}, "major": "Computer Science"},
+            status=409,
+            reason="applications_closed",
+            description="Before the window: `409 applications_not_open`. Presidents, vice "
+            "presidents "
+            "and admins set the window with `PATCH /clubs/{id}` "
+            '(`{"registration_start": ..., "registration_end": ...}`, `null` removes an end).',
+        ),
+        Req(
             "Club application form (student)",
             "GET",
             "club",
@@ -353,6 +419,25 @@ FOLDERS: dict[str, list[Req]] = {
             "club",
             "/notifications?limit=10",
             token="student_token",
+        ),
+        Req(
+            "Notification tab counts (student)",
+            "GET",
+            "club",
+            "/notifications/summary",
+            token="student_token",
+            description="Total and unread per category for the Notifications page tabs: `clubs` "
+            "(your clubs & committees), `followed` (favorited clubs), `events` (events & "
+            "certificates), `bookings`, `other`.",
+        ),
+        Req(
+            "Notifications in one tab (events & certificates)",
+            "GET",
+            "club",
+            "/notifications?category=events&limit=10",
+            token="student_token",
+            description="`category` filters the list; each item also carries its `category`. "
+            "`POST /notifications/read-all?category=...` marks one tab as read.",
         ),
         Req(
             "Unread notification count (header bell)",
@@ -839,11 +924,295 @@ FOLDERS: dict[str, list[Req]] = {
             token="leader_token",
         ),
         Req(
+            "Can I run this event's check-in? (leader)",
+            "GET",
+            "attendance",
+            "/events/{{new_event_id}}/check-in/access",
+            token="leader_token",
+            description="`can_check_in`: organisers and members of the event's check-in team. "
+            "`is_organiser`: may also manage the team and issue certificates.",
+        ),
+        Req(
+            "Add a club member to the check-in team (organiser)",
+            "POST",
+            "attendance",
+            "/events/{{new_event_id}}/check-in/team",
+            token="leader_token",
+            body={"user_ids": ["{{leader_id}}"]},
+            description="Accepted club members (e.g. the whole events committee) can then check "
+            "attendees in from their own devices. Non-members: `400 not_club_member`.",
+        ),
+        Req(
+            "Students outside the team can't run check-in (403)",
+            "GET",
+            "attendance",
+            "/events/{{new_event_id}}/check-ins",
+            token="student_token",
+            status=403,
+        ),
+        Req(
+            "Start an entrance kiosk (organiser or team)",
+            "POST",
+            "attendance",
+            "/events/{{new_event_id}}/kiosks",
+            token="leader_token",
+            body={"label": "Postman kiosk"},
+            status=201,
+            saves=[
+                Save("kiosk_token", "body.token", lambda b: b["token"]),
+                Save("kiosk_id", "body.id", lambda b: b["id"]),
+            ],
+            description="The `token` is shown once. The kiosk device sends it as `X-Kiosk-Token`; "
+            "it works only on `/kiosk` endpoints for this event and stops when the event ends.",
+        ),
+        Req(
+            "Kiosk screen (kiosk token)",
+            "GET",
+            "attendance",
+            "/kiosk",
+            kiosk=True,
+        ),
+        Req(
+            "Find yourself by name at the kiosk",
+            "POST",
+            "attendance",
+            "/kiosk/search",
+            kiosk=True,
+            body={"name": "noura"},
+            description="At most 6 registered attendees; only a first name, last initial and a "
+            "masked email are returned.",
+        ),
+        Req(
+            "Self check-in before check-in opens is a 409",
+            "POST",
+            "attendance",
+            "/kiosk/check-in",
+            kiosk=True,
+            body={"identifier": "student@example.edu"},
+            status=409,
+            reason="check_in_closed",
+            description="`identifier`: email, university ID or National ID (exact match), or "
+            "`registration_id` from a name search. Volunteer hours are credited by the check-in.",
+        ),
+        Req(
+            "End the kiosk remotely (organiser or team)",
+            "POST",
+            "attendance",
+            "/events/{{new_event_id}}/kiosks/{{kiosk_id}}/end",
+            token="leader_token",
+            status=204,
+        ),
+        Req(
+            "An ended kiosk is refused (401)",
+            "GET",
+            "attendance",
+            "/kiosk",
+            kiosk=True,
+            status=401,
+            reason="kiosk_ended",
+        ),
+        Req(
+            "Remove from the check-in team (organiser)",
+            "DELETE",
+            "attendance",
+            "/events/{{new_event_id}}/check-in/team/{{leader_id}}",
+            token="leader_token",
+            status=204,
+        ),
+        Req(
             "My certificates (student)",
             "GET",
             "attendance",
             "/certificates/me",
             token="student_token",
+            saves=[
+                Save(
+                    "certificate_uid", "body[0].certificate_uid", lambda b: b[0]["certificate_uid"]
+                )
+            ],
+            description="Attendance certificates. The PDF (A4, Arabic) names the club's college "
+            "as the "
+            "issuer and shows the club's logo; its QR code opens the public verification page.",
+        ),
+        Req(
+            "Find the online workshop",
+            "GET",
+            "event",
+            "/events?q=AI%20Study%20Group",
+            token="student_token",
+            saves=[Save("online_event_id", "body.items[0].id", lambda b: b["items"][0]["id"])],
+            description="Events have `mode` (`in_person` / `online`) and `has_meeting_link`; "
+            "the link itself is never in the event.",
+        ),
+        Req(
+            "Meeting link of an online event (registered student)",
+            "GET",
+            "event",
+            "/events/{{online_event_id}}/meeting-link",
+            token="student_token",
+            description="For the club's organisers, admins and students registered for it; "
+            "others get `403 not_registered`.",
+        ),
+        Req(
+            "End-of-term certificates to review (president)",
+            "GET",
+            "attendance",
+            "/certificates/term/review?club_id={{club_id}}",
+            token="president_token",
+            description="Drafts (`is_published: false`) and published certificates that include "
+            "the club. Preview with `preview_url`, publish with `POST /certificates/term/publish`.",
+        ),
+        Req(
+            "Publishing an unknown certificate is a 404",
+            "POST",
+            "attendance",
+            "/certificates/term/publish",
+            token="admin_token",
+            body={"certificate_uids": ["CEMF-2000-AAAA-AAAA"]},
+            status=404,
+            reason="certificate_not_found",
+        ),
+        Req(
+            "My end-of-term volunteering certificates (student)",
+            "GET",
+            "attendance",
+            "/certificates/term/me",
+            token="student_token",
+            description="Issued by an admin after each term: term, college, clubs and total "
+            "volunteer hours. Download with `GET /certificates/{id}/download`.",
+        ),
+        Req(
+            "Verify a certificate (public, no login)",
+            "GET",
+            "attendance",
+            "/certificates/verify/{{certificate_uid}}",
+            description="Anyone with the ID printed on a certificate can check it: student name, "
+            "event or term, club(s), college and, for volunteering, the hours.",
+        ),
+        Req(
+            "An unknown certificate ID is a 404",
+            "GET",
+            "attendance",
+            "/certificates/verify/CEMF-2000-AAAA-AAAA",
+            status=404,
+            reason="certificate_not_found",
+        ),
+        Req(
+            "Volunteering events",
+            "GET",
+            "event",
+            "/events?volunteer=true&upcoming=false",
+            token="student_token",
+            description="Events with `volunteer_hours` set: each student who checks in is credited "
+            "with those hours.",
+        ),
+        Req(
+            "My volunteer hours (student)",
+            "GET",
+            "attendance",
+            "/volunteering/me",
+            token="student_token",
+            description="`total_hours` adds up the volunteering events the student checked in to "
+            "(cancelled events don't count), with the events listed newest first.",
+        ),
+        Req(
+            "Another student's volunteer hours is a 403",
+            "GET",
+            "attendance",
+            "/volunteering/users/{{leader_id}}",
+            token="student_token",
+            status=403,
+            description="Admins can read any student's hours.",
+        ),
+        Req(
+            "Volunteer report (admin)",
+            "GET",
+            "attendance",
+            "/volunteering/report?club_id={{club_id}}",
+            token="admin_token",
+            description="Totals, hours per student (most first, with National IDs) and every "
+            "record; omit `club_id` for all clubs and add `start_time` / `end_time` for a term. "
+            "The admin's Volunteer reports page shows it.",
+        ),
+        Req(
+            "End-of-term certificates need an ended term (400)",
+            "POST",
+            "attendance",
+            "/volunteering/term-certificates",
+            token="admin_token",
+            body={
+                "semester": "second",
+                "academic_year": "2098-2099",
+                "start_time": "2099-01-01T00:00:00Z",
+                "end_time": "2099-06-01T00:00:00Z",
+            },
+            status=400,
+            reason="term_not_ended",
+            description="After the term: one certificate per student and college with the term's "
+            "volunteer hours; issuing again refreshes them (same IDs). The printed term name is "
+            "built from `semester` (first / second) and `academic_year` (2026-2027 or 26-27).",
+        ),
+        Req(
+            "Terms with prepared certificates (admin)",
+            "GET",
+            "attendance",
+            "/volunteering/terms",
+            token="admin_token",
+            description="Term name, first day and `end_time` (the day after the last day), "
+            "newest first. Volunteer reports use it to pick a term; exports passed "
+            "`term_label` are named after it.",
+        ),
+        Req(
+            "Club activities credited as volunteer hours (president)",
+            "GET",
+            "attendance",
+            "/clubs/{{club_id}}/activities",
+            token="president_token",
+            description="Internal workshops, committee meetings and club tasks with the hours "
+            "credited to each participant. `POST` records one (`title`, `kind`, `committee_id`, "
+            "`activity_date`, `hours`, `participant_ids`); committee leaders record for their "
+            "own committees.",
+        ),
+        Req(
+            "Students can't see club activities (403)",
+            "GET",
+            "attendance",
+            "/clubs/{{club_id}}/activities",
+            token="student_token",
+            status=403,
+        ),
+        Req(
+            "Issued end-of-term certificates (admin)",
+            "GET",
+            "attendance",
+            "/volunteering/term-certificates",
+            token="admin_token",
+        ),
+        Req(
+            "Export volunteers for the national platform (admin, CSV)",
+            "GET",
+            "attendance",
+            "/volunteering/export?club_id={{club_id}}",
+            token="admin_token",
+            description="CSV: name, email, 10-digit National ID, university ID, event, club, date, "
+            "credited hours. `event_id=` for one event; `start_time` / `end_time` limit a club "
+            "export to a term.",
+        ),
+        Req(
+            "Excel workbook for the national platform (admin)",
+            "GET",
+            "attendance",
+            "/volunteering/export?club_id={{club_id}}&format=xlsx",
+            token="admin_token",
+            description="Sheets: total hours per student (with National IDs) and every check-in.",
+        ),
+        Req(
+            "Club officers can't export National IDs (403)",
+            "GET",
+            "attendance",
+            "/volunteering/export?club_id={{club_id}}",
+            token="leader_token",
+            status=403,
         ),
     ],
     "6. Feedback & Evaluation": [
@@ -969,13 +1338,15 @@ def _test_script(req: Req) -> list[str]:
 def _postman_body(body: dict[str, Any]) -> str:
     """JSON body text; "{{var}}" placeholders for numbers are written without quotes."""
     text = json.dumps(body, indent=2)
-    return re.sub(r'"(\{\{(?:club_id|hall_id|new_event_id|event_id)\}\})"', r"\1", text)
+    return re.sub(r'"(\{\{(?:club_id|hall_id|new_event_id|event_id|leader_id)\}\})"', r"\1", text)
 
 
 def _item(req: Req) -> dict[str, Any]:
     headers = [{"key": "Content-Type", "value": "application/json"}] if req.body else []
     if req.token:
         headers.append({"key": "Authorization", "value": f"Bearer {{{{{req.token}}}}}"})
+    if req.kiosk:
+        headers.append({"key": "X-Kiosk-Token", "value": "{{kiosk_token}}"})
     url = f"{{{{{SERVICE_VARS[req.service]}}}}}/api/v1{req.path}"
     item: dict[str, Any] = {
         "name": req.name,
@@ -1061,6 +1432,8 @@ def _substitute(value: Any, env: dict[str, str]) -> Any:
     """Replace {{var}} placeholders (numbers become numbers, like in Postman bodies)."""
     if isinstance(value, dict):
         return {k: _substitute(v, env) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_substitute(v, env) for v in value]
     if isinstance(value, str):
         whole = re.fullmatch(r"\{\{([\w$]+)\}\}", value)
         if whole and str(env.get(whole.group(1), "")).isdigit():
@@ -1083,6 +1456,8 @@ def check(environment: dict[str, Any]) -> int:
                     PRE_REQUEST[req.name][1](env)
                 url = _substitute(f"{{{{{SERVICE_VARS[req.service]}}}}}/api/v1{req.path}", env)
                 headers = {"Authorization": f"Bearer {env[req.token]}"} if req.token else {}
+                if req.kiosk:
+                    headers["X-Kiosk-Token"] = env.get("kiosk_token", "")
                 started = time.perf_counter()
                 response = client.request(
                     req.method,
@@ -1091,7 +1466,8 @@ def check(environment: dict[str, Any]) -> int:
                     json=_substitute(req.body, env) if req.body else None,
                 )
                 ms = (time.perf_counter() - started) * 1000
-                body = response.json() if response.content else None
+                is_json = response.headers.get("content-type", "").startswith("application/json")
+                body = response.json() if response.content and is_json else None
                 ok = response.status_code == req.status and (
                     req.reason is None or (body or {}).get("reason") == req.reason
                 )

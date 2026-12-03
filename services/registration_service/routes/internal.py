@@ -8,6 +8,8 @@ from services.registration_service.schemas.registrations import (
     CancelResult,
     CapacityCheck,
     CapacityCheckOut,
+    EventRegistrant,
+    RegisteredOut,
     TicketCheckIn,
     TicketCheckOut,
 )
@@ -38,6 +40,31 @@ def set_capacity(
     """
     registered = registration_service.set_capacity(db, event_id, data.capacity)
     return CapacityCheckOut(event_id=event_id, capacity=data.capacity, registered=registered)
+
+
+@router.get("/events/{event_id}/registrations/{user_id}", response_model=RegisteredOut)
+def is_registered(event_id: int, user_id: int, db: Session = Depends(get_db)) -> RegisteredOut:
+    """Whether the student has a confirmed registration (e.g. for an online event's
+    meeting link)."""
+    registered = any(
+        r.user_id == user_id for r in registration_service.event_registrants(db, event_id)
+    )
+    return RegisteredOut(event_id=event_id, user_id=user_id, registered=registered)
+
+
+@router.get("/events/{event_id}/registrants", response_model=list[EventRegistrant])
+def event_registrants(event_id: int, db: Session = Depends(get_db)) -> list[EventRegistrant]:
+    """Confirmed registrations of an event with their ticket codes (used by the
+    Attendance service's self check-in kiosk to find a registered student)."""
+    return [
+        EventRegistrant(
+            registration_id=r.id,
+            user_id=r.user_id,
+            ticket_code=r.ticket.ticket_code,
+            checked_in_at=r.ticket.checked_in_at,
+        )
+        for r in registration_service.event_registrants(db, event_id)
+    ]
 
 
 @router.post("/tickets/check-in", response_model=TicketCheckOut)

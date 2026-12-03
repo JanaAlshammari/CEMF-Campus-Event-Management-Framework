@@ -50,6 +50,28 @@ class NotificationKind(StrEnum):
     EVENT_PUBLISHED = "event_published"
     BOOKING_APPROVED = "booking_approved"  # a venue / equipment request was approved
     BOOKING_REJECTED = "booking_rejected"
+    CERTIFICATE_PUBLISHED = "certificate_published"  # a certificate was released to you
+    SUGGESTION_UPDATE = "suggestion_update"  # an admin answered your suggestion
+
+
+class SuggestionCategory(StrEnum):
+    """What a student's suggestion to the administrators is about."""
+
+    EVENT_IDEA = "event_idea"  # an event or workshop
+    INTEREST_TEAM = "interest_team"  # a team around a shared interest
+    NEW_CLUB = "new_club"
+    SITE_IMPROVEMENT = "site_improvement"
+    OTHER = "other"
+
+
+class SuggestionStatus(StrEnum):
+    """Where a suggestion stands."""
+
+    NEW = "new"
+    UNDER_REVIEW = "under_review"
+    PLANNED = "planned"
+    DONE = "done"
+    DECLINED = "declined"
 
 
 class ChannelKind(StrEnum):

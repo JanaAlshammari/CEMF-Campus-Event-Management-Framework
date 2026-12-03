@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -66,9 +66,9 @@
     </section>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     const PAGE_SIZE = 12;
     const urlParams = new URLSearchParams(location.search);
@@ -120,6 +120,9 @@
       if (m && m.status !== "rejected") {
         return `<span class="rounded-full px-3 py-1 text-xs font-medium ring-1 ${STATUS_STYLES[m.status]}">${statusLabel(m)}</span>`;
       }
+      if (!club.applications_open) {
+        return `<span class="text-xs font-medium text-slate-500">${escapeHtml(applicationsInfo(club).detail)}</span>`;
+      }
       return `<a href="/pages/apply.html?club=${club.id}" class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Apply to join</a>`;
     }
 
@@ -136,7 +139,7 @@
               <h3 class="truncate font-semibold"><a href="/pages/club.html?id=${club.id}" class="hover:text-brand-700 hover:underline">${escapeHtml(club.name)}</a></h3>
               <p class="text-xs text-slate-500">${club.member_count} member${club.member_count === 1 ? "" : "s"}${
                 club.president ? " · President: " + escapeHtml(club.president.full_name) : ""}</p>
-              ${college ? `<p class="mt-1"><span class="inline-flex max-w-full truncate rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700" title="${escapeHtml(club.college)}">${escapeHtml(college)}</span></p>` : ""}
+              ${college || applicationsInfo(club).label ? `<p class="mt-1 flex flex-wrap gap-1">${college ? `<span class="inline-flex max-w-full truncate rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700" title="${escapeHtml(club.college)}">${escapeHtml(college)}</span>` : ""}${applicationsBadge(club, { withDetail: false })}</p>` : ""}
             </div>
             ${favoriteButton(club)}
           </div>

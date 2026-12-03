@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -25,7 +25,7 @@
       <section>
         <form id="filters" class="flex flex-col gap-2 sm:flex-row" role="search">
           <label for="q" class="sr-only">Search users</label>
-          <input id="q" type="search" maxlength="100" placeholder="Name, email or university ID" class="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 sm:flex-1" />
+          <input id="q" type="search" maxlength="100" placeholder="Name, email, university ID or National ID" class="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 sm:flex-1" />
           <label for="role-filter" class="sr-only">Role</label>
           <select id="role-filter" class="rounded-lg border border-slate-300 bg-surface px-3 py-2">
             <option value="">All roles</option><option value="student">Students</option><option value="admin">Administrators</option>
@@ -41,7 +41,7 @@
           <table class="min-w-full text-sm">
             <caption class="sr-only">User accounts</caption>
             <thead class="bg-slate-50 text-left text-slate-500">
-              <tr><th scope="col" class="px-4 py-3 font-medium">Name</th><th scope="col" class="px-4 py-3 font-medium">University ID</th><th scope="col" class="px-4 py-3 font-medium">Role</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
+              <tr><th scope="col" class="px-4 py-3 font-medium">Name</th><th scope="col" class="px-4 py-3 font-medium">University ID / National ID</th><th scope="col" class="px-4 py-3 font-medium">Role</th><th scope="col" class="px-4 py-3 font-medium">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody id="rows" class="divide-y divide-slate-100"></tbody>
           </table>
@@ -72,6 +72,10 @@
             <input id="university_id" inputmode="numeric" maxlength="20" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
           </div>
           <div>
+            <label for="national_id" class="block text-sm font-medium">National ID <span class="font-normal text-slate-500">(optional, 10 digits)</span></label>
+            <input id="national_id" inputmode="numeric" maxlength="10" autocomplete="off" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
             <label for="role" class="block text-sm font-medium">Account role</label>
             <select id="role" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
               <option value="student">Student</option><option value="admin">System Administrator</option>
@@ -92,9 +96,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const PAGE_SIZE = 20;
@@ -117,6 +121,7 @@
         form.email.value = user?.email ?? "";
         form.email.disabled = Boolean(user);
         form.university_id.value = user?.university_id ?? "";
+        form.national_id.value = user?.national_id ?? "";
         form.role.value = user?.role ?? "student";
         form.password.value = "";
         const activeRow = document.getElementById("active-row");
@@ -143,7 +148,7 @@
             ? users.map((u) => `
                 <tr class="${u.is_active ? "" : "text-slate-500"}">
                   <td class="px-4 py-3"><div class="font-medium">${escapeHtml(u.full_name)}${u.id === me.id ? " (you)" : ""}</div><div class="text-xs text-slate-500">${escapeHtml(u.email)}</div></td>
-                  <td class="px-4 py-3">${escapeHtml(u.university_id ?? "—")}</td>
+                  <td class="px-4 py-3 tabular-nums">${escapeHtml(u.university_id ?? "—")}${u.national_id ? `<div class="text-xs text-slate-500">NID ${escapeHtml(u.national_id)}</div>` : ""}</td>
                   <td class="px-4 py-3">${u.role === "admin" ? "Administrator" : "Student"}</td>
                   <td class="px-4 py-3">${u.is_active ? statusBadge("published", "Active") : statusBadge("cancelled", "Deactivated")}</td>
                   <td class="px-4 py-3 text-right"><button data-edit="${u.id}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Edit</button></td>
@@ -162,12 +167,14 @@
         const uid = form.university_id.value.trim();
         if (form.full_name.value.trim().length < 2) return showAlert(formAlert, "Please enter the full name.");
         if (uid && !/^\d{6,20}$/.test(uid)) return showAlert(formAlert, "University ID must be 6 to 20 digits.");
+        const nid = form.national_id.value.trim();
+        if (nid && !/^\d{10}$/.test(nid)) return showAlert(formAlert, "National ID must be exactly 10 digits.");
         if ((!editing || password) && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
           return showAlert(formAlert, "Password must be at least 8 characters with a letter and a number.");
         }
         try {
           if (editing) {
-            const body = { full_name: form.full_name.value.trim(), university_id: uid || null };
+            const body = { full_name: form.full_name.value.trim(), university_id: uid || null, national_id: nid || null };
             if (!form.role.disabled) body.role = form.role.value;
             if (!form.is_active.disabled) body.is_active = form.is_active.checked;
             if (password) body.password = password;
@@ -178,7 +185,7 @@
             if (!form.email.checkValidity() || !form.email.value.trim()) return showAlert(formAlert, "Please enter a valid email.");
             await api.post("club", "/users", {
               full_name: form.full_name.value.trim(), email: form.email.value.trim(),
-              university_id: uid || null, role: form.role.value, password,
+              university_id: uid || null, national_id: nid || null, role: form.role.value, password,
             });
             showAlert(alertBox, "User created.", "success");
           }

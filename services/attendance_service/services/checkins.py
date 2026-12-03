@@ -1,7 +1,9 @@
 """Check-in rules: opening/closing check-in, single check-in per ticket, live counts.
 
 A check-in is accepted only when:
-  * the caller organises the event's club (or is an admin),
+  * the caller organises the event's club (or is an admin), or is on the event's
+    check-in team (club members the organisers assigned, e.g. the events committee),
+    or it comes from one of the event's self check-in kiosks,
   * the event is published and check-in has been opened and the event hasn't ended,
   * the Registration service confirms the ticket exists, belongs to this event, is
     not cancelled and has not been used. It marks the ticket used in one atomic
@@ -21,10 +23,12 @@ from services.attendance_service.models import (
     Certificate,
     CertificateStatus,
     CheckInMethod,
+    CheckInStaff,
     EventCheckIn,
 )
 from services.attendance_service.schemas.attendance import (
     AttendanceOut,
+    CheckInAccessOut,
     CheckInOut,
     CheckInStateOut,
     CheckInSummary,
@@ -51,6 +55,50 @@ def organiser_event(
     access = club_gw.get_access(event.club_id, user.token)
     if not access.can_manage_events:
         raise ForbiddenError("Only the club's organisers can run check-in for this event")
+    return event, access
+
+
+def is_staff(db: Session, event_id: int, user_id: int) -> bool:
+    """Whether the user is on the event's check-in team."""
+    return (
+        db.scalar(
+            select(CheckInStaff.id).where(
+                CheckInStaff.event_id == event_id, CheckInStaff.user_id == user_id
+            )
+        )
+        is not None
+    )
+
+
+def check_in_access(
+    db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
+) -> tuple[EventInfo, ClubAccessInfo, CheckInAccessOut]:
+    """The event, the caller's club access and what they may do with check-in."""
+    event = event_gw.get_event(event_id, user.token)
+    access = club_gw.get_access(event.club_id, user.token)
+    staff = is_staff(db, event_id, user.id)
+    return (
+        event,
+        access,
+        CheckInAccessOut(
+            event_id=event_id,
+            can_check_in=access.can_manage_events or staff,
+            is_organiser=access.can_manage_events,
+            is_staff=staff,
+        ),
+    )
+
+
+def checkin_event(
+    db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
+) -> tuple[EventInfo, ClubAccessInfo]:
+    """Load the event and make sure the caller may use its check-in tool (organisers and
+    the event's check-in team)."""
+    event, access, rights = check_in_access(db, event_gw, club_gw, user, event_id)
+    if not rights.can_check_in:
+        raise ForbiddenError(
+            "Only the club's organisers and the event's check-in team can run its check-in"
+        )
     return event, access
 
 
@@ -85,16 +133,17 @@ def qualifies_for_certificate(event: EventInfo, checked_in_at: datetime) -> bool
 def get_state(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
-    """Organisers: is check-in open?"""
-    event, _ = organiser_event(event_gw, club_gw, user, event_id)
+    """Organisers and the check-in team: is check-in open?"""
+    event, _ = checkin_event(db, event_gw, club_gw, user, event_id)
     return _state(event, db.get(EventCheckIn, event_id))
 
 
 def open_check_in(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
-    """Organisers open check-in (from N minutes before the start until the event ends)."""
-    event, _ = organiser_event(event_gw, club_gw, user, event_id)
+    """Organisers or the check-in team open check-in (from N minutes before the start
+    until the event ends)."""
+    event, _ = checkin_event(db, event_gw, club_gw, user, event_id)
     if event.status != "published":
         raise ConflictError("Only published events can open check-in", reason="not_published")
     opens, closes = _window(event)
@@ -121,8 +170,9 @@ def open_check_in(
 def close_check_in(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> CheckInStateOut:
-    """Organisers close check-in; it can be opened again while the event is running."""
-    event, _ = organiser_event(event_gw, club_gw, user, event_id)
+    """Organisers or the check-in team close check-in; it can be opened again while the
+    event is running."""
+    event, _ = checkin_event(db, event_gw, club_gw, user, event_id)
     row = db.get(EventCheckIn, event_id)
     if row is None or not row.is_open:
         raise ConflictError("Check-in is not open for this event", reason="check_in_closed")
@@ -147,12 +197,35 @@ def check_in(
 ) -> tuple[CheckInOut, int | None]:
     """Check a ticket in. Returns the scanner response and, if a certificate is due,
     the id of the certificate to render in the background."""
-    event, access = organiser_event(event_gw, club_gw, user, event_id)
+    event, access = checkin_event(db, event_gw, club_gw, user, event_id)
+    return record_check_in(
+        db, event, access.club_name, club_gw, registration_gw, ticket_code, method, user.id
+    )
+
+
+def ensure_open(db: Session, event: EventInfo) -> None:
+    """409 unless the event can take check-ins right now."""
     if event.status == "cancelled":
         raise ConflictError("This event has been cancelled", reason="event_cancelled")
-    if not _state(event, db.get(EventCheckIn, event_id)).is_open:
+    if not _state(event, db.get(EventCheckIn, event.id)).is_open:
         raise ConflictError("Check-in is not open for this event", reason="check_in_closed")
 
+
+def record_check_in(
+    db: Session,
+    event: EventInfo,
+    club_name: str,
+    club_gw: ClubGateway,
+    registration_gw: RegistrationGateway,
+    ticket_code: str,
+    method: CheckInMethod,
+    actor_id: int,
+) -> tuple[CheckInOut, int | None]:
+    """Validate the ticket with the Registration service and record the attendance (and
+    a certificate if the student is on time). Shared by the scanner and the kiosk;
+    `actor_id` is who checked them in (for a kiosk, whoever started it)."""
+    event_id = event.id
+    ensure_open(db, event)
     result = registration_gw.check_in(ticket_code, event_id)
     if result.result == "not_found":
         raise NotFoundError(result.message, reason="not_found")
@@ -182,7 +255,7 @@ def check_in(
         ticket_code=result.ticket_code,
         method=method,
         checked_in_at=checked_in_at,
-        checked_in_by_user_id=user.id,
+        checked_in_by_user_id=actor_id,
     )
     db.add(attendance)
 
@@ -196,7 +269,7 @@ def check_in(
             status=CertificateStatus.PENDING,
             student_name=person.full_name if person else f"Student #{result.user_id}",
             event_title=event.title,
-            club_name=access.club_name,
+            club_name=club_name,
             event_start=event.start_time,
             event_end=event.end_time,
         )
@@ -245,8 +318,8 @@ def summary(
     user: CurrentUser,
     event_id: int,
 ) -> CheckInSummary:
-    """Live counters for the organiser's scanner screen."""
-    event, _ = organiser_event(event_gw, club_gw, user, event_id)
+    """Live counters for the scanner screen (organisers and the check-in team)."""
+    event, _ = checkin_event(db, event_gw, club_gw, user, event_id)
     state = _state(event, db.get(EventCheckIn, event_id))
     by_method = dict(
         db.execute(
@@ -264,6 +337,7 @@ def summary(
         registered=registration_gw.registered_count(event_id, user.token),
         qr_count=by_method.get(CheckInMethod.QR, 0),
         manual_count=by_method.get(CheckInMethod.MANUAL, 0),
+        kiosk_count=by_method.get(CheckInMethod.KIOSK, 0),
         last_check_in_at=last,
     )
 
@@ -271,8 +345,8 @@ def summary(
 def list_attendance(
     db: Session, event_gw: EventGateway, club_gw: ClubGateway, user: CurrentUser, event_id: int
 ) -> list[AttendanceOut]:
-    """Organisers: everyone checked in, newest first, with names."""
-    organiser_event(event_gw, club_gw, user, event_id)
+    """Organisers and the check-in team: everyone checked in, newest first, with names."""
+    checkin_event(db, event_gw, club_gw, user, event_id)
     rows = db.scalars(
         select(Attendance)
         .options(joinedload(Attendance.certificate))

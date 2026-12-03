@@ -3,9 +3,17 @@
 from datetime import datetime, timedelta
 from typing import Annotated, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from services.event_service.models import EventStatus
+from services.event_service.models import EventMode, EventStatus
 from shared.schemas import ORMModel
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)]
@@ -17,6 +25,32 @@ Capacity = Annotated[int, Field(gt=0, le=100_000)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
+def _check_meeting_url(value: str | None) -> str | None:
+    """Meeting links must be http(s) addresses; "" clears the link."""
+    if value is None or value == "":
+        return None
+    if not (value.startswith("https://") or value.startswith("http://")) or " " in value:
+        raise ValueError("Enter the full meeting link, e.g. https://meet.example.com/abc")
+    return value
+
+
+MeetingUrl = Annotated[
+    str | None,
+    StringConstraints(strip_whitespace=True, max_length=500),
+    AfterValidator(_check_meeting_url),
+]
+
+VolunteerHours = Annotated[
+    float,
+    Field(
+        ge=0.5,
+        le=24,
+        multiple_of=0.5,
+        description="Volunteering events only: hours credited to each checked-in student",
+    ),
+]
+
+
 class EventCreate(BaseModel):
     """A new event. All fields are required; times need a timezone offset."""
 
@@ -26,17 +60,32 @@ class EventCreate(BaseModel):
     location: Location
     start_time: AwareDatetime
     end_time: AwareDatetime
-    capacity: Capacity
+    capacity: Capacity | None = Field(
+        default=None, description="Seat limit; required in person, optional online (unlimited)"
+    )
+    volunteer_hours: VolunteerHours | None = None
+    mode: EventMode = EventMode.IN_PERSON
+    meeting_url: MeetingUrl = Field(
+        default=None, description="Online events: the meeting link (required for them)"
+    )
 
     @model_validator(mode="after")
     def _end_after_start(self) -> Self:
         if self.end_time <= self.start_time:
             raise ValueError("end_time must be after start_time")
+        if self.mode == EventMode.ONLINE and not self.meeting_url:
+            raise ValueError("Online events need a meeting link")
+        if self.mode == EventMode.IN_PERSON:
+            self.meeting_url = None
+            if self.capacity is None:
+                raise ValueError("In-person events need a capacity (seats)")
         return self
 
 
 class EventUpdate(BaseModel):
-    """Edit an event; only provided fields change (the club can't be changed)."""
+    """Edit an event; only provided fields change (the club can't be changed).
+    `capacity: null` makes an online event unlimited.
+    `volunteer_hours: null` makes it a regular (non-volunteering) event again."""
 
     title: Title | None = None
     description: Description | None = None
@@ -44,6 +93,9 @@ class EventUpdate(BaseModel):
     start_time: AwareDatetime | None = None
     end_time: AwareDatetime | None = None
     capacity: Capacity | None = None
+    volunteer_hours: VolunteerHours | None = None
+    mode: EventMode | None = None
+    meeting_url: MeetingUrl = None
 
     @model_validator(mode="after")
     def _end_after_start(self) -> Self:
@@ -68,7 +120,14 @@ class EventOut(ORMModel):
     location: str
     start_time: datetime
     end_time: datetime
-    capacity: int
+    capacity: int | None = Field(description="Seat limit (null: unlimited)")
+    volunteer_hours: float | None = Field(description="Set on volunteering events")
+    mode: EventMode = EventMode.IN_PERSON
+    has_meeting_link: bool = Field(
+        default=False,
+        description="Online events: GET /events/{id}/meeting-link gives the link to "
+        "organisers and registered students",
+    )
     status: EventStatus
     created_by_user_id: int
     published_at: datetime | None
@@ -76,6 +135,19 @@ class EventOut(ORMModel):
     cancellation_reason: str | None
     created_at: datetime
     has_ended: bool
+
+
+class MeetingLinkOut(BaseModel):
+    """The meeting link of an online event."""
+
+    event_id: int
+    meeting_url: str
+
+
+class EventLookup(BaseModel):
+    """Events to look up by id (internal)."""
+
+    event_ids: list[int] = Field(max_length=1000)
 
 
 DEFAULT_BUFFER = timedelta(minutes=30)

@@ -11,6 +11,7 @@ from services.club_service.routes import (
     notifications,
     posts,
     profiles,
+    suggestions,
     users,
 )
 
@@ -25,6 +26,7 @@ ROUTERS = [
     chat.router,
     notifications.router,
     profiles.router,
+    suggestions.router,
     internal.router,
 ]
 

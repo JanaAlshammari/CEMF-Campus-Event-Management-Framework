@@ -235,3 +235,70 @@ def test_booking_decisions_notify_the_requester_and_the_club_leads(
     body["approved"] = True
     r = client.post(url, headers=SERVICE_HEADERS, json=body)
     assert _notifications(client, leader)["items"][0]["kind"] == "booking_approved"
+
+
+# ---------------------------------------------------------------- categories (page tabs)
+
+
+def test_notifications_are_sorted_into_categories(
+    client, make_user, make_club, add_member, session
+):
+    from services.club_service.models import Notification, NotificationKind
+
+    club, leader, member, fan, _ = _setup(make_user, make_club, add_member, session)
+    followed = make_club(name="Chess Club")
+    session.add(ClubFavorite(user_id=member.id, club_id=followed.id))
+    session.commit()
+    _announce(client, leader, club.id, title="Club news")  # clubs (member) / followed (fan)
+    chess_leader = make_user()
+    add_member(chess_leader, followed, ClubRole.PRESIDENT)
+    _announce(client, chess_leader, followed.id, title="Chess night")  # followed (member)
+    for kind in (
+        NotificationKind.BOOKING_APPROVED,
+        NotificationKind.CERTIFICATE_PUBLISHED,
+        NotificationKind.SUGGESTION_UPDATE,
+    ):
+        session.add(Notification(user_id=member.id, kind=kind, title=kind.value, club_id=club.id))
+    session.commit()
+
+    items = _notifications(client, member, limit=20)["items"]
+    by_kind = {(n["kind"], n["title"]): n["category"] for n in items}
+    assert by_kind[("announcement", "Robotics Club: Club news")] == "clubs"
+    assert by_kind[("announcement", "Chess Club: Chess night")] == "followed"
+    assert by_kind[("booking_approved", "booking_approved")] == "bookings"
+    assert by_kind[("certificate_published", "certificate_published")] == "events"
+    assert by_kind[("suggestion_update", "suggestion_update")] == "other"
+    [fan_note] = _notifications(client, fan)["items"]
+    assert fan_note["category"] == "followed"
+
+    followed_only = _notifications(client, member, category="followed")
+    assert [n["title"] for n in followed_only["items"]] == ["Chess Club: Chess night"]
+    assert followed_only["total"] == 1
+    assert _notifications(client, member, category="bookings")["total"] == 1
+    assert (
+        client.get(
+            f"{API}/notifications", headers=auth(member), params={"category": "nope"}
+        ).status_code
+        == 400
+    )
+
+    summary = client.get(f"{API}/notifications/summary", headers=auth(member)).json()
+    assert summary["unread_count"] == 5
+    assert summary["categories"] == {
+        "clubs": {"total": 1, "unread": 1},
+        "followed": {"total": 1, "unread": 1},
+        "events": {"total": 1, "unread": 1},
+        "bookings": {"total": 1, "unread": 1},
+        "other": {"total": 1, "unread": 1},
+    }
+
+    done = client.post(
+        f"{API}/notifications/read-all", headers=auth(member), params={"category": "followed"}
+    )
+    assert done.json() == {"updated": 1}
+    summary = client.get(f"{API}/notifications/summary", headers=auth(member)).json()
+    assert summary["unread_count"] == 4
+    assert summary["categories"]["followed"] == {"total": 1, "unread": 0}
+    assert summary["categories"]["clubs"]["unread"] == 1
+    read = client.post(f"{API}/notifications/{items[0]['id']}/read", headers=auth(member))
+    assert read.json()["category"] == items[0]["category"]

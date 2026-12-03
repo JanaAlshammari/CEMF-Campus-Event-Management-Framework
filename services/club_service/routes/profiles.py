@@ -26,7 +26,9 @@ def my_profile(user: User = Depends(get_active_user), db: Session = Depends(get_
 def update_my_profile(
     data: ProfileUpdate, user: User = Depends(get_active_user), db: Session = Depends(get_db)
 ) -> ProfileOut:
-    """Edit your name, major, college, department, bio and LinkedIn / X links.
+    """Edit your name, major, college, department, bio, LinkedIn / X links and your
+    10-digit National ID (used for volunteering records; `409 national_id_taken` if
+    another account has it).
 
     LinkedIn and X links are checked and stored as https links (`@handle` works for X).
     """
@@ -59,7 +61,7 @@ def get_profile(
     user_id: int, viewer: User = Depends(get_active_user), db: Session = Depends(get_db)
 ) -> ProfileOut:
     """A member's profile: name, major, college, bio, links, photo and clubs (logged-in
-    users; no email or university ID)."""
+    users; no email, and the university ID and National ID only for admins)."""
     return profile_service.get_profile(db, user_id, viewer)
 
 

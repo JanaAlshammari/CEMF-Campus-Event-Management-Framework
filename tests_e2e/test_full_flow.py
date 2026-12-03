@@ -315,31 +315,12 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
     summary = api.call("leader", "GET", "attendance", f"/events/{event['id']}/check-ins/summary")
     assert summary["checked_in"] == 2 and summary["registered"] == 2
 
-    # certificate generated in the background, downloadable by its owner only
-    certificate = None
-    for _ in range(30):
-        certificate = next(
-            (
-                c
-                for c in api.call("alice", "GET", "attendance", "/certificates/me")
-                if c["event_id"] == event["id"]
-            ),
-            None,
-        )
-        if certificate and certificate["status"] == "issued":
-            break
-        time.sleep(0.2)
-    assert certificate and certificate["status"] == "issued"
-    pdf = api.http.get(
-        get_settings().attendance_service_url + certificate["download_url"],
-        headers={"Authorization": f"Bearer {api.tokens['alice']}"},
-    )
-    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
-    other = api.http.get(
-        get_settings().attendance_service_url + certificate["download_url"],
-        headers={"Authorization": f"Bearer {api.tokens['bob']}"},
-    )
-    assert other.status_code == 404
+    # the certificate is created at check-in but stays hidden until it is published
+    assert not [
+        c
+        for c in api.call("alice", "GET", "attendance", "/certificates/me")
+        if c["event_id"] == event["id"]
+    ]
 
     # --- Feedback: only after the event, only attendees, only once -------------------
     api.call(
@@ -405,7 +386,7 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
         for c in api.call("admin", "GET", "feedback", "/reports/feedback/clubs")
     )
 
-    # --- Post-event certificates: finalise attendance and email every attendee -------
+    # --- Post-event certificates: publish (finalise attendance, release, email) ---------
     issued = api.call(
         "leader", "POST", "attendance", f"/certificates/events/{event['id']}/issue", expect=202
     )
@@ -419,6 +400,25 @@ def test_complete_event_lifecycle_across_all_services(api: Api) -> None:
         time.sleep(0.2)
     assert delivered["emailed"] == 2 and delivered["failed"] == 0
     assert delivered["finalized_at"] is not None
+    assert issued["published"] == 2 and delivered["published"] == 2
+
+    # published: now the owner sees and downloads it, nobody else can
+    certificate = next(
+        c
+        for c in api.call("alice", "GET", "attendance", "/certificates/me")
+        if c["event_id"] == event["id"]
+    )
+    assert certificate["status"] == "issued"
+    pdf = api.http.get(
+        get_settings().attendance_service_url + certificate["download_url"],
+        headers={"Authorization": f"Bearer {api.tokens['alice']}"},
+    )
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    other = api.http.get(
+        get_settings().attendance_service_url + certificate["download_url"],
+        headers={"Authorization": f"Bearer {api.tokens['bob']}"},
+    )
+    assert other.status_code == 404
 
     # --- Cancellation cascade on a second event --------------------------------------
     later = datetime.now(timezone.utc) + timedelta(days=3)

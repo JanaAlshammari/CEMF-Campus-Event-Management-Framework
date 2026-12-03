@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from services.club_service.models.enums import GlobalRole
-from services.club_service.schemas.users import FullName
+from services.club_service.schemas.users import FullName, NationalId
 from shared.auth import ClubRole
 
 _X_HANDLE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
@@ -70,6 +70,8 @@ class ProfileUpdate(BaseModel):
     """The student edits their own profile; only provided fields change.
 
     Send `college_id: null` to clear the college and "" to clear a text field or link.
+    `national_id` (10 digits) is used for volunteering records and is only shown to you
+    and to admins.
     """
 
     full_name: FullName | None = None
@@ -81,6 +83,7 @@ class ProfileUpdate(BaseModel):
         default=None, examples=["https://www.linkedin.com/in/sara-alqahtani"]
     )
     x_url: XUrl | None = Field(default=None, examples=["@sara_codes"])
+    national_id: NationalId = Field(default=None, examples=["1098765432"])
 
 
 class ProfileClub(BaseModel):
@@ -103,7 +106,8 @@ class ProfileFavorite(BaseModel):
 
 
 class ProfileOut(BaseModel):
-    """A user's profile. Contact details (email, university ID) appear only on your own."""
+    """A user's profile. Email and favorites appear only on your own; the university ID
+    and National ID on your own and to admins."""
 
     id: int
     full_name: str
@@ -125,6 +129,8 @@ class ProfileOut(BaseModel):
     favorites: list[ProfileFavorite] | None = Field(
         default=None, description="Only on your own profile"
     )
+    university_id: str | None = Field(default=None, description="Your own profile, or admins")
+    national_id: str | None = Field(default=None, description="Your own profile, or admins")
 
 
 # ---------------------------------------------------------------- roster

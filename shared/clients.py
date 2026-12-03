@@ -24,6 +24,27 @@ class UserInfo(BaseModel):
     university_id: str | None
     role: str
     is_active: bool
+    national_id: str | None = None  # admin-only uses (volunteering export, kiosk lookup)
+
+
+class ClubInfo(BaseModel):
+    """A club's name and college (Club service internal lookup)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: int
+    name: str
+    college_id: int | None = None
+    college_name: str = ""
+    college_name_ar: str = ""
+    has_logo: bool = False
+
+
+class ClubEmblem(ClubInfo):
+    """A club's details plus its logo as base64 (for certificates)."""
+
+    logo_base64: str | None = None
+    logo_content_type: str | None = None
 
 
 class ClubGateway:
@@ -40,6 +61,34 @@ class ClubGateway:
         """
         data = self.client.get(f"{API_PREFIX}/clubs/{club_id}/access", token=token)
         return ClubAccessInfo.model_validate(data)
+
+    def list_committees(self, club_id: int, token: str) -> list[dict]:
+        """The club's committees as the user sees them (`id`, `name`,
+        `can_manage_members` when they lead it or manage the club)."""
+        return self.client.get(f"{API_PREFIX}/clubs/{club_id}/committees", token=token)
+
+    def get_member_access(self, club_id: int, user_id: int) -> ClubAccessInfo:
+        """Another user's global and club role for `club_id` (internal call)."""
+        data = self.client.get(
+            f"{API_PREFIX}/internal/clubs/{club_id}/access/{user_id}", internal=True
+        )
+        return ClubAccessInfo.model_validate(data)
+
+    def lookup_clubs(self, club_ids: list[int]) -> dict[int, ClubInfo]:
+        """Names and colleges of many clubs in one internal call (unknown ids skipped)."""
+        if not club_ids:
+            return {}
+        data = self.client.post(
+            f"{API_PREFIX}/internal/clubs/lookup",
+            internal=True,
+            json={"ids": sorted(set(club_ids))},
+        )
+        return {item["id"]: ClubInfo.model_validate(item) for item in data}
+
+    def get_emblem(self, club_id: int) -> ClubEmblem:
+        """A club's name, college and logo (internal call)."""
+        data = self.client.get(f"{API_PREFIX}/internal/clubs/{club_id}/emblem", internal=True)
+        return ClubEmblem.model_validate(data)
 
     def lookup_users(self, user_ids: list[int]) -> dict[int, UserInfo]:
         """Return basic info for many users in one internal call (unknown ids are skipped)."""
@@ -73,6 +122,18 @@ class ClubGateway:
                 "location": location[:200],
                 "published_by_user_id": published_by_user_id,
             },
+        )
+        return int(data["notified"])
+
+    def notify_certificates(self, items: list[dict]) -> int:
+        """Tell students that certificates were published to them (internal call).
+        Each item: {"user_id", "title", "body", "link", "club_id"}."""
+        if not items:
+            return 0
+        data = self.client.post(
+            f"{API_PREFIX}/internal/notifications/certificates",
+            internal=True,
+            json={"items": items},
         )
         return int(data["notified"])
 
@@ -124,7 +185,8 @@ class EventInfo(BaseModel):
     status: str
     start_time: datetime
     end_time: datetime
-    capacity: int
+    capacity: int | None = None  # None: unlimited (e.g. online events)
+    volunteer_hours: float | None = None
 
 
 class EventGateway:
@@ -140,6 +202,17 @@ class EventGateway:
         return EventInfo.model_validate(
             self.client.get(f"{API_PREFIX}/events/{event_id}", token=token)
         )
+
+    def lookup_events(self, event_ids: list[int]) -> dict[int, EventInfo]:
+        """Events by id, any status (internal endpoint; unknown ids are left out)."""
+        if not event_ids:
+            return {}
+        data = self.client.post(
+            f"{API_PREFIX}/internal/events/lookup",
+            internal=True,
+            json={"event_ids": sorted(set(event_ids))},
+        )
+        return {e["id"]: EventInfo.model_validate(e) for e in data}
 
 
 def get_event_gateway() -> EventGateway:

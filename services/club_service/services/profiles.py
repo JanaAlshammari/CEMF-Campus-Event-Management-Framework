@@ -2,8 +2,8 @@
 
 Visibility rules:
 - Any logged-in user can open an active user's profile (name, major, college, bio,
-  links, photo, clubs). Email and university ID appear only on your own profile,
-  and so does your favorites list.
+  links, photo, clubs). Email and the favorites list appear only on your own
+  profile; the university ID and National ID on your own and to admins.
 - Club posts are public to logged-in users: anyone can read a club's feed and a
   user's posts on their profile (posts in inactive clubs are hidden), but only the
   club's accepted members can create posts in it.
@@ -11,6 +11,7 @@ Visibility rules:
 
 from fastapi import UploadFile
 from sqlalchemy import func, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from services.club_service.models import (
@@ -34,6 +35,7 @@ from services.club_service.schemas.profiles import (
     RosterMember,
 )
 from services.club_service.services.access import resolve_club_access
+from services.club_service.services.auth import ensure_national_id_free
 from services.club_service.services.clubs import ensure_college_exists, get_visible_club
 from shared.config import API_PREFIX
 from shared.auth import CLUB_ROLE_ORDER, ORGANISER_ROLES
@@ -120,6 +122,7 @@ def get_profile(db: Session, user_id: int, viewer: User) -> ProfileOut:
         ]
 
     college = user.college_ref
+    private = is_me or _is_admin(viewer)
     return ProfileOut(
         id=user.id,
         full_name=user.full_name,
@@ -139,6 +142,8 @@ def get_profile(db: Session, user_id: int, viewer: User) -> ProfileOut:
         is_me=is_me,
         email=user.email if is_me else None,
         favorites=favorites,
+        university_id=user.university_id if private else None,
+        national_id=user.national_id if private else None,
     )
 
 
@@ -152,8 +157,17 @@ def update_profile(db: Session, user: User, data: ProfileUpdate) -> User:
         if data.college_id is not None:
             ensure_college_exists(db, data.college_id)
         user.college_id = data.college_id
+    if "national_id" in data.model_fields_set and data.national_id != user.national_id:
+        ensure_national_id_free(db, data.national_id, exclude_user_id=user.id)
+        user.national_id = data.national_id
     user.updated_at = utcnow()
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:  # the same National ID saved at the same moment
+        db.rollback()
+        raise ConflictError(
+            "Another account already has this National ID", reason="national_id_taken"
+        ) from exc
     db.refresh(user)
     return user
 

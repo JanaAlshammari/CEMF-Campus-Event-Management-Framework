@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Volunteer reports · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js?v=21"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <a href="/pages/admin.html" class="text-sm font-medium text-brand-600 hover:underline">&larr; Administration</a>
+    <div id="section-tabs" data-section="reports" class="mt-4 mb-8" hidden></div>
+    <h1 class="text-3xl font-semibold tracking-tight">Volunteer reports</h1>
+    <p class="mt-1 max-w-3xl text-slate-600">Volunteer hours from every volunteering event students checked in to, and from internal club and committee activities, ready to submit to the national volunteering platform. National IDs are shown here and in the Excel and CSV exports for administrators only; club officers never see them.</p>
+    <div id="page-alert" role="alert" class="mt-6" hidden></div>
+
+    <form id="filters" class="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3 lg:items-end">
+      <div>
+        <label for="report-semester" class="block text-sm font-medium">Term</label>
+        <select id="report-semester" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+          <option value="">Custom dates</option>
+          <option value="first">First term (الأول)</option>
+          <option value="second">Second term (الثاني)</option>
+        </select>
+      </div>
+      <div>
+        <label for="report-year" class="block text-sm font-medium">Academic year</label>
+        <select id="report-year" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 disabled:opacity-60"></select>
+      </div>
+      <div>
+        <label for="club" class="block text-sm font-medium">Club</label>
+        <select id="club" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+          <option value="">All clubs</option>
+        </select>
+      </div>
+      <div>
+        <label for="from" class="block text-sm font-medium">Events from <span class="font-normal text-slate-500">(optional)</span></label>
+        <input id="from" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+      </div>
+      <div>
+        <label for="to" class="block text-sm font-medium">to <span class="font-normal text-slate-500">(optional)</span></label>
+        <input id="to" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+      </div>
+      <div class="flex gap-2 sm:col-span-2 lg:col-span-1 lg:justify-end">
+        <button id="download-xlsx" type="button" class="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:brightness-110" title="Excel workbook: total hours per student (with National IDs) and every check-in, for the national volunteering platform">Download Excel</button>
+        <button id="download" type="button" class="rounded-lg border border-emerald-600 px-4 py-2 font-medium text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400">CSV</button>
+      </div>
+      <p class="text-xs text-slate-500 sm:col-span-2 lg:col-span-3">The report updates as you change the filters. <span id="term-dates-note">Pick a term and academic year to fill in its dates, or choose your own.</span> Downloads are named after the term (or the dates) and the club, e.g. <span id="file-name" class="font-medium text-slate-700" dir="auto">Volunteer hours - All clubs.xlsx</span>. A single event can also be exported from its page (<em>Export volunteers</em>).</p>
+    </form>
+
+    <!-- End-of-term volunteering certificates -->
+    <section id="term-panel" class="mt-6 rounded-2xl border border-emerald-200 bg-surface p-5 shadow-sm" aria-labelledby="term-title">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="max-w-3xl">
+          <h2 id="term-title" class="font-semibold">End-of-term volunteering certificates</h2>
+          <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+            <li><strong>Prepare</strong> once the term has ended: it uses the term's dates above (all clubs) and creates <strong>drafts</strong> with each volunteer's total hours.</li>
+            <li><strong>Review &amp; publish:</strong> each club's president or vice president (Manage club &rarr; Certificates), or you with <em>Publish all drafts</em>.</li>
+            <li><strong>Students</strong> get them by email once published, and find them on their profile.</li>
+            <li><strong>One certificate per college</strong>, in the college's name with the logos of the clubs they volunteered for.</li>
+            <li><strong>Prepare again</strong> any time to refresh the hours; certificate IDs stay the same.</li>
+          </ol>
+        </div>
+      </div>
+      <form id="term-form" class="mt-4 flex flex-wrap items-end gap-3">
+        <div class="w-full sm:w-60">
+          <label for="term-semester" class="block text-sm font-medium">Term</label>
+          <select id="term-semester" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+            <option value="first">First term (الأول)</option>
+            <option value="second">Second term (الثاني)</option>
+          </select>
+        </div>
+        <div class="w-full sm:w-60">
+          <label for="term-year" class="block text-sm font-medium">Academic year</label>
+          <select id="term-year" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+        </div>
+        <button class="whitespace-nowrap rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:brightness-110">Prepare certificates</button>
+        <p class="w-full text-sm text-slate-600">Printed on the certificates as <strong id="term-preview" dir="rtl" class="text-slate-900"></strong></p>
+      </form>
+      <div id="term-alert" role="alert" class="mt-3" hidden></div>
+      <div id="term-issued" class="mt-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold">Prepared for this term</h3>
+          <button id="term-publish-all" type="button" class="rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-400" disabled>Publish all drafts</button>
+        </div>
+        <div class="mt-2 overflow-x-auto rounded-xl border border-slate-200">
+          <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-left text-slate-500">
+              <tr>
+                <th scope="col" class="px-4 py-2 font-medium">Student</th>
+                <th scope="col" class="px-4 py-2 font-medium">College</th>
+                <th scope="col" class="px-4 py-2 font-medium">Clubs</th>
+                <th scope="col" class="px-4 py-2 text-right font-medium">Hours</th>
+                <th scope="col" class="px-4 py-2 font-medium">Certificate</th>
+                <th scope="col" class="px-4 py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody id="term-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div id="report" class="hidden">
+      <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-2xl border border-emerald-200 bg-surface p-5 shadow-sm">
+          <p class="text-sm text-slate-500">Volunteer hours</p>
+          <p id="total-hours" class="mt-1 text-4xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">0</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
+          <p class="text-sm text-slate-500">Volunteers</p>
+          <p id="student-count" class="mt-1 text-4xl font-semibold tabular-nums">0</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
+          <p class="text-sm text-slate-500" title="Volunteering events and credited club / committee activities">Events &amp; activities</p>
+          <p id="event-count" class="mt-1 text-4xl font-semibold tabular-nums">0</p>
+        </div>
+        <div id="missing-card" class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
+          <p class="text-sm text-slate-500">Missing National ID</p>
+          <p id="missing" class="mt-1 text-4xl font-semibold tabular-nums">0</p>
+          <p id="missing-note" class="mt-1 text-xs text-slate-500"></p>
+        </div>
+      </div>
+
+      <div role="tablist" aria-label="Report" class="mt-8 flex gap-1 border-b border-slate-200">
+        <button type="button" role="tab" id="tab-students" data-tab="students" aria-controls="panel-students" aria-selected="true"
+                class="-mb-px border-b-2 px-3 py-2 text-sm font-medium">Hours per student <span id="students-count" class="text-slate-500"></span></button>
+        <button type="button" role="tab" id="tab-records" data-tab="records" aria-controls="panel-records" aria-selected="false"
+                class="-mb-px border-b-2 px-3 py-2 text-sm font-medium">Check-ins at volunteering events <span id="records-count" class="text-slate-500"></span></button>
+      </div>
+
+      <section id="panel-students" role="tabpanel" aria-labelledby="tab-students" class="mt-3">
+        <div class="max-h-[32rem] overflow-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
+          <table class="min-w-full text-sm">
+            <thead class="sticky top-0 z-10 bg-slate-50 text-left text-slate-500 shadow-[0_1px_0_rgb(226_232_240)]">
+              <tr>
+                <th scope="col" class="px-3 py-2 font-medium">Student</th>
+                <th scope="col" class="px-3 py-2 font-medium">National ID</th>
+                <th scope="col" class="px-3 py-2 font-medium">University ID</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium" title="Volunteering events and credited club activities">Events / activities</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Hours</th>
+              </tr>
+            </thead>
+            <tbody id="student-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="panel-records" role="tabpanel" aria-labelledby="tab-records" class="mt-3" hidden>
+        <p class="mb-2 text-xs text-slate-500">One row per student per volunteering event, plus hours credited for internal club and committee activities, as in the exports.</p>
+        <div class="max-h-[32rem] overflow-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
+          <table class="min-w-full text-sm">
+            <thead class="sticky top-0 z-10 bg-slate-50 text-left text-slate-500 shadow-[0_1px_0_rgb(226_232_240)]">
+              <tr>
+                <th scope="col" class="px-3 py-2 font-medium">Date</th>
+                <th scope="col" class="px-3 py-2 font-medium">Event / club activity</th>
+                <th scope="col" class="px-3 py-2 font-medium">Club</th>
+                <th scope="col" class="px-3 py-2 font-medium">Student</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Hours</th>
+              </tr>
+            </thead>
+            <tbody id="record-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const alertBox = document.getElementById("page-alert");
+      const params = new URLSearchParams(location.search);
+      const $ = (id) => document.getElementById(id);
+      const num = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 1 });
+
+      // The filters as query parameters (whole days in the admin's time zone; "to" includes that day).
+      function query() {
+        const q = new URLSearchParams();
+        const club = $("club").value;
+        const from = $("from").value;
+        const to = $("to").value;
+        if (club) q.set("club_id", club);
+        const term = selectedTerm();
+        if (term) {  // a picked term: exactly its period, as its certificates were prepared
+          q.set("start_time", term.start_time);
+          q.set("end_time", term.end_time);
+          return q;
+        }
+        if (from) q.set("start_time", new Date(`${from}T00:00`).toISOString());
+        if (to) {
+          const end = new Date(`${to}T00:00`);
+          end.setDate(end.getDate() + 1);
+          q.set("end_time", end.toISOString());
+        }
+        return q;
+      }
+
+      function validRange() {
+        if ($("from").value && $("to").value && $("to").value < $("from").value) {
+          showAlert(alertBox, "The end date must be on or after the start date.");
+          return false;
+        }
+        return true;
+      }
+
+      // Keep the filters in the URL so a report can be bookmarked or shared with other admins.
+      function remember() {
+        const keep = new URLSearchParams();
+        if ($("report-semester").value) {
+          keep.set("term", $("report-semester").value);
+          keep.set("year", $("report-year").value);
+        }
+        for (const id of ["club", "from", "to"]) if ($(id).value) keep.set(id, $(id).value);
+        history.replaceState(null, "", keep.toString() ? `?${keep}` : location.pathname);
+      }
+
+      let loadSeq = 0;
+      async function load() {
+        if (!validRange()) return;
+        alertBox.hidden = true;
+        remember();
+        updateFileName();
+        const seq = ++loadSeq;
+        try {
+          const r = await api.get("attendance", `/volunteering/report?${query()}`);
+          if (seq !== loadSeq) return;  // a newer filter change is loading
+          $("report").classList.remove("hidden");
+          $("total-hours").textContent = num(r.total_hours);
+          $("student-count").textContent = r.student_count;
+          $("event-count").textContent = r.event_count;
+          $("missing").textContent = r.missing_national_id;
+          $("missing-card").className = `rounded-2xl border p-5 shadow-sm ${r.missing_national_id ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-surface"}`;
+          $("missing-note").textContent = r.missing_national_id
+            ? "Ask these students to add their National ID to their profile (or add it on the Users page) before submitting."
+            : "Every volunteer has a National ID on file.";
+          $("student-rows").innerHTML = r.students.length
+            ? r.students.map((s) => `
+                <tr>
+                  <td class="px-3 py-2"><a href="${profileHref(s.user_id)}" class="font-medium hover:underline">${escapeHtml(s.student_name)}</a>
+                    <div class="text-xs text-slate-500">${escapeHtml(s.email)}</div></td>
+                  <td class="px-3 py-2 tabular-nums">${s.national_id ? escapeHtml(s.national_id) : '<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Missing</span>'}</td>
+                  <td class="px-3 py-2 tabular-nums">${escapeHtml(s.university_id ?? "\u2014")}</td>
+                  <td class="px-3 py-2 text-right tabular-nums">${s.events}</td>
+                  <td class="px-3 py-2 text-right font-semibold tabular-nums">${num(s.hours)}</td>
+                </tr>`).join("")
+            : `<tr><td colspan="5" class="px-3 py-6 text-slate-500">No volunteer hours for these filters.</td></tr>`;
+          $("record-rows").innerHTML = r.records.length
+            ? r.records.map((x) => `
+                <tr>
+                  <td class="whitespace-nowrap px-3 py-2 text-slate-600">${new Date(x.event_start).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</td>
+                  <td class="px-3 py-2" dir="auto">${x.source === "activity"
+                    ? `${escapeHtml(x.event_title)} <span class="ml-1 whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">Club activity</span>`
+                    : `<a href="/pages/event.html?id=${x.event_id}" class="text-brand-700 hover:underline">${escapeHtml(x.event_title)}</a>`}</td>
+                  <td class="px-3 py-2" dir="auto">${escapeHtml(x.club_name)}</td>
+                  <td class="px-3 py-2">${escapeHtml(x.student_name)}</td>
+                  <td class="px-3 py-2 text-right tabular-nums">${num(x.hours)}</td>
+                </tr>`).join("")
+            : `<tr><td colspan="5" class="px-3 py-6 text-slate-500">Nothing to show.</td></tr>`;
+          $("students-count").textContent = `(${r.students.length})`;
+          $("records-count").textContent = `(${r.records.length})`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      // Filters apply as soon as they change (no separate button).
+      let applyTimer;
+      function apply() {
+        clearTimeout(applyTimer);
+        applyTimer = setTimeout(() => { load(); loadIssued(); }, 250);
+      }
+      $("filters").addEventListener("submit", (e) => { e.preventDefault(); apply(); });
+      $("club").addEventListener("change", apply);
+      for (const id of ["from", "to"]) {
+        $(id).addEventListener("change", () => { syncTerm(); showDatesNote(); apply(); });
+      }
+
+      // ---------------------------------------------------------- term name (term + academic year)
+      // Printed as e.g. "<first term> 2026-2027"; the server builds the same label.
+      const SEMESTER_NAMES = {
+        first: "\u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u062f\u0631\u0627\u0633\u064a \u0627\u0644\u0623\u0648\u0644",
+        second: "\u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u062f\u0631\u0627\u0633\u064a \u0627\u0644\u062b\u0627\u0646\u064a",
+      };
+      let termNameTouched = false;  // the admin chose the term / year by hand
+
+      // Both "Academic year" lists (report filters and certificates) offer the same years.
+      function addYearOption(start) {
+        const value = `${start}-${start + 1}`;
+        for (const select of [$("report-year"), $("term-year")]) {
+          if ([...select.options].some((o) => o.value === value)) continue;
+          const option = new Option(`${value} (${String(start).slice(2)}-${String(start + 1).slice(2)})`, value);
+          const later = [...select.options].find((o) => Number(o.value.slice(0, 4)) < start);
+          select.insertBefore(option, later ?? null);
+        }
+        return value;
+      }
+      (() => {  // this academic year, the next one and the four before it, newest first
+        const now = new Date();
+        const current = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+        for (let start = current + 1; start >= current - 4; start--) addYearOption(start);
+        $("report-year").value = $("term-year").value = `${current}-${current + 1}`;
+      })();
+
+      const labelFor = (semester, year) => `${SEMESTER_NAMES[semester]} ${year}`;
+      const termName = () => labelFor($("term-semester").value, $("term-year").value);
+      // The report's term name ("" with Custom dates).
+      const reportLabel = () => ($("report-semester").value ? labelFor($("report-semester").value, $("report-year").value) : "");
+
+      // "<first/second term> 2026-2027" -> { semester, year } (null for other names).
+      function parseLabel(label) {
+        const match = /(\u0627\u0644\u0623\u0648\u0644|\u0627\u0644\u062b\u0627\u0646\u064a)\s*(\d{4})\s*-\s*(\d{4})/.exec(label || "");
+        if (!match) return null;
+        return { semester: match[1] === "\u0627\u0644\u0623\u0648\u0644" ? "first" : "second", year: addYearOption(Number(match[2])) };
+      }
+      function showTermName() { $("term-preview").textContent = ltrYears(termName()); }
+
+      // Select the term and year a saved label was printed with (e.g. a prepared term).
+      function setTermName(label) {
+        const parsed = parseLabel(label);
+        if (!parsed) return guessTermName();
+        $("term-semester").value = parsed.semester;
+        $("term-year").value = parsed.year;
+        termNameTouched = false;
+        showTermName();
+      }
+
+      // Suggest the term from the dates: a term starting August-December is the first term
+      // of that academic year; one starting January-July is the second term.
+      function guessTermName() {
+        const day = $("from").value || $("to").value;
+        if (day && !termNameTouched) {
+          const [year, month] = day.split("-").map(Number);
+          const first = month >= 8;
+          $("term-semester").value = first ? "first" : "second";
+          $("term-year").value = addYearOption(first ? year : year - 1);
+        }
+        showTermName();
+      }
+
+      for (const id of ["term-semester", "term-year"]) {
+        $(id).addEventListener("change", () => { termNameTouched = true; showTermName(); });
+      }
+      showTermName();
+
+      // ---------------------------------------------------------- report term (term + academic year)
+      // Picking a term fills in its dates: those its certificates were prepared with, or else
+      // the usual period (first term August-December, second term January-July). The dates
+      // can still be adjusted; dates matching a prepared term select that term.
+      let terms = [];  // prepared terms, newest first
+      const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const termDays = (t) => ({ from: isoDay(new Date(t.start_time)), to: isoDay(new Date(new Date(t.end_time).getTime() - 1)) });
+      const sameDays = (d) => d.from === $("from").value && d.to === $("to").value;
+      const preparedTerm = () => terms.find((t) => t.term_label === reportLabel()) ?? null;
+      // The prepared term the report shows exactly (its dates unchanged), if any.
+      function selectedTerm() {
+        const term = preparedTerm();
+        return term && sameDays(termDays(term)) ? term : null;
+      }
+
+      function usualDays(semester, year) {
+        const start = Number(year.slice(0, 4));
+        return semester === "first"
+          ? { from: `${start}-08-01`, to: `${start}-12-31` }
+          : { from: `${start + 1}-01-01`, to: `${start + 1}-07-31` };
+      }
+
+      function showDatesNote() {
+        $("report-year").disabled = !$("report-semester").value;
+        $("term-dates-note").textContent = !$("report-semester").value
+          ? "Pick a term and academic year to fill in its dates, or choose your own."
+          : selectedTerm()
+            ? "Using the dates this term's certificates were prepared with."
+            : "Dates filled in from the usual term period; adjust them if needed.";
+      }
+
+      function pickReportTerm() {
+        const semester = $("report-semester").value;
+        if (semester) {
+          const term = preparedTerm();
+          const d = term ? termDays(term) : usualDays(semester, $("report-year").value);
+          $("from").value = d.from;
+          $("to").value = d.to;
+          setTermName(reportLabel());  // the certificates below use the same term
+        } else {
+          guessTermName();
+        }
+        showDatesNote();
+      }
+
+      // Dates typed by hand: select the prepared term they belong to, if any.
+      function syncTerm() {
+        const term = terms.find((t) => sameDays(termDays(t)));
+        const parsed = term && parseLabel(term.term_label);
+        if (parsed) {
+          $("report-semester").value = parsed.semester;
+          $("report-year").value = parsed.year;
+        }
+        if (reportLabel()) setTermName(reportLabel());
+        else guessTermName();
+      }
+
+      async function loadTerms() {
+        try {
+          terms = await api.get("attendance", "/volunteering/terms");
+        } catch { terms = []; }
+        syncTerm();
+        showDatesNote();
+      }
+
+      for (const id of ["report-semester", "report-year"]) {
+        $(id).addEventListener("change", () => { pickReportTerm(); apply(); });
+      }
+
+      // ---------------------------------------------------------- download names
+      // "Volunteer hours - <term name, or first to last day> - <club, or All clubs>"
+      function exportName() {
+        const parts = ["Volunteer hours"];
+        if (reportLabel()) parts.push(reportLabel());
+        else if ($("from").value || $("to").value) parts.push(`${$("from").value || "start"} to ${$("to").value || "now"}`);
+        parts.push($("club").value ? $("club").selectedOptions[0].textContent : "All clubs");
+        const name = parts.map((p) => p.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim()).filter(Boolean).join(" - ");
+        return name.replace(/\s+/g, " ").slice(0, 150).replace(/^[ .]+|[ .]+$/g, "") || "volunteers";
+      }
+
+      function updateFileName() {
+        $("file-name").textContent = ltrYears(`${exportName()}.xlsx`);
+      }
+
+      function exportQuery(format) {
+        const q = query();
+        if (format !== "csv") q.set("format", format);
+        if ($("report-semester").value) {  // the server names the file the same way
+          q.set("semester", $("report-semester").value);
+          q.set("academic_year", $("report-year").value);
+        }
+        return q;
+      }
+
+      // ---------------------------------------------------------- sub-tabs
+      function showTab(name) {
+        for (const btn of document.querySelectorAll("[data-tab]")) {
+          const on = btn.dataset.tab === name;
+          btn.setAttribute("aria-selected", String(on));
+          btn.className = `-mb-px border-b-2 px-3 py-2 text-sm font-medium ${on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"}`;
+          $(`panel-${btn.dataset.tab}`).hidden = !on;
+        }
+      }
+      for (const btn of document.querySelectorAll("[data-tab]")) {
+        btn.addEventListener("click", () => showTab(btn.dataset.tab));
+      }
+      showTab("students");
+
+      // ---------------------------------------------------------- end-of-term certificates
+      function termRange() {
+        const q = query();
+        return q.get("start_time") && q.get("end_time") ? { start: q.get("start_time"), end: q.get("end_time") } : null;
+      }
+
+      async function loadIssued() {
+        const range = termRange();
+        $("term-issued").classList.toggle("hidden", !range);
+        if (!range) return;
+        try {
+          const rows = await api.get("attendance", `/volunteering/term-certificates?${new URLSearchParams({ start_time: range.start, end_time: range.end })}`);
+          renderIssued(rows);
+        } catch (err) {
+          showAlert($("term-alert"), err.message);
+        }
+      }
+
+      let termDrafts = [];
+      $("term-publish-all").addEventListener("click", async () => {
+        const termAlert = $("term-alert");
+        if (!termDrafts.length || !confirm(`Publish ${termDrafts.length} draft certificate${termDrafts.length === 1 ? "" : "s"}? The students will see them and get them by email.`)) return;
+        try {
+          const r = await api.post("attendance", "/certificates/term/publish", { certificate_uids: termDrafts });
+          showAlert(termAlert, `Published ${r.published} certificate${r.published === 1 ? "" : "s"}. The students are being emailed and notified.`, "success");
+          loadIssued();
+        } catch (err) {
+          showAlert(termAlert, err.message);
+        }
+      });
+
+      function renderIssued(rows) {
+        $("term-issued").classList.remove("hidden");
+        if (rows.length) setTermName(rows[0].term_label);
+        $("term-rows").innerHTML = rows.length
+          ? rows.map((c) => `
+              <tr>
+                <td class="px-4 py-2"><a href="${profileHref(c.user_id)}" class="font-medium hover:underline">${escapeHtml(c.student_name)}</a></td>
+                <td class="px-4 py-2" dir="auto">${escapeHtml(c.college_name_ar || c.college_name || "\u2014")}</td>
+                <td class="px-4 py-2" dir="auto">${escapeHtml(c.clubs.map((k) => k.name).join(", "))}</td>
+                <td class="px-4 py-2 text-right font-semibold tabular-nums">${num(c.volunteer_hours)}</td>
+                <td class="px-4 py-2 font-mono text-xs">${escapeHtml(c.certificate_uid)}</td>
+                <td class="px-4 py-2">${c.is_published ? statusBadge("published", "Published") : statusBadge("draft", "Draft")}</td>
+              </tr>`).join("")
+          : `<tr><td colspan="6" class="px-4 py-4 text-slate-500">None prepared for these dates yet.</td></tr>`;
+        termDrafts = rows.filter((c) => !c.is_published).map((c) => c.certificate_uid);
+        $("term-publish-all").disabled = !termDrafts.length;
+      }
+
+      $("term-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const termAlert = $("term-alert");
+        termAlert.hidden = true;
+        if (!validRange()) return;
+        const range = termRange();
+        if (!range) return showAlert(termAlert, "Choose the term's first and last day in Events from / to above.");
+        if (new Date(range.end) > new Date()) {
+          return showAlert(termAlert, "This term hasn't ended yet. End-of-term certificates can be issued from the day after its last day.");
+        }
+        const label = termName();
+        if (!$("term-year").value) return showAlert(termAlert, "Choose the academic year.");
+        if ($("club").value) {
+          showAlert(termAlert, "Certificates cover all clubs; the club filter is ignored.", "success");
+        }
+        if (!confirm(`Prepare end-of-term certificates for "${label}" (${$("from").value} to ${$("to").value})? They stay drafts until published.`)) return;
+        try {
+          const r = await api.post("attendance", "/volunteering/term-certificates", {
+            semester: $("term-semester").value, academic_year: $("term-year").value,
+            start_time: range.start, end_time: range.end,
+          });
+          showAlert(termAlert, `${r.created} new and ${r.updated} refreshed certificate${r.created + r.updated === 1 ? "" : "s"} for ${r.students} student${r.students === 1 ? "" : "s"}, waiting to be published by the clubs' presidents (or here).`, "success");
+          renderIssued(r.certificates);
+          await loadTerms();
+          updateFileName();
+          setTimeout(loadIssued, 3000);  // statuses once the PDFs are rendered
+        } catch (err) {
+          showAlert(termAlert, err.message);
+        }
+      });
+
+      $("download-xlsx").addEventListener("click", async () => {
+        if (!validRange()) return;
+        try {
+          await api.download("attendance", `/volunteering/export?${exportQuery("xlsx")}`, `${exportName()}.xlsx`);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      $("download").addEventListener("click", async () => {
+        if (!validRange()) return;
+        try {
+          await api.download("attendance", `/volunteering/export?${exportQuery("csv")}`, `${exportName()}.csv`);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      (async () => {
+        if (!cemfAuth.isAdmin()) {
+          $("filters").classList.add("hidden");
+          return showAlert(alertBox, "This page is only available to system administrators.");
+        }
+        try {
+          const clubs = await api.get("club", "/clubs?include_inactive=true&limit=100");
+          $("club").insertAdjacentHTML("beforeend",
+            clubs.items.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join(""));
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        for (const id of ["club", "from", "to"]) if (params.get(id)) $(id).value = params.get(id);
+        if (["first", "second"].includes(params.get("term"))) {
+          $("report-semester").value = params.get("term");
+          const year = /^(\d{4})-\d{4}$/.exec(params.get("year") || "");
+          if (year) $("report-year").value = addYearOption(Number(year[1]));
+        }
+        await loadTerms();
+        if ($("report-semester").value && !$("from").value && !$("to").value) pickReportTerm();
+        load();
+        loadIssued();
+      })();
+    }
+  </script>
+</body>
+</html>

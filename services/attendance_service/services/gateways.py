@@ -5,7 +5,7 @@
 * Registration & Ticketing: validate a ticket and mark it checked in; seat counts.
 """
 
-from services.attendance_service.schemas.attendance import TicketCheck
+from services.attendance_service.schemas.attendance import Registrant, TicketCheck
 from shared.clients import ClubGateway, EventGateway, get_club_gateway, get_event_gateway
 from shared.config import API_PREFIX, get_settings
 from shared.service_client import ServiceClient
@@ -28,6 +28,13 @@ class RegistrationGateway:
             json={"ticket_code": ticket_code, "event_id": event_id},
         )
         return TicketCheck.model_validate(data)
+
+    def registrants(self, event_id: int) -> list[Registrant]:
+        """Confirmed registrations of the event with their ticket codes (internal)."""
+        data = self.client.get(
+            f"{API_PREFIX}/internal/events/{event_id}/registrants", internal=True
+        )
+        return [Registrant.model_validate(r) for r in data]
 
     def registered_count(self, event_id: int, token: str) -> int:
         """Number of confirmed registrations for the event."""

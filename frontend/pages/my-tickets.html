@@ -9,17 +9,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
-  <main id="main" tabindex="-1" class="mx-auto max-w-4xl px-4 py-10">
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <div id="section-tabs" data-section="events" class="mb-8" hidden></div>
+    <div class="max-w-4xl">
     <h1 class="text-3xl font-semibold tracking-tight">My tickets</h1>
     <p class="mt-1 text-slate-600">Show the QR code at the entrance, or read out the ticket code.</p>
     <div id="page-alert" role="alert" class="mt-6" hidden></div>
+
+    <section id="duty" class="mt-8 hidden rounded-2xl border border-brand-200 bg-brand-50 p-5" aria-labelledby="duty-title">
+      <h2 id="duty-title" class="font-semibold text-brand-800">Helping with check-in</h2>
+      <p class="text-sm text-slate-700">You're on the check-in team for these events. Open the check-in tool on your phone at the entrance.</p>
+      <ul id="duty-list" class="mt-3 space-y-2"></ul>
+    </section>
 
     <section class="mt-8">
       <h2 class="font-semibold">Upcoming</h2>
@@ -31,9 +39,10 @@
     </section>
     <section class="mt-10">
       <h2 class="font-semibold">My certificates</h2>
-      <p class="mt-1 text-sm text-slate-500">Issued automatically when you check in on time.</p>
+      <p class="mt-1 text-sm text-slate-500">Released by the organisers after the event if you checked in on time. All your certificates, including end-of-term volunteering certificates, are also on <a href="/pages/profile.html#certificates" class="font-medium text-brand-600 hover:underline">your profile</a>.</p>
       <div id="certificates" class="mt-3 space-y-3"></div>
     </section>
+    </div>
   </main>
 
   <!-- Ticket viewer -->
@@ -49,9 +58,9 @@
     </div>
   </dialog>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const alertBox = document.getElementById("page-alert");
@@ -190,6 +199,19 @@
         }
       });
       document.getElementById("close-ticket").addEventListener("click", () => dialog.close());
+
+      // Events where this student is on the check-in team.
+      api.get("attendance", "/check-in/assignments/me").then((events) => {
+        if (!events.length) return;
+        document.getElementById("duty-list").innerHTML = events.map((e) => `
+          <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface p-3">
+            <span class="min-w-0"><a href="/pages/event.html?id=${e.event_id}" class="block truncate font-medium hover:underline">${escapeHtml(e.title)}</a>
+            <span class="block text-xs text-slate-500">${escapeHtml(formatRange(e.start_time, e.end_time))} \u00b7 ${escapeHtml(e.location)}</span></span>
+            <span class="flex items-center gap-2">${e.is_open ? statusBadge("published", "Check-in open") : ""}
+            <a href="/pages/check-in.html?event_id=${e.event_id}" class="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-on-brand hover:bg-brand-700">Run check-in</a></span>
+          </li>`).join("");
+        document.getElementById("duty").classList.remove("hidden");
+      }).catch(() => {});
 
       loadCertificates();
       load().then(() => {

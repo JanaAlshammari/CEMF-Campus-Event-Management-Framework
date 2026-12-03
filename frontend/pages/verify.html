@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>التحقق من شهادة · Verify a certificate · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js?v=21"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" dir="ltr" class="border-b border-slate-200 bg-surface"></header>
+
+  <!-- Public page: anyone holding a certificate ID (printed on the PDF, also in its QR code) can check it. -->
+  <main id="main" tabindex="-1" class="mx-auto max-w-2xl px-4 py-10">
+    <h1 class="text-3xl font-semibold tracking-tight">التحقق من شهادة</h1>
+    <p class="mt-1 text-slate-600">أدخل رقم الشهادة المطبوع أسفلها للتأكد من صحتها. <span lang="en" dir="ltr" class="text-slate-500">Verify a CEMF certificate.</span></p>
+
+    <form id="verify-form" class="mt-6 flex flex-col gap-2 sm:flex-row" role="search">
+      <label for="code" class="sr-only">رقم الشهادة</label>
+      <input id="code" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" required placeholder="CEMF-2026-XXXX-XXXX"
+             class="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-center font-mono uppercase sm:flex-1" />
+      <button class="rounded-lg bg-brand-600 px-5 py-2 font-medium text-on-brand hover:bg-brand-700">تحقق</button>
+    </form>
+
+    <div id="result" class="mt-6" aria-live="polite"></div>
+  </main>
+
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script src="/js/certificates.js?v=21"></script>
+  <script>
+    const result = document.getElementById("result");
+    const input = document.getElementById("code");
+
+    function row(label, value) {
+      return value ? `<div class="flex flex-wrap gap-x-3 py-2"><dt class="w-32 shrink-0 text-slate-500">${label}</dt><dd class="font-medium" dir="auto">${value}</dd></div>` : "";
+    }
+
+    async function verify(code) {
+      code = code.trim().toUpperCase();
+      if (!code) return;
+      history.replaceState(null, "", `?code=${encodeURIComponent(code)}`);
+      result.innerHTML = `<p class="text-slate-500">جارٍ التحقق…</p>`;
+      try {
+        const c = await api.get("attendance", `/certificates/verify/${encodeURIComponent(code)}`, { auth: false });
+        const term = c.kind === "term";
+        const college = c.college_name_ar || c.college_name;
+        result.innerHTML = `
+          <section class="rounded-2xl border-2 border-green-500 bg-surface p-6 shadow-sm">
+            <p class="text-lg font-semibold text-green-700">&#10003; شهادة صحيحة <span lang="en" dir="ltr" class="text-sm font-normal text-slate-500">Valid certificate</span></p>
+            <dl class="mt-4 divide-y divide-slate-100 text-sm">
+              ${row("نوع الشهادة", term ? "شهادة العمل التطوعي لنهاية الفصل" : "شهادة حضور")}
+              ${row("اسم الطالب", escapeHtml(c.student_name))}
+              ${row(term ? "الفصل الدراسي" : "الفعالية", escapeHtml(c.title))}
+              ${row(term ? "الأندية" : "النادي", escapeHtml(c.club_names.join("، ")))}
+              ${row("الجهة", escapeHtml(college))}
+              ${term ? row("الساعات التطوعية", `${c.volunteer_hours} ساعة`) : row("التاريخ", c.event_date ? cemfCertificates.arabicDate(c.event_date) : "")}
+              ${row("تاريخ الإصدار", c.issued_at ? cemfCertificates.arabicDate(c.issued_at) : "")}
+              ${row("رقم الشهادة", `<span dir="ltr" class="font-mono">${escapeHtml(c.certificate_uid)}</span>`)}
+            </dl>
+          </section>`;
+      } catch (err) {
+        result.innerHTML = err.status === 404
+          ? `<section class="rounded-2xl border-2 border-red-400 bg-surface p-6 shadow-sm">
+               <p class="text-lg font-semibold text-red-700">&#10005; لا توجد شهادة بهذا الرقم</p>
+               <p class="mt-1 text-sm text-slate-600">تأكد من كتابة الرقم كما هو مطبوع على الشهادة.</p>
+             </section>`
+          : `<p class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    document.getElementById("verify-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      verify(input.value);
+    });
+    const preset = new URLSearchParams(location.search).get("code");
+    if (preset) {
+      input.value = preset;
+      verify(preset);
+    }
+  </script>
+</body>
+</html>

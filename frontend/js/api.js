@@ -53,8 +53,8 @@ const api = (() => {
     return data;
   }
 
-  // Fetch a protected file with the user's token and save it (e.g. a certificate PDF).
-  async function download(service, path, filename) {
+  // Fetch a protected file with the user's token (e.g. a certificate PDF) as a Blob.
+  async function blob(service, path) {
     const token = window.cemfAuth.getToken();
     let response;
     try {
@@ -66,7 +66,12 @@ const api = (() => {
       const data = await response.json().catch(() => null);
       throw new ApiError(response.status, data?.detail ?? `Download failed (${response.status})`);
     }
-    const blobUrl = URL.createObjectURL(await response.blob());
+    return response.blob();
+  }
+
+  // Fetch a protected file and save it.
+  async function download(service, path, filename) {
+    const blobUrl = URL.createObjectURL(await blob(service, path));
     const link = Object.assign(document.createElement("a"), { href: blobUrl, download: filename });
     document.body.appendChild(link);
     link.click();
@@ -84,6 +89,7 @@ const api = (() => {
     upload: (service, path, formData, opts) =>
       request(service, path, { ...opts, method: "PUT", form: formData }),
     download,
+    blob,
   };
 })();
 

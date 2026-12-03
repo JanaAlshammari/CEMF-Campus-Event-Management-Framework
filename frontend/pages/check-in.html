@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -67,13 +67,50 @@
           <h2 class="font-semibold">Recent check-ins</h2>
           <ul id="recent" class="mt-3 divide-y divide-slate-100 text-sm"></ul>
         </div>
+
+        <!-- Self check-in kiosk -->
+        <section id="kiosk-card" class="hidden rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="kiosk-title">
+          <h2 id="kiosk-title" class="font-semibold">Entrance kiosk</h2>
+          <p class="mt-1 text-sm text-slate-600">Turn a tablet or laptop at the entrance into a self check-in screen: attendees type their email, student ID or National ID, or find their name. Volunteer hours are credited automatically.</p>
+          <form id="kiosk-form" class="mt-3 space-y-2">
+            <label for="kiosk-label" class="block text-xs font-medium text-slate-600">Device name <span class="font-normal">(optional)</span></label>
+            <input id="kiosk-label" maxlength="60" placeholder="e.g. Main door tablet" class="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <button class="w-full rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Start kiosk on this device</button>
+            <p class="text-xs text-slate-500">You'll be signed out on this device so the kiosk shows no club or admin controls.</p>
+          </form>
+          <h3 class="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Active kiosks</h3>
+          <ul id="kiosk-list" class="mt-2 divide-y divide-slate-100 text-sm"></ul>
+        </section>
+
+        <!-- Check-in team (organisers manage it) -->
+        <section id="team-card" class="hidden rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="team-title">
+          <h2 id="team-title" class="font-semibold">Check-in team</h2>
+          <p class="mt-1 text-sm text-slate-600">Club members on the team can open this page on their own phones and check people in at the same time.</p>
+          <ul id="team-list" class="mt-3 divide-y divide-slate-100 text-sm"></ul>
+          <div id="team-manage" class="hidden mt-3 space-y-3 border-t border-slate-200 pt-3">
+            <div>
+              <label for="team-committee" class="block text-xs font-medium text-slate-600">Add a whole committee</label>
+              <div class="mt-1 flex gap-2">
+                <select id="team-committee" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-surface px-2 py-1.5 text-sm"></select>
+                <button id="team-add-committee" type="button" class="rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">Add</button>
+              </div>
+            </div>
+            <div>
+              <label for="team-member" class="block text-xs font-medium text-slate-600">Add a club member</label>
+              <div class="mt-1 flex gap-2">
+                <select id="team-member" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-surface px-2 py-1.5 text-sm"></select>
+                <button id="team-add-member" type="button" class="rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">Add</button>
+              </div>
+            </div>
+          </div>
+        </section>
       </aside>
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const eventId = Number(new URLSearchParams(location.search).get("event_id"));
@@ -86,6 +123,8 @@
       let busy = false;
       let lastCode = { value: null, at: 0 };
       let isOpen = false;
+      let access = null;
+      let event = null;
 
       const REASON_TITLES = {
         not_found: "Unknown ticket",
@@ -129,7 +168,7 @@
           const lines = [
             r.university_id ? `University ID ${r.university_id}` : null,
             `${r.ticket_code} · ${r.method === "qr" ? "QR scan" : "Manual entry"}`,
-            r.late ? "Arrived after the certificate threshold: no certificate." : "Certificate will be issued automatically.",
+            r.late ? "Arrived after the certificate threshold: no certificate." : "Certificate ready to publish after the event.",
           ].filter(Boolean);
           showResult(true, r.student_name ?? "Checked in", lines);
           refresh();
@@ -259,7 +298,7 @@
           document.getElementById("count-bar").style.width =
             `${summary.registered ? Math.min(100, Math.round((summary.checked_in / summary.registered) * 100)) : 0}%`;
           document.getElementById("count-detail").textContent =
-            `${summary.qr_count} by QR · ${summary.manual_count} manual` +
+            `${summary.qr_count} by QR · ${summary.manual_count} manual · ${summary.kiosk_count} at the kiosk` +
             (summary.last_check_in_at ? ` · last at ${new Date(summary.last_check_in_at).toLocaleTimeString()}` : "");
           document.getElementById("recent").innerHTML = recent.length
             ? recent.slice(0, 12).map((a) => `
@@ -285,15 +324,145 @@
       document.getElementById("open-btn").addEventListener("click", () => toggleCheckIn("open"));
       document.getElementById("close-btn").addEventListener("click", () => toggleCheckIn("close"));
 
+      // ---------------------------------------------------------- check-in team
+      async function loadTeam() {
+        try {
+          const team = await api.get("attendance", `/events/${eventId}/check-in/team`);
+          document.getElementById("team-list").innerHTML = team.length
+            ? team.map((m) => `
+                <li class="flex items-center justify-between gap-2 py-2">
+                  <a href="${profileHref(m.user_id)}" class="truncate hover:underline">${escapeHtml(m.full_name ?? "Member #" + m.user_id)}</a>
+                  ${access.is_organiser ? `<button type="button" data-remove="${m.user_id}" class="shrink-0 text-xs font-medium text-red-700 hover:underline">Remove</button>` : ""}
+                </li>`).join("")
+            : `<li class="py-2 text-slate-500">Only the club's organisers so far.</li>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function loadTeamChoices() {
+        try {
+          const [committees, roster] = await Promise.all([
+            api.get("club", `/clubs/${event.club_id}/committees`),
+            api.get("club", `/clubs/${event.club_id}/roster`),
+          ]);
+          document.getElementById("team-committee").innerHTML = committees.length
+            ? committees.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (${c.member_count + (c.leader ? 1 : 0)})</option>`).join("")
+            : `<option value="">No committees yet</option>`;
+          document.getElementById("team-member").innerHTML = roster.length
+            ? roster.map((m) => `<option value="${m.user_id}">${escapeHtml(m.full_name)}${m.club_role === "member" ? "" : ` (${escapeHtml(CLUB_ROLE_LABELS[m.club_role] ?? m.club_role)})`}</option>`).join("")
+            : `<option value="">No members yet</option>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      async function addToTeam(userIds, what) {
+        if (!userIds.length) return showAlert(alertBox, `${what} has no members to add.`);
+        try {
+          await api.post("attendance", `/events/${eventId}/check-in/team`, { user_ids: userIds });
+          showAlert(alertBox, `${what} can now run check-in for this event.`, "success");
+          loadTeam();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("team-add-member").addEventListener("click", () => {
+        const sel = document.getElementById("team-member");
+        if (sel.value) addToTeam([Number(sel.value)], sel.selectedOptions[0].textContent);
+      });
+      document.getElementById("team-add-committee").addEventListener("click", async () => {
+        const sel = document.getElementById("team-committee");
+        if (!sel.value) return;
+        try {
+          const people = await api.get("club", `/clubs/${event.club_id}/committees/${sel.value}/members`);
+          addToTeam(people.map((p) => p.id), `The ${sel.selectedOptions[0].textContent.replace(/ \(\d+\)$/, "")} committee`);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+      document.getElementById("team-list").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-remove]");
+        if (!btn) return;
+        try {
+          await api.del("attendance", `/events/${eventId}/check-in/team/${btn.dataset.remove}`);
+          loadTeam();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      // ---------------------------------------------------------- kiosks
+      async function loadKiosks() {
+        try {
+          const kiosks = await api.get("attendance", `/events/${eventId}/kiosks`);
+          document.getElementById("kiosk-list").innerHTML = kiosks.length
+            ? kiosks.map((k) => `
+                <li class="flex items-center justify-between gap-2 py-2">
+                  <span class="min-w-0"><span class="block truncate font-medium">${escapeHtml(k.label || "Kiosk")}</span>
+                  <span class="block text-xs text-slate-500">${k.check_in_count} checked in · started by ${escapeHtml(k.created_by_name ?? "a team member")}</span></span>
+                  <button type="button" data-end-kiosk="${k.id}" class="shrink-0 text-xs font-medium text-red-700 hover:underline">End</button>
+                </li>`).join("")
+            : `<li class="py-2 text-slate-500">No kiosk running.</li>`;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("kiosk-list").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-end-kiosk]");
+        if (!btn || !confirm("End this kiosk? It stops accepting check-ins straight away.")) return;
+        try {
+          await api.post("attendance", `/events/${eventId}/kiosks/${btn.dataset.endKiosk}/end`);
+          loadKiosks();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      document.getElementById("kiosk-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!confirm("Start the self check-in kiosk on this device? You'll be signed out here, so leave the device at the entrance.")) return;
+        try {
+          const kiosk = await api.post("attendance", `/events/${eventId}/kiosks`, {
+            label: document.getElementById("kiosk-label").value.trim(),
+          });
+          stopCamera();
+          try {
+            localStorage.setItem("cemf.kiosk", JSON.stringify({ token: kiosk.token, eventId, label: kiosk.label }));
+          } catch {
+            return showAlert(alertBox, "This browser can't store the kiosk (private mode?). Use a normal window.");
+          }
+          cemfAuth.logout({ redirect: false });
+          location.replace("/pages/kiosk.html");
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
       (async () => {
         if (!eventId) return showAlert(alertBox, "No event selected.");
         document.getElementById("back-link").href = `/pages/event.html?id=${eventId}`;
         try {
-          const event = await api.get("event", `/events/${eventId}`);
+          event = await api.get("event", `/events/${eventId}`);
           document.getElementById("event-title").textContent = `${event.title} · ${formatRange(event.start_time, event.end_time)}`;
+          access = await api.get("attendance", `/events/${eventId}/check-in/access`);
         } catch (err) {
           return showAlert(alertBox, err.message);
         }
+        if (!access.can_check_in) {
+          document.querySelector("main > .grid").classList.add("hidden");
+          return showAlert(alertBox, "Only the club's organisers and this event's check-in team can run its check-in. Ask an organiser to add you to the team.");
+        }
+        document.getElementById("team-card").classList.remove("hidden");
+        document.getElementById("team-manage").classList.toggle("hidden", !access.is_organiser);
+        if (event.status === "published" && !event.has_ended) {
+          document.getElementById("kiosk-card").classList.remove("hidden");
+          loadKiosks();
+        }
+        loadTeam();
+        if (access.is_organiser) loadTeamChoices();
         await refresh();
         setInterval(() => { if (!document.hidden) refresh(); }, 4000);  // live count
       })();

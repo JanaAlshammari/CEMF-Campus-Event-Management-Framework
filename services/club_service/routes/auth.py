@@ -15,6 +15,7 @@ from services.club_service.schemas.users import (
 )
 from services.club_service.services import auth as auth_service
 from services.club_service.services import memberships as membership_service
+from services.club_service.services.profiles import avatar_url
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -43,5 +44,6 @@ def me(user: User = Depends(get_active_user), db: Session = Depends(get_db)) -> 
     memberships = membership_service.list_my_memberships(db, user)
     return MeOut(
         **UserOut.model_validate(user).model_dump(),
+        avatar_url=avatar_url(user),
         memberships=[membership_service.to_membership_out(m) for m in memberships],
     )

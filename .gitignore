@@ -28,6 +28,7 @@ storage/uploads/*
 !storage/uploads/.gitkeep
 storage/certificates/*
 !storage/certificates/.gitkeep
+storage/term-certificates/
 storage/avatars/*
 !storage/avatars/.gitkeep
 # development email fallback (certificate emails saved instead of sent)

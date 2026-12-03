@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, String, Text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from services.club_service.database import Base, table_ref
@@ -23,6 +23,10 @@ class User(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)  # stored lowercase
     full_name: Mapped[str] = mapped_column(String(150))
     university_id: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    # 10-digit National ID, used for volunteering records. Only the user and admins see it.
+    national_id: Mapped[str | None] = mapped_column(
+        String(10), unique=True, index=True, nullable=True
+    )
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[GlobalRole] = mapped_column(
         enum_column_type(GlobalRole, "global_role"), default=GlobalRole.STUDENT
@@ -47,3 +51,5 @@ class User(TimestampMixin, Base):
         foreign_keys="Membership.user_id",
         cascade="all, delete-orphan",
     )
+
+    __table_args__ = (CheckConstraint("national_id ~ '^[0-9]{10}$'", name="national_id_digits"),)

@@ -47,9 +47,19 @@ class ApplicationFormOut(BaseModel):
     questions: list[QuestionOut]
     applicant: ApplicantPrefill
     can_apply: bool
-    blocked_reason: Literal["not_student", "club_inactive", "pending", "member"] | None = Field(
-        description="Why the student can't apply right now (null when they can)"
-    )
+    blocked_reason: (
+        Literal[
+            "not_student",
+            "club_inactive",
+            "pending",
+            "member",
+            "applications_not_open",
+            "applications_closed",
+        ]
+        | None
+    ) = Field(description="Why the student can't apply right now (null when they can)")
+    registration_start: datetime | None = None
+    registration_end: datetime | None = None
 
 
 class ApplicationCreate(BaseModel):
@@ -128,4 +138,5 @@ class MembershipOut(ORMModel):
 class MeOut(UserOut):
     """The current user plus all of their club applications/memberships."""
 
+    avatar_url: str | None = None
     memberships: list[MembershipOut]

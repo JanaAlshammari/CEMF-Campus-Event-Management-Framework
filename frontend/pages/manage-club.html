@@ -9,14 +9,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
   <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <div id="section-tabs" data-section="manage" class="mb-8" hidden></div>
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Manage club</h1>
@@ -37,8 +38,10 @@
       <div role="tablist" aria-label="Club management" class="flex gap-1 overflow-x-auto border-b border-slate-200">
         <button role="tab" id="tab-applications" aria-controls="panel-applications" aria-selected="true" data-tab="applications" class="whitespace-nowrap border-b-2 border-brand-600 px-4 py-2 text-sm font-medium text-brand-700">Applications <span id="pending-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
         <button role="tab" id="tab-committees" aria-controls="panel-committees" aria-selected="false" data-tab="committees" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Committees</button>
+        <button role="tab" id="tab-activities" aria-controls="panel-activities" aria-selected="false" data-tab="activities" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Activities</button>
         <button role="tab" id="tab-members" data-president-only aria-controls="panel-members" aria-selected="false" data-tab="members" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Members</button>
         <button role="tab" id="tab-profile" data-president-only aria-controls="panel-profile" aria-selected="false" data-tab="profile" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Profile</button>
+        <button role="tab" id="tab-certificates" data-president-only aria-controls="panel-certificates" aria-selected="false" data-tab="certificates" class="whitespace-nowrap border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Certificates <span id="draft-count" class="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-800" hidden></span></button>
       </div>
 
       <!-- Applications -->
@@ -104,6 +107,94 @@
         </div>
       </section>
 
+      <!-- Activities: internal club / committee work credited as volunteer hours -->
+      <section id="panel-activities" role="tabpanel" aria-labelledby="tab-activities" hidden>
+        <div class="max-w-3xl">
+          <h2 class="font-semibold">Club &amp; committee activities</h2>
+          <p class="mt-1 text-sm text-slate-600">Record internal work that isn't a public event: internal workshops, committee meetings, and club tasks or contributions. The hours you credit count toward each participant's <strong>volunteer hours</strong>, alongside volunteering events, and appear in the administrators' volunteer reports. Committee leaders record activities for their own committees.</p>
+        </div>
+        <div id="activities-alert" role="alert" class="mt-3" hidden></div>
+        <details id="activity-details" class="mt-4 rounded-2xl border border-slate-200 bg-surface shadow-sm" open>
+          <summary class="cursor-pointer px-5 py-3 font-medium">Record an activity</summary>
+          <form id="activity-form" class="grid gap-3 border-t border-slate-100 p-5 sm:grid-cols-2" novalidate>
+            <div class="sm:col-span-2">
+              <label for="activity-title" class="block text-sm font-medium">Title</label>
+              <input id="activity-title" required minlength="3" maxlength="200" dir="auto" placeholder="e.g. Media committee weekly meeting" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+            </div>
+            <div>
+              <label for="activity-kind" class="block text-sm font-medium">Type</label>
+              <select id="activity-kind" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2">
+                <option value="committee_meeting">Committee meeting</option>
+                <option value="internal_workshop">Internal workshop</option>
+                <option value="club_task">Club task / contribution</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="activity-committee" class="block text-sm font-medium">Committee</label>
+              <select id="activity-committee" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+            </div>
+            <div>
+              <label for="activity-date" class="block text-sm font-medium">Date</label>
+              <input id="activity-date" type="date" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+            </div>
+            <div>
+              <label for="activity-hours" class="block text-sm font-medium">Hours credited to each participant</label>
+              <input id="activity-hours" type="number" min="0.5" max="24" step="0.5" required value="1" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2" />
+            </div>
+            <fieldset class="sm:col-span-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <legend class="text-sm font-medium">Participants <span id="participant-count" class="font-normal text-slate-500"></span></legend>
+                <div class="flex gap-2 text-sm">
+                  <button type="button" id="participants-all" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Select all</button>
+                  <button type="button" id="participants-none" class="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100">Clear</button>
+                </div>
+              </div>
+              <div id="participants" class="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+            </fieldset>
+            <div class="sm:col-span-2">
+              <label for="activity-notes" class="block text-sm font-medium">Notes <span class="font-normal text-slate-500">(optional)</span></label>
+              <textarea id="activity-notes" rows="2" maxlength="1000" dir="auto" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2"></textarea>
+            </div>
+            <div class="sm:col-span-2">
+              <button id="activity-save" class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700 disabled:opacity-50">Record and credit hours</button>
+            </div>
+          </form>
+        </details>
+        <ul id="activities" class="mt-4 space-y-3"></ul>
+      </section>
+
+      <!-- Certificates: review and publish end-of-term volunteering certificates -->
+      <section id="panel-certificates" role="tabpanel" aria-labelledby="tab-certificates" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="max-w-3xl">
+            <h2 class="font-semibold">End-of-term volunteering certificates</h2>
+            <p class="mt-1 text-sm text-slate-600">After each term, administrators prepare a certificate for every student who volunteered at this club's events. Students don't see them until you publish them: preview each one, then publish. Publishing emails the PDF to the student and notifies them. Attendance certificates are published from each event's page after the event.</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="publish-selected" type="button" class="rounded-lg border border-brand-600 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-50" disabled>Publish selected</button>
+            <button id="publish-all" type="button" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-50" disabled>Publish all drafts</button>
+          </div>
+        </div>
+        <div id="certs-alert" role="alert" class="mt-3" hidden></div>
+        <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
+          <table class="min-w-full text-sm">
+            <caption class="sr-only">End-of-term certificates of this club's volunteers</caption>
+            <thead class="bg-slate-50 text-left text-slate-500">
+              <tr>
+                <th scope="col" class="px-4 py-3"><input id="select-all-drafts" type="checkbox" class="h-4 w-4" aria-label="Select all drafts" /></th>
+                <th scope="col" class="px-4 py-3 font-medium">Student</th>
+                <th scope="col" class="px-4 py-3 font-medium">Term</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Hours</th>
+                <th scope="col" class="px-4 py-3 font-medium">Status</th>
+                <th scope="col" class="px-4 py-3"><span class="sr-only">Preview</span></th>
+              </tr>
+            </thead>
+            <tbody id="term-cert-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Profile -->
       <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
        <div class="grid gap-6 lg:grid-cols-[1fr_18rem]">
@@ -137,6 +228,23 @@
             <label for="club-department" class="block text-sm font-medium">Department <span class="font-normal text-slate-500">(optional)</span></label>
             <input id="club-department" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
           </div>
+
+          <fieldset class="rounded-xl border border-slate-200 p-4">
+            <legend class="px-1 text-sm font-medium">Membership applications window</legend>
+            <p class="text-xs text-slate-500">Students can apply only between these times, e.g. the first week of the semester. Leave both empty to accept applications at any time. Applications already sent can still be reviewed after the window closes.</p>
+            <div class="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label for="club-reg-start" class="block text-sm font-medium">Opens</label>
+                <input id="club-reg-start" type="datetime-local" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </div>
+              <div>
+                <label for="club-reg-end" class="block text-sm font-medium">Closes</label>
+                <input id="club-reg-end" type="datetime-local" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </div>
+            </div>
+            <p class="mt-2 flex flex-wrap items-center gap-2 text-sm"><span id="club-reg-status"></span>
+              <button type="button" id="club-reg-clear" class="text-sm font-medium text-brand-600 hover:underline">Clear window</button></p>
+          </fieldset>
 
           <fieldset>
             <legend class="text-sm font-medium">Achievements &amp; milestones</legend>
@@ -184,9 +292,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const params = new URLSearchParams(location.search);
@@ -240,7 +348,7 @@
         tabs = allTabs.filter((t) => !t.hidden);
         document.getElementById("page-scope").textContent = manage
           ? "Profile, membership applications, committees and members."
-          : "Review membership applications and run your committees as a Committee Leader.";
+          : "Review membership applications, run your committees and record their activities as a Committee Leader.";
         const current = allTabs.find((t) => t.getAttribute("aria-selected") === "true");
         if (!current || current.hidden) showTab("applications");
       }
@@ -576,6 +684,10 @@
         document.getElementById("club-founded").value = club.founded_year ?? "";
         fillCollegeSelect();
         document.getElementById("club-department").value = club.department;
+        document.getElementById("club-reg-start").value = club.registration_start ? isoToLocalInput(club.registration_start) : "";
+        document.getElementById("club-reg-end").value = club.registration_end ? isoToLocalInput(club.registration_end) : "";
+        document.getElementById("club-reg-status").innerHTML = applicationsBadge(club)
+          || '<span class="text-slate-500">No window: applications are always open.</span>';
         document.getElementById("achievement-rows").innerHTML = club.achievements.map(achievementRow).join("");
         document.getElementById("history-rows").innerHTML = club.leadership_history.map(historyRow).join("");
         document.getElementById("view-profile").href = `/pages/club.html?id=${club.id}`;
@@ -592,6 +704,11 @@
         return { college_id: value ? Number(value) : null };
       }
 
+      document.getElementById("club-reg-clear").addEventListener("click", () => {
+        document.getElementById("club-reg-start").value = "";
+        document.getElementById("club-reg-end").value = "";
+      });
+
       document.getElementById("profile-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const profileAlert = document.getElementById("profile-alert");
@@ -605,6 +722,11 @@
         if (achievements.some((a) => a.title.length < 2)) return showAlert(profileAlert, "Every achievement needs a title.");
         const history = readRows("history-rows").filter((h) => h.name || h.term);
         if (history.some((h) => h.name.length < 2)) return showAlert(profileAlert, "Every past leader needs a name.");
+        const regStart = localInputToIso(document.getElementById("club-reg-start").value);
+        const regEnd = localInputToIso(document.getElementById("club-reg-end").value);
+        if (regStart && regEnd && new Date(regEnd) <= new Date(regStart)) {
+          return showAlert(profileAlert, "The applications window must close after it opens.");
+        }
         try {
           club = await api.patch("club", `/clubs/${clubId()}`, {
             name,
@@ -615,6 +737,8 @@
             department: document.getElementById("club-department").value.trim(),
             achievements,
             leadership_history: history.map((h) => ({ name: h.name, role: h.role || "President", term: h.term })),
+            registration_start: regStart,
+            registration_end: regEnd,
           });
           renderProfile();
           select.selectedOptions[0].textContent = club.name;
@@ -679,7 +803,244 @@
         }
       });
 
+      // ---------------------------------------------------------- activities
+      const ACTIVITY_KINDS = {
+        internal_workshop: "Internal workshop",
+        committee_meeting: "Committee meeting",
+        club_task: "Club task / contribution",
+        other: "Other",
+      };
+      let roster = [];        // whole club (president / vice president / admin)
+      let recordable = [];    // committees the user may record for
+      const committeePeople = new Map();
+      const actAlert = () => document.getElementById("activities-alert");
+      const todayIso = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+
+      async function participantsFor(committeeId) {
+        if (!committeeId) return roster;
+        if (!committeePeople.has(committeeId)) {
+          const people = await api.get("club", `/clubs/${clubId()}/committees/${committeeId}/members`);
+          committeePeople.set(committeeId, people.map((p) => ({ id: p.id, name: p.full_name, note: p.is_leader ? "Leader" : "" })));
+        }
+        return committeePeople.get(committeeId);
+      }
+
+      async function renderParticipants() {
+        const box = document.getElementById("participants");
+        const committeeId = Number(document.getElementById("activity-committee").value) || null;
+        try {
+          const people = await participantsFor(committeeId);
+          box.innerHTML = people.length
+            ? people.map((p) => `
+                <label class="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-slate-50">
+                  <input type="checkbox" name="participant" value="${p.id}" class="h-4 w-4" />
+                  <span class="min-w-0 truncate" dir="auto">${escapeHtml(p.name)}</span>
+                  ${p.note ? `<span class="text-xs text-slate-500">${escapeHtml(p.note)}</span>` : ""}
+                </label>`).join("")
+            : '<p class="px-2 py-1 text-sm text-slate-500 sm:col-span-2 lg:col-span-3">No members to credit here yet.</p>';
+        } catch (err) {
+          box.innerHTML = "";
+          showAlert(actAlert(), err.message);
+        }
+        countParticipants();
+      }
+
+      function countParticipants() {
+        const n = document.querySelectorAll('#participants input[name="participant"]:checked').length;
+        document.getElementById("participant-count").textContent = n ? `(${n} selected)` : "";
+      }
+
+      function activityCard(a) {
+        const names = a.participants.map((p) => p.full_name || `#${p.user_id}`);
+        return `
+          <li class="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-medium" dir="auto">${escapeHtml(a.title)}</p>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <span class="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800">${ACTIVITY_KINDS[a.kind] ?? a.kind}</span>
+                  <span>${escapeHtml(a.committee_name || "Whole club")}</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <time datetime="${a.activity_date}">${new Date(`${a.activity_date}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</time>
+                  ${a.created_by_name ? `<span aria-hidden="true">&middot;</span><span>Recorded by ${escapeHtml(a.created_by_name)}</span>` : ""}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">${a.hours} h &times; ${a.participants.length} = ${a.total_hours} h</span>
+                ${a.can_delete ? `<button type="button" data-delete-activity="${a.id}" data-title="${escapeHtml(a.title)}" class="rounded-lg px-2 py-1 text-sm text-red-700 hover:bg-red-50">Delete</button>` : ""}
+              </div>
+            </div>
+            <p class="mt-2 text-sm text-slate-600" dir="auto">${escapeHtml(names.join(", "))}</p>
+            ${a.notes ? `<p class="mt-1 text-sm text-slate-500" dir="auto">${escapeHtml(a.notes)}</p>` : ""}
+          </li>`;
+      }
+
+      async function loadActivities() {
+        const list = document.getElementById("activities");
+        committeePeople.clear();
+        try {
+          const manage = canManage();
+          const [activities, committees, members] = await Promise.all([
+            api.get("attendance", `/clubs/${clubId()}/activities`),
+            api.get("club", `/clubs/${clubId()}/committees`),
+            manage ? api.get("club", `/clubs/${clubId()}/members`) : [],
+          ]);
+          roster = members.map((m) => ({ id: m.user.id, name: m.user.full_name, note: m.club_role === "member" ? "" : ROLE_LABELS[m.club_role] ?? "" }));
+          recordable = committees.filter((c) => manage || c.can_manage_members);
+          const committeeSelect = document.getElementById("activity-committee");
+          committeeSelect.innerHTML = (manage ? '<option value="">Whole club (no committee)</option>' : "")
+            + recordable.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          document.getElementById("activity-date").max = todayIso();
+          if (!document.getElementById("activity-date").value) document.getElementById("activity-date").value = todayIso();
+          await renderParticipants();
+          list.innerHTML = activities.length
+            ? activities.map(activityCard).join("")
+            : '<li class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No activities recorded yet.</li>';
+        } catch (err) {
+          list.innerHTML = "";
+          showAlert(actAlert(), err.message);
+        }
+      }
+
+      document.getElementById("activity-committee").addEventListener("change", renderParticipants);
+      document.getElementById("participants").addEventListener("change", countParticipants);
+      document.getElementById("participants-all").addEventListener("click", () => {
+        document.querySelectorAll('#participants input[name="participant"]').forEach((b) => { b.checked = true; });
+        countParticipants();
+      });
+      document.getElementById("participants-none").addEventListener("click", () => {
+        document.querySelectorAll('#participants input[name="participant"]').forEach((b) => { b.checked = false; });
+        countParticipants();
+      });
+
+      document.getElementById("activity-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const alertEl = actAlert();
+        alertEl.hidden = true;
+        const title = document.getElementById("activity-title").value.trim();
+        const date = document.getElementById("activity-date").value;
+        const hours = Number(document.getElementById("activity-hours").value);
+        const ids = [...document.querySelectorAll('#participants input[name="participant"]:checked')].map((b) => Number(b.value));
+        const committeeId = Number(document.getElementById("activity-committee").value) || null;
+        if (title.length < 3) return showAlert(alertEl, "Give the activity a title (at least 3 characters).");
+        if (!date) return showAlert(alertEl, "Choose the activity's date.");
+        if (date > todayIso()) return showAlert(alertEl, "Activities are recorded after they happen: the date can't be in the future.");
+        if (!(hours >= 0.5 && hours <= 24 && hours * 2 === Math.round(hours * 2))) return showAlert(alertEl, "Hours must be between 0.5 and 24, in half hours.");
+        if (!ids.length) return showAlert(alertEl, "Select at least one participant.");
+        if (!canManage() && !committeeId) return showAlert(alertEl, "Choose one of your committees.");
+        const btn = document.getElementById("activity-save");
+        btn.disabled = true;
+        try {
+          const a = await api.post("attendance", `/clubs/${clubId()}/activities`, {
+            title,
+            kind: document.getElementById("activity-kind").value,
+            committee_id: committeeId,
+            activity_date: date,
+            hours,
+            participant_ids: ids,
+            notes: document.getElementById("activity-notes").value.trim(),
+          });
+          showAlert(alertEl, `Recorded "${a.title}": ${a.hours} h credited to ${a.participants.length} member${a.participants.length === 1 ? "" : "s"}.`, "success");
+          document.getElementById("activity-title").value = "";
+          document.getElementById("activity-notes").value = "";
+          await loadActivities();
+        } catch (err) {
+          showAlert(alertEl, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("activities").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-delete-activity]");
+        if (!btn) return;
+        if (!confirm(`Delete "${btn.dataset.title}"? The hours credited for it are removed from the participants' volunteer hours.`)) return;
+        try {
+          await api.del("attendance", `/clubs/${clubId()}/activities/${btn.dataset.deleteActivity}`);
+          showAlert(actAlert(), "Activity deleted.", "success");
+          await loadActivities();
+        } catch (err) {
+          showAlert(actAlert(), err.message);
+        }
+      });
+
       // ---------------------------------------------------------- load
+      // ---------------------------------------------------------- end-of-term certificates
+      let termCerts = [];
+      async function loadTermCertificates() {
+        const certAlert = document.getElementById("certs-alert");
+        try {
+          termCerts = await api.get("attendance", `/certificates/term/review?club_id=${clubId()}`);
+        } catch (err) {
+          termCerts = [];
+          showAlert(certAlert, err.message);
+        }
+        const drafts = termCerts.filter((c) => !c.is_published);
+        const count = document.getElementById("draft-count");
+        count.textContent = drafts.length;
+        count.hidden = !drafts.length;
+        document.getElementById("publish-all").disabled = !drafts.length;
+        document.getElementById("select-all-drafts").checked = false;
+        document.getElementById("term-cert-rows").innerHTML = termCerts.length
+          ? termCerts.map((c) => `
+              <tr>
+                <td class="px-4 py-3">${c.is_published ? "" : `<input type="checkbox" data-draft="${escapeHtml(c.certificate_uid)}" class="h-4 w-4" aria-label="Select ${escapeHtml(c.student_name)}" />`}</td>
+                <td class="px-4 py-3"><a href="${profileHref(c.user_id)}" class="font-medium hover:underline">${escapeHtml(c.student_name)}</a>
+                  <div class="text-xs text-slate-500">${escapeHtml(c.clubs.map((k) => k.name).join(", "))}</div></td>
+                <td class="px-4 py-3" dir="auto">${escapeHtml(ltrYears(c.term_label))}</td>
+                <td class="px-4 py-3 text-right font-semibold tabular-nums">${c.volunteer_hours.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>
+                <td class="px-4 py-3">${c.is_published
+                  ? `${statusBadge("published", "Published")}<div class="mt-1 text-xs text-slate-500">${c.published_at ? formatDateTime(c.published_at) : ""}${c.email_status === "sent" ? " · emailed" : c.email_status === "failed" ? " · email failed" : ""}</div>`
+                  : statusBadge("draft", "Draft")}</td>
+                <td class="px-4 py-3 text-right"><button type="button" data-preview="${escapeHtml(c.preview_url.replace(/^\/api\/v1/, ""))}" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">Preview PDF</button></td>
+              </tr>`).join("")
+          : `<tr><td colspan="6" class="px-4 py-6 text-slate-500">No end-of-term certificates for this club yet. Administrators prepare them after each term.</td></tr>`;
+        updateSelection();
+      }
+
+      function selectedDrafts() {
+        return [...document.querySelectorAll("[data-draft]:checked")].map((box) => box.dataset.draft);
+      }
+      function updateSelection() {
+        document.getElementById("publish-selected").disabled = !selectedDrafts().length;
+      }
+
+      async function publishTerm(uids) {
+        const certAlert = document.getElementById("certs-alert");
+        if (!uids.length) return;
+        if (!confirm(`Publish ${uids.length} certificate${uids.length === 1 ? "" : "s"}? The students will see ${uids.length === 1 ? "it" : "them"} and get ${uids.length === 1 ? "it" : "them"} by email.`)) return;
+        try {
+          const r = await api.post("attendance", "/certificates/term/publish", { club_id: clubId(), certificate_uids: uids });
+          showAlert(certAlert, `Published ${r.published} certificate${r.published === 1 ? "" : "s"}${r.already_published ? ` (${r.already_published} already published)` : ""}. The students are being emailed and notified.`, "success");
+          await loadTermCertificates();
+        } catch (err) {
+          showAlert(certAlert, err.message);
+        }
+      }
+
+      document.getElementById("term-cert-rows").addEventListener("change", updateSelection);
+      document.getElementById("select-all-drafts").addEventListener("change", (e) => {
+        document.querySelectorAll("[data-draft]").forEach((box) => { box.checked = e.target.checked; });
+        updateSelection();
+      });
+      document.getElementById("publish-selected").addEventListener("click", () => publishTerm(selectedDrafts()));
+      document.getElementById("publish-all").addEventListener("click", () =>
+        publishTerm(termCerts.filter((c) => !c.is_published).map((c) => c.certificate_uid)));
+      document.getElementById("term-cert-rows").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-preview]");
+        if (!btn) return;
+        try {
+          const url = URL.createObjectURL(await api.blob("attendance", btn.dataset.preview));
+          window.open(url, "_blank", "noopener");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+          showAlert(document.getElementById("certs-alert"), err.message);
+        }
+      });
+
       async function loadClub() {
         document.getElementById("feedback-link").href = `/pages/club-feedback.html?club_id=${clubId()}`;
         document.getElementById("resources-link").href = `/pages/resources.html?club=${clubId()}`;
@@ -687,7 +1048,13 @@
           applyRoleToTabs();
           club = await api.get("club", `/clubs/${clubId()}`);
           renderProfile();
-          await Promise.all([loadApplications(), canManage() ? loadMembers() : null, loadCommittees()]);
+          await Promise.all([
+            loadApplications(),
+            canManage() ? loadMembers() : null,
+            loadCommittees(),
+            loadActivities(),
+            canManage() ? loadTermCertificates() : null,
+          ]);
         } catch (err) {
           showAlert(alertBox, err.message);
         }

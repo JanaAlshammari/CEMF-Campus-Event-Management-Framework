@@ -13,6 +13,7 @@ from services.event_service.schemas.events import (
     EventCreate,
     EventOut,
     EventUpdate,
+    MeetingLinkOut,
 )
 from services.event_service.services import events as event_service
 from services.event_service.services.gateways import (
@@ -46,6 +47,9 @@ def list_events(
     include_unpublished: bool = Query(
         default=False, description="Drafts + cancelled: admins, or organisers with club_id"
     ),
+    volunteer: bool | None = Query(
+        default=None, description="true: volunteering events only; false: all other events"
+    ),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user: CurrentUser = Depends(get_current_user),
@@ -66,6 +70,7 @@ def list_events(
         include_unpublished=include_unpublished,
         limit=limit,
         offset=offset,
+        volunteer=volunteer,
     )
     return Page[EventOut](
         items=[event_service.to_event_out(e) for e in items],
@@ -99,6 +104,19 @@ def get_event(
     """View an event. Drafts are visible only to the club's organisers and admins."""
     event = event_service.get_visible_event(db, club_gw, user, event_id)
     return event_service.to_event_out(event)
+
+
+@router.get("/{event_id}/meeting-link", response_model=MeetingLinkOut)
+def get_meeting_link(
+    event_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    club_gw: ClubGateway = Depends(get_club_gateway),
+    registration_gw: RegistrationGateway = Depends(get_registration_gateway),
+    db: Session = Depends(get_db),
+) -> MeetingLinkOut:
+    """The meeting link of an **online** event, for the club's organisers, admins and
+    students registered for it. Others: `403 not_registered`; in-person events: `404`."""
+    return event_service.meeting_link(db, club_gw, registration_gw, user, event_id)
 
 
 @router.patch("/{event_id}", response_model=EventOut)

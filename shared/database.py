@@ -129,8 +129,9 @@ class ServiceDatabase:
         (new NOT NULL columns must have a ``server_default`` for existing rows).
         Indexes added to a model later are created, the CHECK constraints of enum
         columns are re-created so newly added enum values are accepted, and the
-        constraints named in `replace_constraints` are re-created. Renamed or removed
-        columns are not handled. Returns the columns added.
+        constraints named in `replace_constraints` are re-created, and columns that became
+        optional drop NOT NULL. Renamed or removed columns are not handled. Returns the
+        columns added.
         """
         with self.engine.begin() as conn:
             for extension in self.extensions:
@@ -138,8 +139,28 @@ class ServiceDatabase:
             conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"'))
         self.Base.metadata.create_all(self.engine)
         added = self._add_missing_columns()
+        self._relax_not_null()
         self._sync_constraints_and_indexes()
         return added
+
+    def _relax_not_null(self) -> None:
+        """Columns that became optional in a model (e.g. an online event's capacity) drop
+        their NOT NULL constraint. The reverse is never done automatically."""
+        inspector = inspect(self.engine)
+        with self.engine.begin() as conn:
+            for table in self.Base.metadata.sorted_tables:
+                existing = {
+                    c["name"]: c for c in inspector.get_columns(table.name, schema=self.schema)
+                }
+                for column in table.columns:
+                    db_column = existing.get(column.name)
+                    if db_column and column.nullable and not db_column["nullable"]:
+                        conn.execute(
+                            text(
+                                f'ALTER TABLE "{self.schema}"."{table.name}" '
+                                f'ALTER COLUMN "{column.name}" DROP NOT NULL'
+                            )
+                        )
 
     def _sync_constraints_and_indexes(self) -> None:
         """Bring constraints and indexes of existing tables in line with the models."""

@@ -9,18 +9,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
 
-  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-10">
+  <main id="main" tabindex="-1" class="mx-auto max-w-6xl px-4 py-8">
+    <div id="section-tabs" data-section="events" class="mb-8" hidden></div>
     <h1 class="text-3xl font-semibold tracking-tight">Upcoming events</h1>
     <p class="mt-1 text-slate-600">Published events from all campus clubs.</p>
 
-    <form id="filters" class="mt-8 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]" role="search">
+    <form id="filters" class="mt-8 grid gap-2 sm:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_auto_auto_auto]" role="search">
       <label for="q" class="sr-only">Search events</label>
       <input id="q" type="search" maxlength="100" placeholder="Search title, description or place…"
              class="rounded-lg border border-slate-300 bg-surface px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
@@ -30,6 +31,9 @@
       </select>
       <label class="flex items-center gap-2 px-1 text-sm text-slate-700">
         <input id="past" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Include past
+      </label>
+      <label class="flex items-center gap-2 px-1 text-sm text-slate-700">
+        <input id="volunteer" type="checkbox" class="h-4 w-4 rounded border-slate-300" /> Volunteering only
       </label>
       <button class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-on-brand hover:bg-brand-700">Search</button>
     </form>
@@ -43,9 +47,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const PAGE_SIZE = 10;
@@ -63,6 +67,9 @@
           }
           const preset = new URLSearchParams(location.search).get("club_id");
           if (preset) select.value = preset;
+          if (new URLSearchParams(location.search).get("volunteer") === "true") {
+            document.getElementById("volunteer").checked = true;
+          }
         } catch (err) {
           showAlert(alertBox, err.message);
         }
@@ -74,11 +81,11 @@
           <a href="/pages/event.html?id=${e.id}" class="block rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm transition hover:border-brand-300 hover:shadow">
             <div class="flex items-start justify-between gap-3">
               <h2 class="font-semibold">${escapeHtml(e.title)}</h2>
-              ${e.has_ended ? statusBadge("ended") : ""}
+              <span class="flex shrink-0 gap-1">${e.mode === "online" ? '<span class="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Online</span>' : ""}${volunteerBadge(e)}${e.has_ended ? statusBadge("ended") : ""}</span>
             </div>
             <p class="mt-1 text-sm font-medium text-brand-700">${escapeHtml(club)}</p>
             <p class="mt-3 text-sm text-slate-700">${escapeHtml(formatRange(e.start_time, e.end_time))}</p>
-            <p class="text-sm text-slate-500">${escapeHtml(e.location)} · ${e.capacity} seats</p>
+            <p class="text-sm text-slate-500">${e.mode === "online" ? "Online" : escapeHtml(e.location)} · ${e.capacity == null ? "Unlimited seats" : `${e.capacity} seats`}</p>
             <p class="mt-3 line-clamp-2 text-sm text-slate-600">${escapeHtml(e.description)}</p>
           </a>`;
       }
@@ -92,6 +99,7 @@
         if (q) params.set("q", q);
         if (club) params.set("club_id", club);
         if (document.getElementById("past").checked) params.set("upcoming", "false");
+        if (document.getElementById("volunteer").checked) params.set("volunteer", "true");
         try {
           const page = await api.get("event", `/events?${params}`);
           list.innerHTML = page.items.length

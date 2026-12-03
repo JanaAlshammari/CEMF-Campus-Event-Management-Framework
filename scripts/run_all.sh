@@ -42,7 +42,7 @@ start attendance_service 8004
 start feedback_service 8005
 start resource_service 8006
 
-python -m http.server 5500 --directory frontend &
+python -m scripts.serve_frontend --port 5500 &
 pids+=($!)
 echo "[start] frontend -> http://localhost:5500"
 

@@ -70,7 +70,7 @@ def process_lock(event_id: int) -> threading.Lock:
     return _PROCESS_LOCKS[event_id % len(_PROCESS_LOCKS)]
 
 
-def lock_seats(db: Session, event_id: int, capacity: int) -> EventSeats:
+def lock_seats(db: Session, event_id: int, capacity: int | None) -> EventSeats:
     """Create the event's seat row if needed (with `capacity`) and lock it until the
     current transaction ends."""
     db.execute(
@@ -176,7 +176,7 @@ def register(db: Session, event_gw: EventGateway, user: CurrentUser, event_id: i
 
 
 def _register_locked(
-    db: Session, event_id: int, club_id: int, capacity: int, user: CurrentUser
+    db: Session, event_id: int, club_id: int, capacity: int | None, user: CurrentUser
 ) -> Registration:
     """The critical section of `register`: lock the seat row, check, insert, commit.
 
@@ -191,7 +191,7 @@ def _register_locked(
 
 
 def _insert_registration(
-    db: Session, event_id: int, club_id: int, capacity: int, user: CurrentUser
+    db: Session, event_id: int, club_id: int, capacity: int | None, user: CurrentUser
 ) -> Registration:
     """Lock the seat row, check duplicates and capacity, insert and commit."""
     seats_row = lock_seats(db, event_id, capacity)
@@ -206,7 +206,7 @@ def _insert_registration(
     )
     if already is not None:
         raise ConflictError(_DUPLICATE)
-    if count_confirmed(db, event_id) >= seats_row.capacity:
+    if seats_row.capacity is not None and count_confirmed(db, event_id) >= seats_row.capacity:
         raise BadRequestError("This event is full")
 
     registration = Registration(
@@ -286,7 +286,7 @@ def seats(db: Session, event_gw: EventGateway, user: CurrentUser, event_id: int)
     registered = count_confirmed(db, event_id)
     seats_row = db.get(EventSeats, event_id)
     capacity = seats_row.capacity if seats_row else event.capacity
-    left = max(capacity - registered, 0)
+    left = None if capacity is None else max(capacity - registered, 0)
     return SeatsOut(
         event_id=event_id,
         capacity=capacity,
@@ -362,7 +362,7 @@ def cancel_event_registrations(db: Session, event_id: int) -> int:
     return len(registrations)
 
 
-def set_capacity(db: Session, event_id: int, capacity: int) -> int:
+def set_capacity(db: Session, event_id: int, capacity: int | None) -> int:
     """Set the event's seat limit; 409 if more students are already registered.
 
     Called by the Event service for every capacity change (before it saves its own
@@ -373,7 +373,7 @@ def set_capacity(db: Session, event_id: int, capacity: int) -> int:
         try:
             seats_row = lock_seats(db, event_id, capacity)
             registered = count_confirmed(db, event_id)
-            if registered > capacity:
+            if capacity is not None and registered > capacity:
                 raise ConflictError(
                     f"{registered} students are already registered, so capacity can't be "
                     f"lower than {registered}"
@@ -384,6 +384,23 @@ def set_capacity(db: Session, event_id: int, capacity: int) -> int:
             db.rollback()
             raise
     return registered
+
+
+def event_registrants(db: Session, event_id: int) -> list[Registration]:
+    """Confirmed registrations of an event that still have a valid ticket."""
+    return list(
+        db.scalars(
+            select(Registration)
+            .join(Ticket, Ticket.registration_id == Registration.id)
+            .options(joinedload(Registration.ticket))
+            .where(
+                Registration.event_id == event_id,
+                Registration.status == RegistrationStatus.CONFIRMED,
+                Ticket.is_valid.is_(True),
+            )
+            .order_by(Registration.id)
+        ).all()
+    )
 
 
 def check_in_ticket(db: Session, ticket_code: str, event_id: int) -> TicketCheckOut:

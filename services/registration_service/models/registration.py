@@ -101,5 +101,5 @@ class EventSeats(TimestampMixin, Base):
     __tablename__ = "event_seats"
 
     event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    capacity: Mapped[int] = mapped_column(Integer)
+    capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: unlimited
     is_closed: Mapped[bool] = mapped_column(Boolean, default=False)

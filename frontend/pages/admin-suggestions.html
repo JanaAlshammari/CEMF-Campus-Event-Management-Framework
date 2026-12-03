@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student suggestions · CEMF</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="/js/theme.js?v=21"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
+
+  <main id="main" tabindex="-1" class="mx-auto max-w-5xl px-4 py-8">
+    <a href="/pages/admin.html" class="text-sm font-medium text-brand-600 hover:underline">&larr; Administration</a>
+    <h1 class="mt-3 text-3xl font-semibold tracking-tight">Student suggestions</h1>
+    <p class="mt-1 text-slate-600">Ideas students sent to the administrators. Set a status and answer them; the student is notified of every change.</p>
+    <div id="page-alert" role="alert" class="mt-6" hidden></div>
+
+    <form id="filters" class="mt-6 flex flex-wrap items-end gap-3">
+      <div>
+        <label for="status" class="block text-sm font-medium">Status</label>
+        <select id="status" class="mt-1 rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+      </div>
+      <div>
+        <label for="category" class="block text-sm font-medium">Topic</label>
+        <select id="category" class="mt-1 rounded-lg border border-slate-300 bg-surface px-3 py-2"></select>
+      </div>
+      <p id="result-count" class="pb-2 text-sm text-slate-500"></p>
+    </form>
+
+    <ul id="list" class="mt-4 space-y-3" aria-live="polite"></ul>
+    <div class="mt-6 flex justify-center gap-2">
+      <button id="prev-btn" type="button" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Previous</button>
+      <button id="next-btn" type="button" class="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm disabled:opacity-40" disabled>Next</button>
+    </div>
+  </main>
+
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script>
+    if (cemfAuth.requireLogin()) {
+      const alertBox = document.getElementById("page-alert");
+      const PAGE = 20;
+      let offset = 0;
+      const CATEGORIES = window.SUGGESTION_CATEGORIES;
+      const STATUSES = window.SUGGESTION_STATUSES;
+
+      document.getElementById("status").innerHTML = `<option value="">All</option>`
+        + Object.entries(STATUSES).map(([v, s]) => `<option value="${v}" ${v === "new" ? "selected" : ""}>${s.label}</option>`).join("");
+      document.getElementById("category").innerHTML = `<option value="">All topics</option>`
+        + Object.entries(CATEGORIES).map(([v, c]) => `<option value="${v}">${c.label}</option>`).join("");
+
+      function card(s) {
+        return `
+          <li class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" data-id="${s.id}">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-medium text-brand-700">${escapeHtml(CATEGORIES[s.category]?.label ?? s.category)} · ${escapeHtml(formatDateTime(s.created_at))}</p>
+                <h2 class="mt-1 font-semibold">${escapeHtml(s.title)}</h2>
+                ${s.author ? `<p class="text-sm text-slate-600">From <a href="${profileHref(s.author.id)}" class="font-medium hover:underline">${escapeHtml(s.author.full_name)}</a> · <a href="mailto:${escapeHtml(s.author.email)}" class="hover:underline">${escapeHtml(s.author.email)}</a></p>` : ""}
+              </div>
+              ${suggestionStatusBadge(s.status)}
+            </div>
+            <p class="mt-3 whitespace-pre-line text-sm text-slate-700">${escapeHtml(s.body)}</p>
+            <form class="review-form mt-4 grid gap-2 border-t border-slate-200 pt-4 sm:grid-cols-[12rem_1fr_auto] sm:items-end">
+              <div>
+                <label class="block text-xs font-medium text-slate-600" for="st-${s.id}">Status</label>
+                <select id="st-${s.id}" name="status" class="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-2 py-1.5 text-sm">
+                  ${Object.entries(STATUSES).map(([v, x]) => `<option value="${v}" ${v === s.status ? "selected" : ""}>${x.label}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600" for="note-${s.id}">Answer to the student <span class="font-normal">(optional)</span></label>
+                <input id="note-${s.id}" name="admin_note" maxlength="2000" value="${escapeHtml(s.admin_note)}" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+              </div>
+              <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Save &amp; notify</button>
+            </form>
+          </li>`;
+      }
+
+      async function load() {
+        const q = new URLSearchParams({ limit: PAGE, offset });
+        const status = document.getElementById("status").value;
+        const category = document.getElementById("category").value;
+        if (status) q.set("status", status);
+        if (category) q.set("category", category);
+        try {
+          const page = await api.get("club", `/suggestions?${q}`);
+          document.getElementById("result-count").textContent =
+            `${page.total} suggestion${page.total === 1 ? "" : "s"} · ${page.new_count} new`;
+          document.getElementById("list").innerHTML = page.items.length
+            ? page.items.map(card).join("")
+            : `<li class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No suggestions here.</li>`;
+          document.getElementById("prev-btn").disabled = offset === 0;
+          document.getElementById("next-btn").disabled = offset + PAGE >= page.total;
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+
+      document.getElementById("list").addEventListener("submit", async (e) => {
+        const form = e.target.closest(".review-form");
+        if (!form) return;
+        e.preventDefault();
+        const id = form.closest("[data-id]").dataset.id;
+        try {
+          await api.patch("club", `/suggestions/${id}`, {
+            status: form.status.value, admin_note: form.admin_note.value.trim(),
+          });
+          showAlert(alertBox, "Saved. The student has been notified.", "success");
+          load();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+      for (const id of ["status", "category"]) {
+        document.getElementById(id).addEventListener("change", () => { offset = 0; load(); });
+      }
+      document.getElementById("prev-btn").addEventListener("click", () => { offset = Math.max(0, offset - PAGE); load(); });
+      document.getElementById("next-btn").addEventListener("click", () => { offset += PAGE; load(); });
+
+      if (!cemfAuth.isAdmin()) {
+        document.getElementById("filters").classList.add("hidden");
+        showAlert(alertBox, "This page is only available to system administrators.");
+      } else {
+        load();
+      }
+    }
+  </script>
+</body>
+</html>

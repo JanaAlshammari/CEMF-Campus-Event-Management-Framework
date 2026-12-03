@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -79,9 +79,9 @@
     </form>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const clubId = Number(new URLSearchParams(location.search).get("club"));
@@ -94,6 +94,8 @@
         member: "You're already a member of this club.",
         not_student: "Only students can apply to clubs.",
         club_inactive: "This club isn't accepting applications right now.",
+        applications_not_open: "Applications for this club haven't opened yet.",
+        applications_closed: "Applications for this club are closed for now.",
       };
 
       function questionField(q, i) {
@@ -130,7 +132,11 @@
 
         if (!data.can_apply) {
           const box = document.getElementById("blocked");
-          box.innerHTML = `${escapeHtml(BLOCKED[data.blocked_reason] ?? "You can't apply to this club.")}
+          const when = data.blocked_reason === "applications_not_open" && data.registration_start
+            ? ` They open on ${shortDateTime(data.registration_start)}${data.registration_end ? ` and close on ${shortDateTime(data.registration_end)}` : ""}.`
+            : data.blocked_reason === "applications_closed" && data.registration_end
+              ? ` They closed on ${shortDateTime(data.registration_end)}.` : "";
+          box.innerHTML = `${escapeHtml((BLOCKED[data.blocked_reason] ?? "You can't apply to this club.") + when)}
             <a href="${clubHref}" class="ml-1 font-medium text-brand-600 hover:underline">Open the club page</a>`;
           box.classList.remove("hidden");
           return;

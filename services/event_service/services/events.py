@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from services.event_service.models import Event, EventStatus
+from services.event_service.models import Event, EventMode, EventStatus
 from services.event_service.schemas.events import (
     DEFAULT_BUFFER,
     MAX_BUFFER,
@@ -19,6 +19,7 @@ from services.event_service.schemas.events import (
     EventBookingCreate,
     EventCreate,
     EventOut,
+    MeetingLinkOut,
     EventUpdate,
 )
 from services.event_service.services.gateways import (
@@ -46,11 +47,14 @@ NOT_ORGANISER = (
 
 
 def to_event_out(event: Event) -> EventOut:
-    """Convert an Event to its response schema."""
+    """Convert an Event to its response schema (never the meeting link itself)."""
+    columns = {c.name: getattr(event, c.name) for c in Event.__table__.columns}
+    columns.pop("meeting_url", None)
     return EventOut.model_validate(
         {
-            **{c.name: getattr(event, c.name) for c in Event.__table__.columns},
+            **columns,
             "has_ended": event.end_time <= utcnow(),
+            "has_meeting_link": bool(event.meeting_url),
         }
     )
 
@@ -109,6 +113,7 @@ def list_events(
     include_unpublished: bool,
     limit: int,
     offset: int,
+    volunteer: bool | None = None,
 ) -> tuple[list[Event], int]:
     """Search events. Students only ever see published events.
 
@@ -134,6 +139,10 @@ def list_events(
                 Event.description.ilike(pattern, escape="\\"),
                 Event.location.ilike(pattern, escape="\\"),
             )
+        )
+    if volunteer is not None:
+        query = query.where(
+            Event.volunteer_hours.is_not(None) if volunteer else Event.volunteer_hours.is_(None)
         )
     if upcoming:
         query = query.where(Event.end_time > utcnow())
@@ -208,16 +217,35 @@ def update_event(
         _ensure_future(new_start)
 
     old_capacity = event.capacity
-    capacity_changed = data.capacity is not None and data.capacity != old_capacity
+    new_capacity = data.capacity if "capacity" in data.model_fields_set else old_capacity
+    new_mode = data.mode or event.mode
+    if new_mode == EventMode.IN_PERSON and new_capacity is None:
+        raise BadRequestError(
+            "In-person events need a capacity (seats)", reason="capacity_required"
+        )
+    capacity_changed = new_capacity != old_capacity
     if capacity_changed:
-        registration_gw.set_capacity(event.id, data.capacity)  # 409 -> nothing changed yet
+        registration_gw.set_capacity(event.id, new_capacity)  # 409 -> nothing changed yet
 
     rescheduled = False
     try:
-        for field in ("title", "description", "location", "capacity"):
+        for field in ("title", "description", "location"):
             value = getattr(data, field)
             if value is not None:
                 setattr(event, field, value)
+        event.capacity = new_capacity
+        if "volunteer_hours" in data.model_fields_set:
+            event.volunteer_hours = data.volunteer_hours
+        if data.mode is not None:
+            event.mode = data.mode
+        if "meeting_url" in data.model_fields_set:
+            event.meeting_url = data.meeting_url
+        if event.mode == EventMode.IN_PERSON:
+            event.meeting_url = None
+        elif not event.meeting_url:
+            raise BadRequestError(
+                "Online events need a meeting link", reason="meeting_url_required"
+            )
         event.start_time, event.end_time = new_start, new_end
         if time_changed:
             resource_gw.reschedule(event.id, new_start, new_end, old_start, old_end)
@@ -239,6 +267,36 @@ def update_event(
         raise
     db.refresh(event)
     return event
+
+
+def meeting_link(
+    db: Session,
+    club_gw: ClubGateway,
+    registration_gw: RegistrationGateway,
+    user: CurrentUser,
+    event_id: int,
+) -> MeetingLinkOut:
+    """An online event's meeting link: for the club's organisers, admins and students
+    with a confirmed registration (`403 not_registered` for others)."""
+    event = get_visible_event(db, club_gw, user, event_id)
+    if event.mode != EventMode.ONLINE or not event.meeting_url:
+        raise NotFoundError("This event has no meeting link", reason="no_meeting_link")
+    if event.status == EventStatus.CANCELLED:
+        raise ConflictError("This event has been cancelled", reason="event_cancelled")
+    if not can_organise(club_gw, user, event.club_id) and not registration_gw.is_registered(
+        event.id, user.id
+    ):
+        raise ForbiddenError(
+            "Register for this event to get its meeting link", reason="not_registered"
+        )
+    return MeetingLinkOut(event_id=event.id, meeting_url=event.meeting_url)
+
+
+def lookup_events(db: Session, event_ids: list[int]) -> list[Event]:
+    """Events by id, any status (internal: other services' records point at them)."""
+    if not event_ids:
+        return []
+    return list(db.scalars(select(Event).where(Event.id.in_(set(event_ids)))).all())
 
 
 def publish_event(db: Session, club_gw: ClubGateway, user: CurrentUser, event_id: int) -> Event:

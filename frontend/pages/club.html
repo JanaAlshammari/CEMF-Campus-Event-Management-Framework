@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -43,6 +43,7 @@
               <div><dt class="text-slate-500">President</dt><dd id="president" class="font-medium"></dd></div>
               <div><dt class="text-slate-500">Achievements</dt><dd id="achievement-count" class="font-medium"></dd></div>
             </dl>
+            <p id="applications-badge" class="mt-3 empty:hidden"></p>
           </div>
         </div>
       </section>
@@ -183,9 +184,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const clubId = Number(new URLSearchParams(location.search).get("id"));
@@ -239,6 +240,7 @@
           ? `<img src="${escapeHtml(window.CEMF_CONFIG.services.club + club.logo_url)}" alt="${escapeHtml(club.name)} logo" class="h-full w-full object-cover" />`
           : escapeHtml(club.name.charAt(0));
         document.getElementById("founded").textContent = club.founded_year ?? "—";
+        document.getElementById("applications-badge").innerHTML = applicationsBadge(club);
         document.getElementById("members").textContent = club.member_count;
         document.getElementById("president").innerHTML = club.president
           ? `<a href="${profileHref(club.president.id)}" class="hover:underline">${escapeHtml(club.president.full_name)}</a>` : "Not assigned";
@@ -464,8 +466,12 @@
             area.innerHTML = statusBadge("published", `You're a ${role}`) + chatLink;
           } else if (mine && mine.status === "pending") {
             area.innerHTML = statusBadge("draft", "Application pending");
+          } else if (club.is_active && club.applications_open) {
+            const until = applicationsInfo(club).detail;
+            area.innerHTML = `<a href="/pages/apply.html?club=${clubId}" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Apply to join</a>`
+              + (until ? `<span class="text-xs text-slate-600">${escapeHtml(until)}</span>` : "");
           } else if (club.is_active) {
-            area.innerHTML = `<a href="/pages/apply.html?club=${clubId}" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Apply to join</a>`;
+            area.innerHTML = applicationsBadge(club);
           }
         } catch (err) {
           showAlert(alertBox, err.message);

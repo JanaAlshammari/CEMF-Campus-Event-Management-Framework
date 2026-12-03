@@ -16,7 +16,9 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("", response_model=Page[UserOut])
 def list_users(
-    q: str | None = Query(default=None, max_length=100, description="Name, email or university ID"),
+    q: str | None = Query(
+        default=None, max_length=100, description="Name, email, university ID or National ID"
+    ),
     role: GlobalRole | None = None,
     is_active: bool | None = None,
     limit: int = Query(default=20, ge=1, le=100),

@@ -7,6 +7,7 @@ All demo accounts use the password in SEED_DEFAULT_PASSWORD (.env).
 Existing records are left as they are (nothing is duplicated or overwritten).
 """
 
+import random
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -241,12 +242,47 @@ DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
 ]
 
 
+def demo_national_id(db: Session, email: str) -> str:
+    """A random 10-digit National ID for a demo student (the same one on every run, and
+    not used by another account)."""
+    rng = random.Random(f"cemf-national-id:{email}")
+    while True:
+        candidate = str(rng.choice((1, 2))) + "".join(str(rng.randrange(10)) for _ in range(9))
+        if db.scalar(select(User.id).where(User.national_id == candidate)) is None:
+            return candidate
+
+
+# Recruitment windows (days from today): the Computer Science Club is recruiting now,
+# the Debate Club opens next week and the Photography Club's window has closed. The other
+# clubs have no window (applications always open).
+DEMO_REGISTRATION_WINDOWS: dict[str, tuple[int, int]] = {
+    "Computer Science Club": (-3, 4),
+    "Debate Club": (5, 12),
+    "Photography Club": (-17, -10),
+}
+
+
+def set_registration_window(club: Club, start_days: int, end_days: int) -> bool:
+    """Give a demo club its application window, unless it already has one."""
+    if club.registration_start is not None or club.registration_end is not None:
+        return False
+    base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    club.registration_start = base + timedelta(days=start_days)
+    club.registration_end = base + timedelta(days=end_days)
+    return True
+
+
 def get_or_create_user(db: Session, spec: DemoUser, password_hash: str) -> tuple[User, bool]:
-    """Return the existing user with this email, or create it."""
+    """Return the existing user with this email, or create it. Demo students get a random
+    10-digit National ID (also added to students seeded before National IDs existed)."""
     user = db.scalar(select(User).where(User.email == spec.email))
     if user is not None:
+        if user.role == GlobalRole.STUDENT and user.national_id is None:
+            user.national_id = demo_national_id(db, spec.email)
+            db.flush()
         return user, False
     user = User(
+        national_id=(demo_national_id(db, spec.email) if spec.role == GlobalRole.STUDENT else None),
         email=spec.email,
         full_name=spec.full_name,
         university_id=spec.university_id,
@@ -494,6 +530,10 @@ def main() -> int:
             clubs[data["name"]], created = get_or_create_club(db, data, colleges)
             print(f"[{'new' if created else 'ok '}] club  {data['name']}")
 
+        for name, (start_days, end_days) in DEMO_REGISTRATION_WINDOWS.items():
+            created = set_registration_window(clubs[name], start_days, end_days)
+            print(f"[{'new' if created else 'ok '}] application window  {name}")
+
         for user_key, data in DEMO_PROFILES.items():
             created = fill_profile(db, users[user_key], data, colleges)
             print(f"[{'new' if created else 'ok '}] profile  {users[user_key].email}")
@@ -517,6 +557,13 @@ def main() -> int:
 
         db.commit()
         cs_club_id = clubs["Computer Science Club"].id
+        cs_club = clubs["Computer Science Club"]
+        cs_college = (
+            (cs_club.college_ref.name, cs_club.college_ref.name_ar, cs_club.college_id)
+            if cs_club.college_ref
+            else ("", "", None)
+        )
+        admin_id = users["admin"].id
         organiser_id = users["leader"].id
         attendee_ids = {users[k].email: users[k].id for k in ("student", "member")}
         announcement_refs = {
@@ -531,6 +578,17 @@ def main() -> int:
     seed_announcements(announcement_refs, events["Intro to Python Workshop"])
     seed_past_event(cs_club_id, organiser_id, attendee_ids)
     seed_feedback_history(cs_club_id, organiser_id, attendee_ids)
+    seed_volunteer_events(cs_club_id, organiser_id, attendee_ids)
+    seed_term_certificates(cs_club_id, "Computer Science Club", cs_college, attendee_ids, admin_id)
+    seed_online_event(cs_club_id, organiser_id, attendee_ids["student@example.edu"])
+    seed_suggestions(announcement_refs["users"], admin_id)
+    seed_activities(cs_club_id, announcement_refs["users"])
+    seed_checkin_team(
+        events["Intro to Python Workshop"],
+        cs_club_id,
+        attendee_ids["member@example.edu"],
+        organiser_id,
+    )
 
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
@@ -898,6 +956,10 @@ def seed_past_event(club_id: int, organiser_id: int, attendees: dict[str, int]) 
                 club_name="Computer Science Club",
                 event_start=start,
                 event_end=end,
+                # the organisers published the certificates after the event
+                is_published=True,
+                published_at=end + timedelta(days=1),
+                published_by_user_id=organiser_id,
             )
             adb.add(attendance)
         rdb.commit()
@@ -1051,6 +1113,361 @@ def seed_feedback_history(club_id: int, organiser_id: int, attendees: dict[str, 
         created += 1
     status = "new" if created else "ok "
     print(f"[{status}] feedback history  {len(FEEDBACK_HISTORY)} past events with ratings")
+
+
+# Volunteering events of the Computer Science Club: one coming up, and two finished ones
+# with check-ins, so the volunteer hours counter on profiles shows real numbers
+# (student: 4 + 3 = 7 hours, member: 4 hours).
+# (title, days from today, length in hours, volunteer hours, who attended)
+VOLUNTEER_EVENTS = [
+    ("Campus Clean-up Day", 9, 3, 3.0, ()),
+    ("Orientation Week Help Desk", -40, 4, 4.0, ("student@example.edu", "member@example.edu")),
+    ("Charity Coding Workshop for Schools", -12, 3, 3.0, ("student@example.edu",)),
+]
+
+
+def seed_volunteer_events(club_id: int, organiser_id: int, attendees: dict[str, int]) -> None:
+    """Write VOLUNTEER_EVENTS (Event, Registration and Attendance schemas)."""
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import Attendance, CheckInMethod
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event, EventStatus
+    from services.registration_service.database import db as registration_db
+    from services.registration_service.models import Registration, RegistrationStatus, Ticket
+    from services.registration_service.services.tickets import new_ticket_code
+
+    for title, days, length, hours, attended_by in VOLUNTEER_EVENTS:
+        with event_db.session() as edb:
+            if edb.scalar(select(Event.id).where(Event.club_id == club_id, Event.title == title)):
+                print(f"[ok ] volunteering event  {title}")
+                continue
+            start = _days_ahead(days, 6 if days < 0 else 13)
+            event = Event(
+                club_id=club_id,
+                title=title,
+                description=(
+                    f"{title}: a volunteering event. Every volunteer who checks in is "
+                    f"credited with {hours:g} volunteer hours."
+                ),
+                location="Main Auditorium" if days < 0 else "Campus Main Gate",
+                start_time=start,
+                end_time=start + timedelta(hours=length),
+                capacity=40,
+                volunteer_hours=hours,
+                status=EventStatus.PUBLISHED,
+                created_by_user_id=organiser_id,
+                published_at=min(utcnow(), start - timedelta(days=10)),
+            )
+            edb.add(event)
+            edb.commit()
+            event_id = event.id
+        with registration_db.session() as rdb, attendance_db.session() as adb:
+            for email in attended_by:
+                registration = Registration(
+                    event_id=event_id,
+                    club_id=club_id,
+                    user_id=attendees[email],
+                    status=RegistrationStatus.CONFIRMED,
+                )
+                registration.ticket = Ticket(
+                    ticket_code=new_ticket_code(),
+                    is_valid=True,
+                    checked_in_at=start - timedelta(minutes=10),
+                )
+                rdb.add(registration)
+                rdb.flush()
+                adb.add(
+                    Attendance(
+                        event_id=event_id,
+                        club_id=club_id,
+                        registration_id=registration.id,
+                        user_id=attendees[email],
+                        ticket_code=registration.ticket.ticket_code,
+                        method=CheckInMethod.QR,
+                        checked_in_at=start - timedelta(minutes=10),
+                        checked_in_by_user_id=organiser_id,
+                    )
+                )
+            rdb.commit()
+            adb.commit()
+        print(f"[new] volunteering event  {title} ({hours:g} h, {len(attended_by)} attended)")
+
+
+TERM_LABEL = "الفصل الدراسي الأول 2026-2027"
+
+
+def seed_term_certificates(
+    club_id: int,
+    club_name: str,
+    college: tuple[str, str, int | None],
+    attendees: dict[str, int],
+    admin_id: int,
+) -> None:
+    """Sample end-of-term volunteering certificates for the finished VOLUNTEER_EVENTS
+    (a term that ended yesterday): student 7 hours, member 4 hours. The PDFs are
+    rendered on first download, like the attendance certificates."""
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import CertificateStatus, TermCertificate
+    from services.attendance_service.services.certificates import new_certificate_uid
+
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    names = {"student@example.edu": "Noura Alshammari", "member@example.edu": "Fahad Aldossary"}
+    created = 0
+    with attendance_db.session() as adb:
+        for email, user_id in attendees.items():
+            hours = [h for _, days, _, h, who in VOLUNTEER_EVENTS if days < 0 and email in who]
+            exists = adb.scalar(
+                select(TermCertificate.id).where(
+                    TermCertificate.user_id == user_id, TermCertificate.term_label == TERM_LABEL
+                )
+            )
+            if not hours or exists:
+                continue
+            adb.add(
+                TermCertificate(
+                    certificate_uid=new_certificate_uid(),
+                    user_id=user_id,
+                    student_name=names.get(email, email),
+                    term_label=TERM_LABEL,
+                    period_start=today - timedelta(days=120),
+                    period_end=today,
+                    college_key=college[2] or 0,
+                    college_name=college[0],
+                    college_name_ar=college[1],
+                    clubs=[{"id": club_id, "name": club_name, "hours": sum(hours)}],
+                    volunteer_hours=sum(hours),
+                    event_count=len(hours),
+                    status=CertificateStatus.PENDING,
+                    issued_at=utcnow(),
+                    issued_by_user_id=admin_id,
+                    is_published=email == "student@example.edu",
+                    published_at=utcnow() if email == "student@example.edu" else None,
+                    published_by_user_id=admin_id if email == "student@example.edu" else None,
+                )
+            )
+            created += 1
+        adb.commit()
+    status = "new" if created else "ok "
+    print(
+        f"[{status}] end-of-term certificates  first semester 2026-2027 "
+        "(student 7 h published, member 4 h draft)"
+    )
+
+
+ONLINE_EVENT_TITLE = "AI Study Group (online)"
+
+
+def seed_online_event(club_id: int, organiser_id: int, student_id: int) -> None:
+    """An upcoming online workshop with a meeting link; Noura (student@) is registered,
+    so she sees "Join meeting" on the event page and others are asked to register."""
+    from services.event_service.database import db as event_db
+    from services.event_service.models import Event, EventMode, EventStatus
+    from services.registration_service.database import db as registration_db
+    from services.registration_service.models import (
+        EventSeats,
+        Registration,
+        RegistrationStatus,
+        Ticket,
+    )
+    from services.registration_service.services.tickets import new_ticket_code
+
+    with event_db.session() as edb:
+        event = edb.scalar(
+            select(Event).where(Event.club_id == club_id, Event.title == ONLINE_EVENT_TITLE)
+        )
+        created = event is None
+        if created:
+            start = _days_ahead(6, 16)  # 16:00 UTC = 19:00 in Saudi Arabia
+            event = Event(
+                club_id=club_id,
+                title=ONLINE_EVENT_TITLE,
+                description="A weekly online study group on machine learning basics. "
+                "Registered students get the meeting link on the event page.",
+                location="Online",
+                mode=EventMode.ONLINE,
+                meeting_url="https://meet.example.com/cemf-ai-study-group",
+                start_time=start,
+                end_time=start + timedelta(hours=1, minutes=30),
+                capacity=None,  # online: unlimited seats
+                status=EventStatus.PUBLISHED,
+                created_by_user_id=organiser_id,
+                published_at=utcnow(),
+            )
+            edb.add(event)
+            edb.commit()
+        elif event.capacity is not None:  # older seed: make it unlimited like new online events
+            event.capacity = None
+            edb.commit()
+        event_id = event.id
+    with registration_db.session() as rdb:
+        seats = rdb.get(EventSeats, event_id)
+        if seats is not None and seats.capacity is not None:
+            seats.capacity = None
+            rdb.commit()
+    if created:
+        with registration_db.session() as rdb:
+            if rdb.get(EventSeats, event_id) is None:
+                rdb.add(EventSeats(event_id=event_id, capacity=None))
+            registration = Registration(
+                event_id=event_id,
+                club_id=club_id,
+                user_id=student_id,
+                status=RegistrationStatus.CONFIRMED,
+            )
+            registration.ticket = Ticket(ticket_code=new_ticket_code(), is_valid=True)
+            rdb.add(registration)
+            rdb.commit()
+    print(
+        f"[{'new' if created else 'ok '}] online event  {ONLINE_EVENT_TITLE} "
+        "(unlimited seats, student registered)"
+    )
+
+
+# (title, kind, committee name or None, days ago, hours, participant keys, recorded by)
+DEMO_ACTIVITIES = [
+    (
+        "Media committee weekly meeting",
+        "committee_meeting",
+        "Media",
+        9,
+        1.5,
+        ["leader", "member"],
+        "leader",
+    ),
+    (
+        "Prepared the Python workshop materials",
+        "club_task",
+        None,
+        4,
+        2.0,
+        ["member"],
+        "president",
+    ),
+]
+
+
+def seed_activities(club_id: int, users: dict[str, int]) -> None:
+    """Internal club / committee activities whose hours count as volunteer hours: a Media
+    committee meeting (leader@ and member@, 1.5 h) and a club task (member@, 2 h)."""
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import ActivityCredit, ActivityKind, ClubActivity
+    from services.club_service.database import db as club_db
+    from services.club_service.models import Committee
+
+    with club_db.session() as cdb:
+        committees = {
+            c.name: c.id
+            for c in cdb.scalars(select(Committee).where(Committee.club_id == club_id)).all()
+        }
+    today = datetime.now(timezone.utc).date()
+    created = 0
+    with attendance_db.session() as adb:
+        for title, kind, committee, days, hours, who, author in DEMO_ACTIVITIES:
+            exists = adb.scalar(
+                select(ClubActivity.id).where(
+                    ClubActivity.club_id == club_id, ClubActivity.title == title
+                )
+            )
+            if exists:
+                continue
+            activity = ClubActivity(
+                club_id=club_id,
+                committee_id=committees.get(committee) if committee else None,
+                committee_name=committee or "",
+                title=title,
+                kind=ActivityKind(kind),
+                activity_date=today - timedelta(days=days),
+                notes="",
+                created_by_user_id=users[author],
+            )
+            activity.credits = [
+                ActivityCredit(club_id=club_id, user_id=users[key], hours=hours) for key in who
+            ]
+            adb.add(activity)
+            created += 1
+        adb.commit()
+    print(
+        f"[{'new' if created else 'ok '}] club activities  {len(DEMO_ACTIVITIES)} "
+        "(Media committee meeting, club task)"
+    )
+
+
+# (author key, category, title, body, status, admin answer)
+DEMO_SUGGESTIONS = [
+    (
+        "student",
+        "event_idea",
+        "Weekend hackathon for first-year students",
+        "A beginner-friendly hackathon on a weekend, with mentors from the Computer Science "
+        "Club, would help new students meet each other and build their first project.",
+        "new",
+        "",
+    ),
+    (
+        "member",
+        "site_improvement",
+        "Calendar view for events",
+        "It would be easier to plan my week with a monthly calendar of all club events.",
+        "planned",
+        "Good idea, thank you! A calendar view is planned for next term.",
+    ),
+]
+
+
+def seed_suggestions(users: dict[str, int], admin_id: int) -> None:
+    """Two demo suggestions: one new, one answered by an admin."""
+    from services.club_service.models import Suggestion, SuggestionCategory, SuggestionStatus
+
+    created = 0
+    with club_db.session() as db:
+        for key, category, title, body, status, note in DEMO_SUGGESTIONS:
+            exists = db.scalar(
+                select(Suggestion.id).where(
+                    Suggestion.user_id == users[key], Suggestion.title == title
+                )
+            )
+            if exists:
+                continue
+            db.add(
+                Suggestion(
+                    user_id=users[key],
+                    category=SuggestionCategory(category),
+                    title=title,
+                    body=body,
+                    status=SuggestionStatus(status),
+                    admin_note=note,
+                    reviewed_by_user_id=admin_id if note else None,
+                    reviewed_at=utcnow() if note else None,
+                )
+            )
+            created += 1
+        db.commit()
+    print(f"[{'new' if created else 'ok '}] suggestions  {len(DEMO_SUGGESTIONS)} demo suggestions")
+
+
+def seed_checkin_team(event_id: int, club_id: int, member_id: int, organiser_id: int) -> None:
+    """Fahad (member@, Media committee) helps check people in at the workshop, from his
+    own phone: he is on the event's check-in team."""
+    from services.attendance_service.database import db as attendance_db
+    from services.attendance_service.models import CheckInStaff
+
+    with attendance_db.session() as adb:
+        exists = adb.scalar(
+            select(CheckInStaff.id).where(
+                CheckInStaff.event_id == event_id, CheckInStaff.user_id == member_id
+            )
+        )
+        if exists is None:
+            adb.add(
+                CheckInStaff(
+                    event_id=event_id,
+                    club_id=club_id,
+                    user_id=member_id,
+                    added_by_user_id=organiser_id,
+                )
+            )
+            adb.commit()
+    print(f"[{'ok ' if exists else 'new'}] check-in team  member@example.edu -> workshop")
 
 
 if __name__ == "__main__":

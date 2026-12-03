@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -36,6 +36,7 @@
             <p id="bio" class="mt-4 whitespace-pre-line text-slate-700"></p>
             <div id="links" class="mt-4 flex flex-wrap items-center gap-2"></div>
             <p id="meta" class="mt-4 text-xs text-slate-500"></p>
+            <dl id="account" class="mt-3 hidden flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600"></dl>
           </div>
         </div>
         <p id="complete-hint" class="mt-5 hidden rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"></p>
@@ -44,7 +45,7 @@
       <!-- Edit form (own profile only) -->
       <section id="edit-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" aria-labelledby="edit-title">
         <h2 id="edit-title" class="font-semibold">Edit your profile</h2>
-        <p class="mt-1 text-sm text-slate-500">Your email and university ID are never shown on your profile.</p>
+        <p class="mt-1 text-sm text-slate-500">Your email, university ID and National ID are never shown to other students.</p>
         <div id="edit-alert" role="alert" class="mt-4" hidden></div>
         <form id="edit-form" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
           <div class="sm:col-span-2">
@@ -67,6 +68,12 @@
             <label for="f-bio" class="block text-sm font-medium">About you <span class="font-normal text-slate-500">(optional, Arabic or English)</span></label>
             <textarea id="f-bio" rows="4" maxlength="1000" aria-describedby="bio-count" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
             <p id="bio-count" class="mt-1 text-right text-xs text-slate-500">0 / 1000</p>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="f-national-id" class="block text-sm font-medium">National ID <span class="font-normal text-slate-500">(10 digits)</span></label>
+            <input id="f-national-id" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" autocomplete="off" aria-describedby="national-id-hint"
+                   class="mt-1 block w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 tabular-nums" />
+            <p id="national-id-hint" class="mt-1 text-xs text-slate-500">Used for your official volunteering records. Only you and administrators can see it.</p>
           </div>
           <div>
             <label for="f-linkedin" class="block text-sm font-medium">LinkedIn <span class="font-normal text-slate-500">(optional)</span></label>
@@ -94,8 +101,41 @@
         </div>
       </section>
 
-      <div class="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
+      <!-- Sub-tabs on your own profile: the profile itself and your certificates -->
+      <div id="profile-tabs" role="tablist" aria-label="Profile sections" class="mt-6 hidden gap-1 overflow-x-auto border-b border-slate-200">
+        <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-profile-tab="overview"
+          class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium border-brand-600 text-brand-700">Profile</button>
+        <button type="button" role="tab" id="tab-certificates" aria-controls="certs-card" aria-selected="false" tabindex="-1" data-profile-tab="certificates"
+          class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium border-transparent text-slate-600 hover:text-slate-900">Certificates
+          <span id="certs-count" class="ml-1 rounded-full bg-brand-50 px-2 text-xs text-brand-700" hidden></span></button>
+      </div>
+
+      <!-- Certificates (own profile only): Arabic, right to left -->
+      <section id="certs-card" role="tabpanel" aria-labelledby="tab-certificates" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm" dir="rtl" lang="ar">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="certs-title" class="text-lg font-semibold">الشهادات <span class="text-sm font-normal text-slate-500" lang="en" dir="ltr">Certificates</span></h2>
+          <p class="text-xs text-slate-500">لا يطّلع عليها غيرك. ويمكن لأي جهة التحقق منها برقم الشهادة.</p>
+        </div>
+        <div id="certs-alert" role="alert" class="mt-3" hidden></div>
+        <h3 class="mt-5 text-sm font-semibold text-emerald-800 dark:text-emerald-400">شهادات العمل التطوعي لنهاية الفصل</h3>
+        <ul id="term-certs" class="mt-3 grid gap-3 md:grid-cols-2"></ul>
+        <h3 class="mt-6 text-sm font-semibold text-brand-700">شهادات الحضور</h3>
+        <ul id="attendance-certs" class="mt-3 grid gap-3 md:grid-cols-2"></ul>
+      </section>
+
+      <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div class="space-y-6">
+          <section id="volunteer-card" class="hidden rounded-2xl border border-emerald-200 bg-surface p-5 shadow-sm" aria-labelledby="volunteer-title">
+            <h2 id="volunteer-title" class="font-semibold">Volunteer hours</h2>
+            <p class="mt-2 flex items-baseline gap-2">
+              <span id="volunteer-total" class="text-4xl font-semibold tabular-nums text-emerald-700">0</span>
+              <span class="text-sm text-slate-600">hours</span>
+            </p>
+            <p id="volunteer-summary" class="text-sm text-slate-500"></p>
+            <ul id="volunteer-events" class="mt-3 space-y-2"></ul>
+            <a id="volunteer-find" href="/pages/events.html?volunteer=true" class="mt-3 hidden text-sm font-medium text-brand-700 hover:underline">Find volunteering events &rarr;</a>
+            <p class="mt-3 text-xs text-slate-500" id="volunteer-privacy"></p>
+          </section>
           <section class="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm" aria-labelledby="clubs-title">
             <h2 id="clubs-title" class="font-semibold">Clubs</h2>
             <ul id="clubs" class="mt-3 space-y-2"></ul>
@@ -117,9 +157,10 @@
     </div>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script src="/js/certificates.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const params = new URLSearchParams(location.search);
@@ -167,6 +208,18 @@
           `On CEMF since ${new Date(p.member_since).toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
           + (p.is_me && p.email ? ` · ${p.email} (only you see this)` : "");
 
+        const account = document.getElementById("account");
+        const details = [
+          p.university_id ? ["University ID", p.university_id] : null,
+          p.is_me || p.national_id ? ["National ID", p.national_id || "Not added yet"] : null,
+        ].filter(Boolean);
+        const showAccount = (p.is_me || cemfAuth.isAdmin()) && p.role === "student" && details.length;
+        account.classList.toggle("hidden", !showAccount);
+        account.classList.toggle("flex", Boolean(showAccount));
+        account.innerHTML = details.map(([label, value]) => `
+          <div class="flex gap-1"><dt>${label}:</dt><dd class="font-medium tabular-nums text-slate-800">${escapeHtml(value)}</dd></div>`).join("")
+          + `<div class="w-full text-slate-500">${p.is_me ? "Only you and administrators see these details." : "Visible to administrators only."}</div>`;
+
         document.getElementById("edit-btn").classList.toggle("hidden", !p.is_me);
         const hint = document.getElementById("complete-hint");
         const missing = [!p.major && "major", !p.college_id && "college"].filter(Boolean);
@@ -201,6 +254,101 @@
           : `What ${p.full_name.split(" ")[0]} has shared in their clubs.`;
       }
 
+      // Volunteer hours: the student and admins only (from the Attendance service).
+      async function loadVolunteerHours() {
+        const card = document.getElementById("volunteer-card");
+        const me = cemfAuth.getUser();
+        if (profile.role !== "student" || !(profile.is_me || me.role === "admin")) return;
+        card.classList.remove("hidden");
+        const summary = document.getElementById("volunteer-summary");
+        try {
+          const data = await api.get("attendance", profile.is_me ? "/volunteering/me" : `/volunteering/users/${profile.id}`);
+          document.getElementById("volunteer-total").textContent =
+            Number(data.total_hours).toLocaleString(undefined, { maximumFractionDigits: 1 });
+          const n = data.events.length;
+          const events = data.events.filter((e) => e.kind !== "activity").length;
+          const activities = n - events;
+          const ACTIVITY_LABELS = { internal_workshop: "Internal workshop", committee_meeting: "Committee meeting", club_task: "Club task", other: "Club activity" };
+          const sources = [
+            events ? `${events} volunteering event${events === 1 ? "" : "s"}` : "",
+            activities ? `${activities} club or committee activit${activities === 1 ? "y" : "ies"}` : "",
+          ].filter(Boolean).join(" and ");
+          summary.textContent = n
+            ? `From ${sources}.`
+            : (profile.is_me ? "Check in to a volunteering event to start counting." : "No volunteering events yet.");
+          document.getElementById("volunteer-events").innerHTML = data.events.slice(0, 5).map((e) => `
+            <li class="flex items-start justify-between gap-3 text-sm">
+              <span class="min-w-0">${e.kind === "activity"
+                ? `<span class="block truncate font-medium" dir="auto">${escapeHtml(e.title)}</span>`
+                : `<a href="/pages/event.html?id=${e.event_id}" class="block truncate font-medium hover:underline">${escapeHtml(e.title)}</a>`}
+              <span class="block text-xs text-slate-500">${new Date(e.start_time).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}${e.kind === "activity" ? ` &middot; ${ACTIVITY_LABELS[e.activity_kind] ?? "Club activity"}` : ""}</span></span>
+              <span class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-800">${hoursText(e.hours)}</span>
+            </li>`).join("")
+            + (n > 5 ? `<li class="text-xs text-slate-500">and ${n - 5} more</li>` : "");
+        } catch (err) {
+          summary.textContent = "Volunteer hours can't be loaded right now.";
+        }
+        document.getElementById("volunteer-find").classList.toggle("hidden", !profile.is_me);
+        document.getElementById("volunteer-privacy").textContent = profile.is_me
+          ? "Only you and administrators see your volunteer hours."
+          : "Visible to administrators only.";
+      }
+
+      // Both kinds of certificate, newest first (the owner only).
+      async function loadCertificates() {
+        const empty = (text) => `<li class="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 md:col-span-2">${text}</li>`;
+        try {
+          const [term, attendance] = await Promise.all([
+            api.get("attendance", "/certificates/term/me"),
+            api.get("attendance", "/certificates/me"),
+          ]);
+          document.getElementById("term-certs").innerHTML = term.length
+            ? term.map(cemfCertificates.termCard).join("")
+            : empty("تُصدر في نهاية كل فصل دراسي لمن شارك في الفعاليات التطوعية.");
+          document.getElementById("attendance-certs").innerHTML = attendance.length
+            ? attendance.map(cemfCertificates.attendanceCard).join("")
+            : empty("تُصدر تلقائيًا عند تسجيل حضورك في الوقت المحدد.");
+          const count = document.getElementById("certs-count");
+          count.textContent = term.length + attendance.length;
+          count.hidden = !(term.length + attendance.length);
+        } catch (err) {
+          showAlert(document.getElementById("certs-alert"), err.message);
+        }
+      }
+      cemfCertificates.wire(document.getElementById("certs-card"), document.getElementById("certs-alert"));
+
+      // ---------------------------------------------------------- sub-tabs (own profile)
+      let certificatesLoaded = false;
+      const TAB_ON = "whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium border-brand-600 text-brand-700";
+      const TAB_OFF = "whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium border-transparent text-slate-600 hover:text-slate-900";
+      function showProfileTab(name, { focus = false } = {}) {
+        const certs = name === "certificates";
+        for (const [tab, on] of [["tab-overview", !certs], ["tab-certificates", certs]]) {
+          const el = document.getElementById(tab);
+          el.setAttribute("aria-selected", String(on));
+          el.tabIndex = on ? 0 : -1;
+          el.className = on ? TAB_ON : TAB_OFF;
+          if (on && focus) el.focus();
+        }
+        document.getElementById("panel-overview").classList.toggle("hidden", certs);
+        document.getElementById("certs-card").classList.toggle("hidden", !certs);
+        history.replaceState(null, "", certs ? `${location.pathname}${location.search}#certificates` : `${location.pathname}${location.search}`);
+        if (certs && !certificatesLoaded) {
+          certificatesLoaded = true;
+          loadCertificates();
+        }
+      }
+      document.getElementById("profile-tabs").addEventListener("click", (e) => {
+        const tab = e.target.closest("[data-profile-tab]");
+        if (tab) showProfileTab(tab.dataset.profileTab);
+      });
+      document.getElementById("profile-tabs").addEventListener("keydown", (e) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        const certs = document.getElementById("tab-certificates").getAttribute("aria-selected") === "true";
+        showProfileTab(certs ? "overview" : "certificates", { focus: true });
+      });
+
       async function loadPosts({ more = false } = {}) {
         const box = document.getElementById("posts");
         try {
@@ -225,6 +373,7 @@
         document.getElementById("f-bio").value = p.bio;
         document.getElementById("f-linkedin").value = p.linkedin_url;
         document.getElementById("f-x").value = p.x_url;
+        document.getElementById("f-national-id").value = p.national_id ?? "";
         document.getElementById("bio-count").textContent = `${p.bio.length} / 1000`;
         document.getElementById("remove-photo").classList.toggle("hidden", !p.avatar_url);
         editAlert.hidden = true;
@@ -250,6 +399,11 @@
         const name = document.getElementById("f-name").value.trim();
         if (name.length < 2) return showAlert(editAlert, "Your name must be at least 2 characters.");
         const college = document.getElementById("f-college").value;
+        const nationalId = document.getElementById("f-national-id").value.trim();
+        if (nationalId && !/^[0-9]{10}$/.test(nationalId)) {
+          document.getElementById("f-national-id").focus();
+          return showAlert(editAlert, "The National ID must be exactly 10 digits.");
+        }
         try {
           profile = await api.patch("club", "/profiles/me", {
             full_name: name,
@@ -259,6 +413,7 @@
             bio: document.getElementById("f-bio").value.trim(),
             linkedin_url: document.getElementById("f-linkedin").value.trim(),
             x_url: document.getElementById("f-x").value.trim(),
+            national_id: nationalId,
           });
           render();
           panel.classList.add("hidden");
@@ -314,7 +469,14 @@
         }
         document.getElementById("profile").classList.remove("hidden");
         render();
+        loadVolunteerHours();
         loadPosts();
+        if (profile.is_me && profile.role === "student") {
+          const tabs = document.getElementById("profile-tabs");
+          tabs.classList.remove("hidden");
+          tabs.classList.add("flex");
+          showProfileTab(location.hash === "#certificates" ? "certificates" : "overview");
+        }
         if (profile.is_me && params.get("edit") === "1") openEditor();
       })();
     }

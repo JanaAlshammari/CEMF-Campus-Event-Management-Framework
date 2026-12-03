@@ -518,6 +518,210 @@
           ]
         },
         {
+          "name": "A National ID must be 10 digits (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/profiles/me"
+            },
+            "description": "`national_id` (exactly 10 digits) is used for volunteering records and is shown only to the student and to admins. `\"\"` clears it; another account's ID is `409 national_id_taken`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"national_id\": \"12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A suggestion needs a known topic (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/suggestions"
+            },
+            "description": "Students send ideas to the admins with `POST /suggestions`: `category` `event_idea`, `interest_team`, `new_club`, `site_improvement` or `other`, a `title` and a `body` (10 a day).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"party\",\n  \"title\": \"Movie night\",\n  \"body\": \"A monthly movie night.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My suggestions (student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/suggestions/me"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All suggestions with their authors (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/suggestions?status=new"
+            },
+            "description": "Admins answer with `PATCH /suggestions/{id}` (`status`, `admin_note`); the student is notified."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find the Photography Club",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/clubs?q=photography"
+            },
+            "description": "Each club has `registration_start` / `registration_end` (its recruitment window), `applications_open` and `applications_status`: `open`, `not_open_yet` or `closed`. The seed closed the Photography Club's window 10 days ago."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('photo_club_id', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Applying outside the club's window is a 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/clubs/{{photo_club_id}}/applications"
+            },
+            "description": "Before the window: `409 applications_not_open`. Presidents, vice presidents and admins set the window with `PATCH /clubs/{id}` (`{\"registration_start\": ..., \"registration_end\": ...}`, `null` removes an end).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {},\n  \"major\": \"Computer Science\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('reason is applications_closed', () => pm.expect(pm.response.json().reason).to.eql('applications_closed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Club application form (student)",
           "request": {
             "method": "GET",
@@ -954,6 +1158,60 @@
               "raw": "{{club_url}}/api/v1/notifications?limit=10"
             },
             "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notification tab counts (student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/notifications/summary"
+            },
+            "description": "Total and unread per category for the Notifications page tabs: `clubs` (your clubs & committees), `followed` (favorited clubs), `events` (events & certificates), `bookings`, `other`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notifications in one tab (events & certificates)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{club_url}}/api/v1/notifications?category=events&limit=10"
+            },
+            "description": "`category` filters the list; each item also carries its `category`. `POST /notifications/read-all?category=...` marks one tab as read."
           },
           "event": [
             {
@@ -2713,6 +2971,333 @@
           ]
         },
         {
+          "name": "Can I run this event's check-in? (leader)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/check-in/access"
+            },
+            "description": "`can_check_in`: organisers and members of the event's check-in team. `is_organiser`: may also manage the team and issue certificates."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add a club member to the check-in team (organiser)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/check-in/team"
+            },
+            "description": "Accepted club members (e.g. the whole events committee) can then check attendees in from their own devices. Non-members: `400 not_club_member`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_ids\": [\n    {{leader_id}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Students outside the team can't run check-in (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/check-ins"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start an entrance kiosk (organiser or team)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/kiosks"
+            },
+            "description": "The `token` is shown once. The kiosk device sends it as `X-Kiosk-Token`; it works only on `/kiosk` endpoints for this event and stops when the event ends.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Postman kiosk\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('kiosk_token', body.token);",
+                  "pm.environment.set('kiosk_id', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kiosk screen (kiosk token)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Kiosk-Token",
+                "value": "{{kiosk_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/kiosk"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find yourself by name at the kiosk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Kiosk-Token",
+                "value": "{{kiosk_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/kiosk/search"
+            },
+            "description": "At most 6 registered attendees; only a first name, last initial and a masked email are returned.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"noura\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Self check-in before check-in opens is a 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Kiosk-Token",
+                "value": "{{kiosk_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/kiosk/check-in"
+            },
+            "description": "`identifier`: email, university ID or National ID (exact match), or `registration_id` from a name search. Volunteer hours are credited by the check-in.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"student@example.edu\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('reason is check_in_closed', () => pm.expect(pm.response.json().reason).to.eql('check_in_closed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "End the kiosk remotely (organiser or team)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/kiosks/{{kiosk_id}}/end"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "An ended kiosk is refused (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Kiosk-Token",
+                "value": "{{kiosk_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/kiosk"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('reason is kiosk_ended', () => pm.expect(pm.response.json().reason).to.eql('kiosk_ended'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove from the check-in team (organiser)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/events/{{new_event_id}}/check-in/team/{{leader_id}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "My certificates (student)",
           "request": {
             "method": "GET",
@@ -2725,6 +3310,461 @@
             "url": {
               "raw": "{{attendance_url}}/api/v1/certificates/me"
             },
+            "description": "Attendance certificates. The PDF (A4, Arabic) names the club's college as the issuer and shows the club's logo; its QR code opens the public verification page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('certificate_uid', body[0].certificate_uid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find the online workshop",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events?q=AI%20Study%20Group"
+            },
+            "description": "Events have `mode` (`in_person` / `online`) and `has_meeting_link`; the link itself is never in the event."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('online_event_id', body.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Meeting link of an online event (registered student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events/{{online_event_id}}/meeting-link"
+            },
+            "description": "For the club's organisers, admins and students registered for it; others get `403 not_registered`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "End-of-term certificates to review (president)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{president_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/term/review?club_id={{club_id}}"
+            },
+            "description": "Drafts (`is_published: false`) and published certificates that include the club. Preview with `preview_url`, publish with `POST /certificates/term/publish`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publishing an unknown certificate is a 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/term/publish"
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"certificate_uids\": [\n    \"CEMF-2000-AAAA-AAAA\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('reason is certificate_not_found', () => pm.expect(pm.response.json().reason).to.eql('certificate_not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My end-of-term volunteering certificates (student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/term/me"
+            },
+            "description": "Issued by an admin after each term: term, college, clubs and total volunteer hours. Download with `GET /certificates/{id}/download`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify a certificate (public, no login)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/verify/{{certificate_uid}}"
+            },
+            "description": "Anyone with the ID printed on a certificate can check it: student name, event or term, club(s), college and, for volunteering, the hours."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "An unknown certificate ID is a 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/certificates/verify/CEMF-2000-AAAA-AAAA"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('reason is certificate_not_found', () => pm.expect(pm.response.json().reason).to.eql('certificate_not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Volunteering events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{event_url}}/api/v1/events?volunteer=true&upcoming=false"
+            },
+            "description": "Events with `volunteer_hours` set: each student who checks in is credited with those hours."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My volunteer hours (student)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/me"
+            },
+            "description": "`total_hours` adds up the volunteering events the student checked in to (cancelled events don't count), with the events listed newest first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another student's volunteer hours is a 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/users/{{leader_id}}"
+            },
+            "description": "Admins can read any student's hours."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Volunteer report (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/report?club_id={{club_id}}"
+            },
+            "description": "Totals, hours per student (most first, with National IDs) and every record; omit `club_id` for all clubs and add `start_time` / `end_time` for a term. The admin's Volunteer reports page shows it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "End-of-term certificates need an ended term (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/term-certificates"
+            },
+            "description": "After the term: one certificate per student and college with the term's volunteer hours; issuing again refreshes them (same IDs). The printed term name is built from `semester` (first / second) and `academic_year` (2026-2027 or 26-27).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"semester\": \"second\",\n  \"academic_year\": \"2098-2099\",\n  \"start_time\": \"2099-01-01T00:00:00Z\",\n  \"end_time\": \"2099-06-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('reason is term_not_ended', () => pm.expect(pm.response.json().reason).to.eql('term_not_ended'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terms with prepared certificates (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/terms"
+            },
+            "description": "Term name, first day and `end_time` (the day after the last day), newest first. Volunteer reports use it to pick a term; exports passed `term_label` are named after it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Club activities credited as volunteer hours (president)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{president_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/clubs/{{club_id}}/activities"
+            },
+            "description": "Internal workshops, committee meetings and club tasks with the hours credited to each participant. `POST` records one (`title`, `kind`, `committee_id`, `activity_date`, `hours`, `participant_ids`); committee leaders record for their own committees."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Students can't see club activities (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/clubs/{{club_id}}/activities"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Issued end-of-term certificates (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/term-certificates"
+            },
             "description": ""
           },
           "event": [
@@ -2734,6 +3774,87 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export volunteers for the national platform (admin, CSV)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/export?club_id={{club_id}}"
+            },
+            "description": "CSV: name, email, 10-digit National ID, university ID, event, club, date, credited hours. `event_id=` for one event; `start_time` / `end_time` limit a club export to a term."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excel workbook for the national platform (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/export?club_id={{club_id}}&format=xlsx"
+            },
+            "description": "Sheets: total hours per student (with National IDs) and every check-in."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Club officers can't export National IDs (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leader_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{attendance_url}}/api/v1/volunteering/export?club_id={{club_id}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
                 ]
               }
             }

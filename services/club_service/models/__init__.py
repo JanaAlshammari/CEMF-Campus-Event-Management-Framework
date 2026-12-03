@@ -18,11 +18,14 @@ from services.club_service.models.enums import (
     GlobalRole,
     MembershipStatus,
     NotificationKind,
+    SuggestionCategory,
+    SuggestionStatus,
 )
 from services.club_service.models.favorite import ClubFavorite
 from services.club_service.models.membership import Membership
 from services.club_service.models.notification import Notification
 from services.club_service.models.post import ClubPost
+from services.club_service.models.suggestion import Suggestion
 from services.club_service.models.user import User
 
 __all__ = [
@@ -45,5 +48,8 @@ __all__ = [
     "MembershipStatus",
     "Notification",
     "NotificationKind",
+    "Suggestion",
+    "SuggestionCategory",
+    "SuggestionStatus",
     "User",
 ]

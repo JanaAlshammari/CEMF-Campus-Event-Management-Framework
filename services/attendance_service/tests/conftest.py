@@ -9,13 +9,13 @@ from fastapi.testclient import TestClient
 
 from services.attendance_service.database import db
 from services.attendance_service.main import app
-from services.attendance_service.schemas.attendance import TicketCheck
+from services.attendance_service.schemas.attendance import Registrant, TicketCheck
 from services.attendance_service.services.gateways import (
     get_club_gateway,
     get_event_gateway,
     get_registration_gateway,
 )
-from shared.clients import EventInfo, UserInfo
+from shared.clients import ClubEmblem, ClubInfo, EventInfo, UserInfo
 from shared.errors import NotFoundError
 from shared.schemas import ClubAccessInfo
 from shared.security import decode_access_token
@@ -24,10 +24,31 @@ from shared.testing import bearer, prepare_schema, truncate_all
 CLUB_ID = 10
 ADMIN_ID, LEADER_ID, STUDENT_ID, STUDENT2_ID = 1, 21, 30, 31
 ADMIN, LEADER = bearer(ADMIN_ID, "admin"), bearer(LEADER_ID)
+NON_MEMBER_ID = 99
+PRESIDENT_ID = 20  # president of CLUB_ID (manages the club, publishes its certificates)
+PRESIDENT = bearer(PRESIDENT_ID)
+MEMBER_IDS = {STUDENT_ID, 31, 32, 33}  # accepted members of CLUB_ID (besides the leader)
 STUDENT, STUDENT2 = bearer(STUDENT_ID), bearer(STUDENT2_ID)
 
 # events
 RUNNING, LATE, FUTURE, DRAFT, CANCELLED, ENDED, OTHER = 1, 2, 3, 4, 5, 6, 7
+VOLUNTEER, VOLUNTEER_CANCELLED = 8, 9  # volunteering events (3 h and 2 h)
+OTHER_CLUB_ID = 11  # a club of another college
+VOLUNTEER_OTHER_CLUB = 12  # its volunteering event (2 h)
+
+
+def _png() -> bytes:
+    """A small PNG, used as a club logo."""
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGBA", (8, 8), (64, 0, 128, 255)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+PNG = _png()
 
 
 def now() -> datetime:
@@ -35,11 +56,19 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _event(event_id: int, start_min: float, length_min: float = 120, status: str = "published"):
+def _event(
+    event_id: int,
+    start_min: float,
+    length_min: float = 120,
+    status: str = "published",
+    volunteer_hours: float | None = None,
+    club_id: int = CLUB_ID,
+):
     start = now() + timedelta(minutes=start_min)
     return EventInfo(
+        volunteer_hours=volunteer_hours,
         id=event_id,
-        club_id=CLUB_ID,
+        club_id=club_id,
         title=f"Event {event_id}",
         status=status,
         start_time=start,
@@ -60,12 +89,22 @@ class FakeEventGateway:
             CANCELLED: _event(CANCELLED, -10, status="cancelled"),
             ENDED: _event(ENDED, -300),
             OTHER: _event(OTHER, -10),
+            VOLUNTEER: _event(VOLUNTEER, -2000, volunteer_hours=3),
+            VOLUNTEER_CANCELLED: _event(
+                VOLUNTEER_CANCELLED, -3000, status="cancelled", volunteer_hours=2
+            ),
+            VOLUNTEER_OTHER_CLUB: _event(
+                VOLUNTEER_OTHER_CLUB, -2500, volunteer_hours=2, club_id=OTHER_CLUB_ID
+            ),
         }
 
     def get_event(self, event_id: int, token: str) -> EventInfo:
         if event_id not in self.events:
             raise NotFoundError("Event not found")
         return self.events[event_id]
+
+    def lookup_events(self, event_ids: list[int]) -> dict[int, EventInfo]:
+        return {i: self.events[i] for i in event_ids if i in self.events}
 
 
 class FakeClubGateway:
@@ -74,7 +113,8 @@ class FakeClubGateway:
     def get_access(self, club_id: int, token: str) -> ClubAccessInfo:
         claims = decode_access_token(token)
         user_id, is_admin = int(claims["sub"]), claims["role"] == "admin"
-        manages = is_admin or user_id == LEADER_ID
+        president = user_id == PRESIDENT_ID and club_id == CLUB_ID
+        manages = is_admin or user_id == LEADER_ID or president
         return ClubAccessInfo(
             club_id=club_id,
             club_name="Computer Science Club",
@@ -82,10 +122,42 @@ class FakeClubGateway:
             global_role=claims["role"],
             club_is_active=True,
             membership_status=None,
-            club_role="committee_leader" if manages and not is_admin else None,
+            club_role=(
+                "president"
+                if president
+                else "committee_leader" if manages and not is_admin else None
+            ),
             can_manage_events=manages,
+            can_manage_club=is_admin or president,
+        )
+
+    def list_committees(self, club_id: int, token: str) -> list[dict]:
+        claims = decode_access_token(token)
+        user_id, is_admin = int(claims["sub"]), claims["role"] == "admin"
+        manages = is_admin or (user_id == PRESIDENT_ID and club_id == CLUB_ID)
+        return [  # the leader leads Media, not Events
+            {"id": 1, "name": "Media", "can_manage_members": manages or user_id == LEADER_ID},
+            {"id": 2, "name": "Events", "can_manage_members": manages},
+        ]
+
+    def get_member_access(self, club_id: int, user_id: int) -> ClubAccessInfo:
+        member = user_id in MEMBER_IDS or user_id == LEADER_ID
+        return ClubAccessInfo(
+            club_id=club_id,
+            club_name="Computer Science Club",
+            user_id=user_id,
+            global_role="admin" if user_id == ADMIN_ID else "student",
+            club_is_active=True,
+            membership_status="accepted" if member else None,
+            club_role=(
+                ("committee_leader" if user_id == LEADER_ID else "member") if member else None
+            ),
+            can_manage_events=user_id in (LEADER_ID, ADMIN_ID),
             can_manage_club=False,
         )
+
+    def lookup_clubs(self, club_ids: list[int]) -> dict[int, ClubInfo]:
+        return {cid: CLUBS[cid] for cid in club_ids if cid in CLUBS}
 
     def lookup_users(self, user_ids: list[int]) -> dict[int, UserInfo]:
         return {
@@ -94,6 +166,7 @@ class FakeClubGateway:
                 email=f"u{uid}@example.edu",
                 full_name=f"Student {uid}",
                 university_id=f"22{uid:05d}",
+                national_id=f"10000000{uid:02d}",
                 role="student",
                 is_active=True,
             )
@@ -156,8 +229,85 @@ class FakeRegistrationGateway:
             result="accepted", message="Checked in.", checked_in_at=ticket.checked_in_at, **info
         )
 
+    def registrants(self, event_id: int) -> list[Registrant]:
+        return [
+            Registrant(
+                registration_id=t.registration_id,
+                user_id=t.user_id,
+                ticket_code=code,
+                checked_in_at=t.checked_in_at,
+            )
+            for code, t in self.tickets.items()
+            if t.event_id == event_id and not t.cancelled
+        ]
+
     def registered_count(self, event_id: int, token: str) -> int:
         return sum(1 for t in self.tickets.values() if t.event_id == event_id and not t.cancelled)
+
+
+CLUBS = {
+    CLUB_ID: ClubInfo(
+        id=CLUB_ID,
+        name="Computer Science Club",
+        college_id=1,
+        college_name="College of Computing",
+        college_name_ar="كلية الحوسبة",
+        has_logo=True,
+    ),
+    OTHER_CLUB_ID: ClubInfo(
+        id=OTHER_CLUB_ID,
+        name="Robotics Club",
+        college_id=2,
+        college_name="College of Engineering",
+        college_name_ar="كلية الهندسة",
+    ),
+}
+
+
+@pytest.fixture(autouse=True)
+def fake_emblems(monkeypatch) -> list[int]:
+    """Club names, colleges and logos for certificates, without the Club service.
+    Returns the ids asked for."""
+    import base64
+
+    from services.attendance_service.services import certificates, term_certificates
+
+    asked: list[int] = []
+
+    def fetch(club_id: int):
+        asked.append(club_id)
+        info = CLUBS.get(club_id)
+        if info is None:
+            return None
+        logo = base64.b64encode(PNG).decode() if info.has_logo else None
+        return ClubEmblem(**info.model_dump(), logo_base64=logo, logo_content_type="image/png")
+
+    monkeypatch.setattr(certificates, "fetch_emblem", fetch)
+    monkeypatch.setattr(term_certificates, "fetch_emblem", fetch)
+    return asked
+
+
+class NoticeRecorder:
+    """Stands in for the Club service when certificates are published (background tasks
+    call the gateway directly): records the notices instead of sending them."""
+
+    def __init__(self) -> None:
+        self.items: list[dict] = []
+
+    def notify_certificates(self, items: list[dict]) -> int:
+        self.items.extend(items)
+        return len(items)
+
+
+@pytest.fixture(autouse=True)
+def notices(monkeypatch) -> NoticeRecorder:
+    """Published-certificate notifications, captured (never sent to a real service)."""
+    from services.attendance_service.services import issuance, term_certificates
+
+    recorder = NoticeRecorder()
+    monkeypatch.setattr(issuance, "get_club_gateway", lambda: recorder)
+    monkeypatch.setattr(term_certificates, "get_club_gateway", lambda: recorder)
+    return recorder
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -187,6 +337,17 @@ def client(registration_gw: FakeRegistrationGateway) -> Iterator[TestClient]:
     app.dependency_overrides[get_registration_gateway] = lambda: registration_gw
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+def publish_all() -> None:
+    """Release every stored certificate to its student (what the organisers' Publish
+    action does after an event; these tests' events are still running)."""
+    from services.attendance_service.models import Certificate, TermCertificate
+
+    with db.session() as session:
+        session.query(Certificate).update({"is_published": True})
+        session.query(TermCertificate).update({"is_published": True})
+        session.commit()
 
 
 def open_check_in(client: TestClient, event_id: int = RUNNING):

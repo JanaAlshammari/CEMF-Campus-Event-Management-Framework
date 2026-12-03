@@ -165,6 +165,10 @@ class FakeRegistrationGateway:
         self.calls = log  # shared with the resource fake to check call order
         self.registered = 0
         self.fail_with: AppError | None = None
+        self.registered_users: set[tuple[int, int]] = set()  # (event_id, user_id)
+
+    def is_registered(self, event_id: int, user_id: int) -> bool:
+        return (event_id, user_id) in self.registered_users
 
     def cancel_all(self, event_id: int) -> int:
         self.calls.append(("registrations_cancel_all", event_id))
@@ -172,9 +176,9 @@ class FakeRegistrationGateway:
             raise self.fail_with
         return self.registered
 
-    def set_capacity(self, event_id: int, capacity: int) -> None:
+    def set_capacity(self, event_id: int, capacity: int | None) -> None:
         self.calls.append(("set_capacity", event_id, capacity))
-        if self.registered > capacity:
+        if capacity is not None and self.registered > capacity:
             raise ConflictError(f"{self.registered} students are already registered")
 
 

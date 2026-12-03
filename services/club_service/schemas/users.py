@@ -10,6 +10,7 @@ from services.club_service.models.enums import GlobalRole
 from services.club_service.schemas.common import ORMModel
 
 _UNIVERSITY_ID_RE = re.compile(r"^\d{6,20}$")
+_NATIONAL_ID_RE = re.compile(r"^\d{10}$")
 
 
 def _check_password_strength(value: str) -> str:
@@ -26,6 +27,15 @@ def _check_university_id(value: str | None) -> str | None:
     return value
 
 
+def _check_national_id(value: str | None) -> str | None:
+    """National IDs are exactly 10 digits; "" clears the field."""
+    if value == "":
+        return None
+    if value is not None and not _NATIONAL_ID_RE.match(value):
+        raise ValueError("National ID must be exactly 10 digits")
+    return value
+
+
 # bcrypt only uses the first 72 bytes, so longer passwords are rejected outright.
 Password = Annotated[
     str, Field(min_length=8, max_length=72), AfterValidator(_check_password_strength)
@@ -35,6 +45,11 @@ UniversityId = Annotated[
     str | None,
     StringConstraints(strip_whitespace=True),
     AfterValidator(_check_university_id),
+]
+NationalId = Annotated[
+    str | None,
+    StringConstraints(strip_whitespace=True),
+    AfterValidator(_check_national_id),
 ]
 Email = Annotated[EmailStr, AfterValidator(lambda v: v.lower())]
 
@@ -62,6 +77,7 @@ class UserOut(ORMModel):
     email: str
     full_name: str
     university_id: str | None
+    national_id: str | None
     role: GlobalRole
     is_active: bool
     created_at: datetime
@@ -90,6 +106,7 @@ class UserCreate(BaseModel):
     email: Email
     full_name: FullName
     university_id: UniversityId = None
+    national_id: NationalId = None
     password: Password
     role: GlobalRole = GlobalRole.STUDENT
 
@@ -99,17 +116,22 @@ class UserUpdate(BaseModel):
 
     full_name: FullName | None = None
     university_id: UniversityId = None
+    national_id: NationalId = Field(
+        default=None, description='10 digits; send null or "" to clear it'
+    )
     role: GlobalRole | None = None
     is_active: bool | None = None
     password: Password | None = None
 
 
 class InternalUserOut(ORMModel):
-    """User info returned to other services on internal endpoints."""
+    """User info returned to other services on internal endpoints. Services must not pass
+    `national_id` on to club officers (it is for the admin's volunteering export)."""
 
     id: int
     email: str
     full_name: str
     university_id: str | None
+    national_id: str | None
     role: GlobalRole
     is_active: bool

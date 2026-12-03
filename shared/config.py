@@ -64,6 +64,8 @@ class Settings(BaseSettings):
 
     # Browser access
     cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500"
+    # Where the web pages are served; printed on certificates for verification
+    frontend_url: str = "http://localhost:5500"
 
     # File storage
     storage_dir: str = "./storage"
@@ -73,6 +75,7 @@ class Settings(BaseSettings):
     # Attendance & certificates
     checkin_opens_minutes_before: int = 60  # organisers may open check-in this early
     certificate_max_late_minutes: int = 30  # attendance threshold for a certificate
+    certificate_utc_offset_hours: float = 3  # dates on certificates (Saudi Arabia: UTC+3)
 
     # Email (certificates). EMAIL_BACKEND: auto | smtp | console | memory
     email_backend: str = "auto"  # auto = smtp if SMTP_HOST is set, otherwise console

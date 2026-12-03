@@ -1,10 +1,12 @@
 """Club model."""
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -59,6 +61,15 @@ class Club(TimestampMixin, Base):
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
 
+    # Recruitment window: new membership applications are accepted only between these
+    # times (either end may be open; both empty = applications always open).
+    registration_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    registration_end: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     college_ref: Mapped["College | None"] = relationship(lazy="selectin")
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="club", cascade="all, delete-orphan"
@@ -69,5 +80,10 @@ class Club(TimestampMixin, Base):
         Index("uq_clubs_name_lower", func.lower(name), unique=True),
         CheckConstraint(
             "founded_year IS NULL OR founded_year BETWEEN 1900 AND 2100", name="founded_year"
+        ),
+        CheckConstraint(
+            "registration_start IS NULL OR registration_end IS NULL "
+            "OR registration_end > registration_start",
+            name="registration_window",
         ),
     )

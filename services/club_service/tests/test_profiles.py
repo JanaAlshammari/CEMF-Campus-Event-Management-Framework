@@ -120,7 +120,7 @@ def test_others_see_profile_without_contact_details_or_favorites(
     body = client.get(f"{PROFILES}/{owner.id}", headers=auth(viewer)).json()
     assert body["is_me"] is False
     assert body["email"] is None and body["favorites"] is None
-    assert "university_id" not in body
+    assert body["university_id"] is None and body["national_id"] is None
     assert [(c["club_name"], c["club_role"]) for c in body["clubs"]] == [("AI Club", "president")]
 
     mine = client.get(f"{PROFILES}/me", headers=auth(owner)).json()

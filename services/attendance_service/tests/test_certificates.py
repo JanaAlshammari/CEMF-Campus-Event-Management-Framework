@@ -11,6 +11,7 @@ from services.attendance_service.tests.conftest import (
     STUDENT,
     STUDENT2,
     open_check_in,
+    publish_all,
     scan,
 )
 
@@ -18,7 +19,23 @@ UID_RE = re.compile(r"^CEMF-\d{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
 
 
 def _my_certificates(client, headers=STUDENT):
+    publish_all()  # students only see published certificates
     return client.get("/api/v1/certificates/me", headers=headers).json()
+
+
+def test_certificates_stay_hidden_until_published(client):
+    open_check_in(client)
+    scan(client, "AAAA-AAAA-AAAA")
+    assert client.get("/api/v1/certificates/me", headers=STUDENT).json() == []
+    with db.session() as session:
+        uid = session.query(Certificate).one().certificate_uid
+    assert client.get(f"/api/v1/certificates/{uid}/download", headers=STUDENT).status_code == 404
+    assert client.get(f"/api/v1/certificates/verify/{uid}").status_code == 404
+    publish_all()
+    assert (
+        client.get("/api/v1/certificates/me", headers=STUDENT).json()[0]["certificate_uid"] == uid
+    )
+    assert client.get(f"/api/v1/certificates/verify/{uid}").status_code == 200
 
 
 def test_certificate_is_generated_in_background_after_check_in(client):
@@ -107,10 +124,13 @@ def test_arabic_names_use_the_bundled_font_and_are_shaped():
 
     name = "نورة الشمري"  # Arabic name
     text, font = certificate_service.prepare_text(name, bold=True)
-    assert font == "Amiri-Bold"
+    assert font == "PlexArabic-Bold"  # the certificate typeface
     assert text != name  # letters joined into presentation forms and reordered
     assert all("ﹰ" <= ch <= "﻿" or ch == " " for ch in text)
-    assert certificate_service.prepare_text("Noura Alshammari") == ("Noura Alshammari", "Helvetica")
+    assert certificate_service.prepare_text("Noura Alshammari") == (
+        "Noura Alshammari",
+        "PlexArabic",
+    )
 
     certificate = Certificate(
         certificate_uid="CEMF-2026-ABCD-EFGH",
@@ -124,4 +144,4 @@ def test_arabic_names_use_the_bundled_font_and_are_shaped():
     )
     pdf = certificate_service.render_pdf(certificate)
     assert pdf.startswith(b"%PDF")
-    assert b"Amiri" in pdf  # the Arabic-capable font is embedded
+    assert b"IBMPlexSansArabic" in pdf  # the Arabic-capable font is embedded

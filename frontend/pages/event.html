@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/theme.css?v=21" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js"></script>
+  <script src="/js/theme.js?v=21"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -23,6 +23,8 @@
     <article id="event" class="mt-4 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       <div class="flex flex-wrap items-center gap-2">
         <span id="status"></span>
+        <span id="volunteer"></span>
+        <span id="mode-badge"></span>
         <span id="club-name" class="text-sm font-medium text-brand-700"></span>
       </div>
       <h1 id="title" class="mt-2 text-2xl font-semibold"></h1>
@@ -31,6 +33,8 @@
         <div><dt class="text-slate-500">Where</dt><dd id="where" class="font-medium"></dd></div>
         <div><dt class="text-slate-500">Capacity</dt><dd id="capacity" class="font-medium"></dd></div>
       </dl>
+      <p id="volunteer-note" class="mt-4 hidden rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800"></p>
+      <div id="meeting-box" class="mt-4 hidden flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800"></div>
       <p id="cancel-reason" class="mt-4 hidden rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800"></p>
       <p id="description" class="mt-5 whitespace-pre-line text-slate-700"></p>
     </article>
@@ -55,6 +59,17 @@
       <div id="feedback-body" class="mt-3"></div>
     </section>
 
+    <!-- Check-in team members (not organisers) get the check-in tool -->
+    <section id="team-panel" class="mt-6 hidden rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-semibold">You're on the check-in team</h2>
+          <p class="text-sm text-slate-600">Check attendees in from your own phone: scan tickets, type codes or start the entrance kiosk.</p>
+        </div>
+        <a id="team-checkin-link" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Run check-in</a>
+      </div>
+    </section>
+
     <!-- Organiser tools: only shown to the club's President / Committee Leaders and admins -->
     <section id="organiser" class="mt-6 hidden space-y-6">
       <div class="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
@@ -63,6 +78,7 @@
           <a id="edit-link" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Edit event</a>
           <a id="feedback-link" class="hidden rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Feedback &amp; report</a>
           <a id="checkin-link" class="hidden rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand hover:bg-brand-700">Run check-in</a>
+          <button id="export-volunteers" type="button" class="hidden rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-50" title="Name, email, National ID and hours of every checked-in volunteer, for the national volunteering platform">Export volunteers (CSV)</button>
           <button id="publish-btn" class="hidden rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:brightness-110">Publish</button>
           <button id="show-cancel-btn" class="hidden rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Cancel event…</button>
         </div>
@@ -97,9 +113,9 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="font-semibold">Certificates</h2>
-            <p class="mt-1 text-sm text-slate-600">Finalise attendance and email each verified attendee their PDF certificate at their registered address. Running it again only sends what hasn't been sent yet.</p>
+            <p class="mt-1 text-sm text-slate-600">Certificates stay hidden from students until you publish them. Publishing finalises attendance and releases each verified attendee's certificate: they see it on their profile, get the PDF by email and are notified. Running it again only sends what hasn't been sent yet.</p>
           </div>
-          <button id="issue-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Issue &amp; email certificates</button>
+          <button id="issue-btn" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700 disabled:opacity-60">Publish certificates</button>
         </div>
         <p id="cert-summary" class="mt-3 text-sm text-slate-700" aria-live="polite"></p>
         <div class="mt-3 overflow-x-auto">
@@ -132,10 +148,10 @@
     </section>
   </main>
 
-  <script src="/js/config.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/bookings.js"></script>
+  <script src="/js/config.js?v=21"></script>
+  <script src="/js/auth.js?v=21"></script>
+  <script src="/js/api.js?v=21"></script>
+  <script src="/js/bookings.js?v=21"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const eventId = Number(new URLSearchParams(location.search).get("id"));
@@ -149,9 +165,17 @@
         document.title = `${event.title} · CEMF`;
         document.getElementById("status").innerHTML = statusBadge(event.has_ended && event.status !== "cancelled" ? "ended" : event.status);
         document.getElementById("title").textContent = event.title;
+        document.getElementById("volunteer").innerHTML = volunteerBadge(event);
+        const volunteerNote = document.getElementById("volunteer-note");
+        volunteerNote.classList.toggle("hidden", event.volunteer_hours == null);
+        if (event.volunteer_hours != null) {
+          volunteerNote.textContent = `This is a volunteering event: everyone who checks in is credited with ${hoursText(event.volunteer_hours)} of volunteer hours on their profile.`;
+        }
         document.getElementById("when").textContent = formatRange(event.start_time, event.end_time);
-        document.getElementById("where").textContent = event.location;
-        document.getElementById("capacity").textContent = `${event.capacity} seats`;
+        document.getElementById("where").textContent = event.mode === "online" ? "Online" : event.location;
+        document.getElementById("mode-badge").innerHTML = event.mode === "online"
+          ? '<span class="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Online</span>' : "";
+        document.getElementById("capacity").textContent = event.capacity == null ? "Unlimited seats" : `${event.capacity} seats`;
         document.getElementById("description").textContent = event.description;
         const reason = document.getElementById("cancel-reason");
         reason.classList.toggle("hidden", event.status !== "cancelled");
@@ -170,6 +194,8 @@
         checkin.href = `/pages/check-in.html?event_id=${event.id}`;
         checkin.classList.toggle("hidden", !(event.status === "published" && !event.has_ended));
         document.getElementById("publish-btn").classList.toggle("hidden", !(event.status === "draft" && !event.has_ended));
+        document.getElementById("export-volunteers").classList.toggle(
+          "hidden", !(cemfAuth.isAdmin() && event.volunteer_hours != null && event.status === "published"));
         document.getElementById("show-cancel-btn").classList.toggle("hidden", !isOpen());
         document.getElementById("booking-request-box").classList.toggle("hidden", !isOpen());
         document.getElementById("resources-link").href = `/pages/resources.html?club=${event.club_id}`;
@@ -212,7 +238,7 @@
           const pending = data.rows.filter((r) => r.eligible && r.email_status !== "sent" && r.email_status !== "failed" && r.certificate_uid).length;
           document.getElementById("cert-summary").textContent = data.attendees === 0
             ? "Nobody checked in at this event."
-            : `${data.emailed} of ${data.rows.filter((r) => r.eligible).length} verified attendees emailed`
+            : `${data.published} of ${data.rows.filter((r) => r.eligible).length} verified attendees' certificates published · ${data.emailed} emailed`
               + (data.failed ? ` · ${data.failed} failed` : "")
               + (pending && data.finalized_at ? ` · sending ${pending}…` : "")
               + (data.finalized_at ? ` · attendance finalised ${formatDateTime(data.finalized_at)}` : "");
@@ -227,7 +253,8 @@
                   <td class="py-2 pr-4"><div class="font-medium">${escapeHtml(r.student_name ?? "Student #" + r.user_id)}</div>
                     <div class="text-xs text-slate-500">${escapeHtml(r.email ?? "")}</div></td>
                   <td class="whitespace-nowrap py-2 pr-4 text-slate-600">${escapeHtml(new Date(r.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</td>
-                  <td class="py-2 pr-4 font-mono text-xs">${escapeHtml(r.certificate_uid ?? "—")}</td>
+                  <td class="py-2 pr-4"><span class="font-mono text-xs">${escapeHtml(r.certificate_uid ?? "—")}</span>
+                    ${r.certificate_uid ? (r.published ? statusBadge("published", "Published") : statusBadge("draft", "Draft")) : ""}</td>
                   <td class="py-2">${emailCell(r)}</td>
                 </tr>`).join("")
             : `<tr><td colspan="4" class="py-3 text-slate-500">No attendees.</td></tr>`;
@@ -243,10 +270,13 @@
         button.disabled = true;
         try {
           const result = await api.post("attendance", `/certificates/events/${eventId}/issue`);
-          showAlert(alertBox, result.queued
-            ? `Sending ${result.queued} certificate${result.queued === 1 ? "" : "s"} by email…`
-              + (result.skipped_late ? ` ${result.skipped_late} late arrival${result.skipped_late === 1 ? "" : "s"} skipped.` : "")
-            : "Everyone eligible has already been emailed.", "success");
+          showAlert(alertBox, (result.published
+            ? `Published ${result.published} certificate${result.published === 1 ? "" : "s"}: students can see ${result.published === 1 ? "it" : "them"} now. `
+            : "")
+            + (result.queued
+              ? `Sending ${result.queued} by email…`
+              : "Everyone eligible has already been emailed.")
+            + (result.skipped_late ? ` ${result.skipped_late} late arrival${result.skipped_late === 1 ? "" : "s"} skipped.` : ""), "success");
           clearInterval(certPoll);
           let rounds = 0;
           certPoll = setInterval(async () => {  // follow progress until the queue is done
@@ -270,7 +300,26 @@
       // ---------------- seats and the student's own registration
       const registrationOpen = () => event.status === "published" && new Date(event.start_time) > new Date();
 
+      // Online events: the meeting link, for organisers and registered students.
+      async function loadMeeting() {
+        const box = document.getElementById("meeting-box");
+        if (event.mode !== "online" || event.status === "cancelled") return box.classList.add("hidden");
+        box.classList.remove("hidden");
+        box.classList.add("flex");
+        try {
+          const { meeting_url: url } = await api.get("event", `/events/${eventId}/meeting-link`);
+          box.innerHTML = `
+            <span><span class="font-semibold">Online event.</span> Join with the meeting link${event.has_ended ? "" : " when it starts"}.</span>
+            <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-on-brand hover:bg-brand-700">Join meeting</a>`;
+        } catch (err) {
+          box.innerHTML = err.reason === "not_registered"
+            ? `<span><span class="font-semibold">Online event.</span> Register to get the meeting link.</span>`
+            : `<span>The meeting link isn't available right now.</span>`;
+        }
+      }
+
       async function loadRegistration() {
+        loadMeeting();
         if (event.status === "draft") return;  // drafts have no registrations
         const panel = document.getElementById("registration-panel");
         try {
@@ -282,10 +331,15 @@
               : Promise.resolve([]),
           ]);
           panel.classList.remove("hidden");
-          document.getElementById("seats-text").textContent =
-            `${seats.registered} of ${seats.capacity} seats taken · ${seats.seats_left} left`;
-          document.getElementById("seats-bar").style.width =
-            `${Math.min(100, Math.round((seats.registered / seats.capacity) * 100))}%`;
+          const unlimited = seats.capacity == null;
+          document.getElementById("seats-text").textContent = unlimited
+            ? `${seats.registered} registered · unlimited seats`
+            : `${seats.registered} of ${seats.capacity} seats taken · ${seats.seats_left} left`;
+          document.getElementById("seats-bar").parentElement.hidden = unlimited;
+          if (!unlimited) {
+            document.getElementById("seats-bar").style.width =
+              `${Math.min(100, Math.round((seats.registered / seats.capacity) * 100))}%`;
+          }
 
           const actions = document.getElementById("registration-actions");
           const registration = mine[0];
@@ -487,6 +541,25 @@
       });
       document.getElementById("show-cancelled").addEventListener("change", loadAttendees);
 
+      document.getElementById("export-volunteers").addEventListener("click", async () => {
+        try {
+          await api.download("attendance", `/volunteering/export?event_id=${event.id}`, `volunteers-event-${event.id}.csv`);
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      });
+
+      // Members of the event's check-in team (who aren't organisers) get a link to the tool.
+      async function showTeamPanel() {
+        if (event.status !== "published" || event.has_ended) return;
+        try {
+          const access = await api.get("attendance", `/events/${event.id}/check-in/access`);
+          if (!access.is_staff) return;
+          document.getElementById("team-checkin-link").href = `/pages/check-in.html?event_id=${event.id}`;
+          document.getElementById("team-panel").classList.remove("hidden");
+        } catch { /* no check-in tool for this user */ }
+      }
+
       (async () => {
         if (!eventId) {
           showAlert(alertBox, "No event selected.");
@@ -502,6 +575,7 @@
           await loadRegistration();
           loadFeedback();
           if (cemfAuth.canOrganise(event.club_id)) await refreshOrganiserData();
+          else showTeamPanel();
           if (location.hash === "#feedback") document.getElementById("feedback").scrollIntoView();
         } catch (err) {
           showAlert(alertBox, err.status === 404 ? "This event doesn't exist or isn't published yet." : err.message);

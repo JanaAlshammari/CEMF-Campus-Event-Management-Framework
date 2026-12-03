@@ -56,24 +56,41 @@ class SeatsOut(BaseModel):
     """Seat availability of an event."""
 
     event_id: int
-    capacity: int
+    capacity: int | None = Field(description="null: unlimited seats (e.g. online events)")
     registered: int
-    seats_left: int
+    seats_left: int | None
     is_full: bool
 
 
 class CapacityCheck(BaseModel):
-    """Internal: the event's new seat limit."""
+    """Internal: the event's new seat limit (null: unlimited)."""
 
-    capacity: int = Field(gt=0)
+    capacity: int | None = Field(default=None, gt=0)
 
 
 class CapacityCheckOut(BaseModel):
     """Internal: result of a successful capacity change."""
 
     event_id: int
-    capacity: int
+    capacity: int | None
     registered: int
+
+
+class EventRegistrant(BaseModel):
+    """Internal: a confirmed registration of an event, with its ticket (kiosk check-in)."""
+
+    registration_id: int
+    user_id: int
+    ticket_code: str
+    checked_in_at: datetime | None
+
+
+class RegisteredOut(BaseModel):
+    """Internal: whether a student is registered for an event."""
+
+    event_id: int
+    user_id: int
+    registered: bool
 
 
 class CancelResult(BaseModel):

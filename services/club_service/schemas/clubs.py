@@ -1,9 +1,9 @@
 """Club, club profile and club-access schemas."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from services.club_service.schemas.users import UserBrief
 from shared.auth import ClubRole
@@ -14,6 +14,15 @@ LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=50
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=150)]
 FoundedYear = Annotated[int, Field(ge=1900, le=2100)]
 MAX_PROFILE_ITEMS = 50
+
+# "open": applications accepted now; "not_open_yet": before registration_start;
+# "closed": after registration_end.
+ApplicationsStatus = Literal["open", "not_open_yet", "closed"]
+
+
+def _check_window(start: datetime | None, end: datetime | None) -> None:
+    if start is not None and end is not None and end <= start:
+        raise ValueError("registration_end must be after registration_start")
 
 
 class Achievement(BaseModel):
@@ -49,6 +58,13 @@ class ClubCreate(BaseModel):
     achievements: list[Achievement] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
     leadership_history: list[PastLeader] = Field(default_factory=list, max_length=MAX_PROFILE_ITEMS)
     president_user_id: int | None = None
+    registration_start: AwareDatetime | None = None
+    registration_end: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _window(self) -> Self:
+        _check_window(self.registration_start, self.registration_end)
+        return self
 
 
 class ClubUpdate(BaseModel):
@@ -56,6 +72,8 @@ class ClubUpdate(BaseModel):
 
     Send `founded_year: null` or `college_id: null` to clear them; lists replace the
     stored list. Choosing a `college_id` clears the old free-text `college`.
+    `registration_start` / `registration_end` set the window in which new membership
+    applications are accepted (`null` removes that end of the window).
     """
 
     name: ClubName | None = None
@@ -68,6 +86,13 @@ class ClubUpdate(BaseModel):
     achievements: list[Achievement] | None = Field(default=None, max_length=MAX_PROFILE_ITEMS)
     leadership_history: list[PastLeader] | None = Field(default=None, max_length=MAX_PROFILE_ITEMS)
     is_active: bool | None = None
+    registration_start: AwareDatetime | None = None
+    registration_end: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _window(self) -> Self:
+        _check_window(self.registration_start, self.registration_end)
+        return self
 
 
 class ClubOut(BaseModel):
@@ -90,6 +115,16 @@ class ClubOut(BaseModel):
     achievements: list[Achievement]
     leadership_history: list[PastLeader]
     is_favorite: bool = Field(default=False, description="Whether the caller favorited this club")
+    registration_start: datetime | None = Field(
+        default=None, description="Applications open at (null: no start limit)"
+    )
+    registration_end: datetime | None = Field(
+        default=None, description="Applications close at (null: no end limit)"
+    )
+    applications_open: bool = Field(
+        default=True, description="Whether new membership applications are accepted now"
+    )
+    applications_status: ApplicationsStatus = "open"
     created_at: datetime
 
 

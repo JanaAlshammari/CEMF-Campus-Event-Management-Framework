@@ -1,5 +1,7 @@
 """Club profiles, search, logos and president assignment."""
 
+from datetime import datetime
+
 from fastapi import UploadFile
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -55,12 +57,24 @@ def ensure_college_exists(db: Session, college_id: int) -> None:
         raise BadRequestError("Unknown college", reason="unknown_college")
 
 
+def applications_status(club: Club, now: datetime | None = None) -> str:
+    """ "open", "not_open_yet" (before registration_start) or "closed" (after
+    registration_end). Clubs without a window are always open."""
+    now = now or utcnow()
+    if club.registration_start is not None and now < club.registration_start:
+        return "not_open_yet"
+    if club.registration_end is not None and now >= club.registration_end:
+        return "closed"
+    return "open"
+
+
 def to_club_out(db: Session, clubs: list[Club], viewer_id: int | None = None) -> list[ClubOut]:
     """Build ClubOut responses with member counts, presidents and the viewer's favorites
     (a fixed number of queries for any page size)."""
     if not clubs:
         return []
     ids = [c.id for c in clubs]
+    now = utcnow()
     favorites = favorite_ids(db, viewer_id, ids) if viewer_id is not None else set()
     counts = dict(
         db.execute(
@@ -100,6 +114,10 @@ def to_club_out(db: Session, clubs: list[Club], viewer_id: int | None = None) ->
             achievements=c.achievements or [],
             leadership_history=c.leadership_history or [],
             is_favorite=c.id in favorites,
+            registration_start=c.registration_start,
+            registration_end=c.registration_end,
+            applications_open=applications_status(c, now) == "open",
+            applications_status=applications_status(c, now),
             created_at=c.created_at,
         )
         for c in clubs
@@ -193,6 +211,8 @@ def create_club(db: Session, data: ClubCreate) -> Club:
         department=data.department,
         achievements=[a.model_dump() for a in data.achievements],
         leadership_history=[leader.model_dump() for leader in data.leadership_history],
+        registration_start=data.registration_start,
+        registration_end=data.registration_end,
     )
     db.add(club)
     try:
@@ -234,6 +254,14 @@ def update_club(db: Session, club_id: int, data: ClubUpdate, actor: User) -> Clu
         club.achievements = [a.model_dump() for a in data.achievements]
     if data.leadership_history is not None:
         club.leadership_history = [leader.model_dump() for leader in data.leadership_history]
+    fields = data.model_fields_set
+    start = data.registration_start if "registration_start" in fields else club.registration_start
+    end = data.registration_end if "registration_end" in fields else club.registration_end
+    if start is not None and end is not None and end <= start:
+        raise BadRequestError(
+            "The application window must end after it starts", reason="registration_window"
+        )
+    club.registration_start, club.registration_end = start, end
     try:
         db.commit()
     except IntegrityError as exc:

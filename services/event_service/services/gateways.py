@@ -119,9 +119,16 @@ class RegistrationGateway:
         )
         return int(data["cancelled"])
 
-    def set_capacity(self, event_id: int, capacity: int) -> None:
+    def is_registered(self, event_id: int, user_id: int) -> bool:
+        """Whether the student has a confirmed registration for the event."""
+        data = self.client.get(
+            f"{API_PREFIX}/internal/events/{event_id}/registrations/{user_id}", internal=True
+        )
+        return bool(data["registered"])
+
+    def set_capacity(self, event_id: int, capacity: int | None) -> None:
         """Set the event's seat limit in the Registration service (409 if more students
-        are already registered than `capacity`)."""
+        are already registered than `capacity`; None means unlimited)."""
         self.client.request(
             "PUT",
             f"{API_PREFIX}/internal/events/{event_id}/capacity",

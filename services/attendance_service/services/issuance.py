@@ -40,10 +40,14 @@ from services.attendance_service.services.checkins import (
     organiser_event,
     qualifies_for_certificate,
 )
-from services.attendance_service.services.gateways import ClubGateway, EventGateway
+from services.attendance_service.services.gateways import (
+    ClubGateway,
+    EventGateway,
+    get_club_gateway,
+)
 from shared.auth import CurrentUser
 from shared.database import utcnow
-from shared.errors import BadRequestError, ConflictError
+from shared.errors import AppError, BadRequestError, ConflictError
 from shared.mailer import Attachment, EmailError, OutgoingEmail, send_email
 
 logger = logging.getLogger("cemf.certificates")
@@ -56,9 +60,11 @@ def issue_certificates(
     user: CurrentUser,
     event_id: int,
 ) -> tuple[IssueResult, list[int]]:
-    """Finalise attendance and queue certificates for every verified attendee.
+    """Publish the event's certificates: finalise attendance, release a certificate to
+    every verified attendee and queue it to be emailed.
 
-    Returns the summary and the ids of the certificates to render and email.
+    Returns the summary, the ids of the certificates to render and email, and the ids of
+    the certificates published now (their students are notified).
     """
     event, access = organiser_event(event_gw, club_gw, user, event_id)
     if event.status != "published":
@@ -79,7 +85,9 @@ def issue_certificates(
     people = club_gw.lookup_users([a.user_id for a in attendances])
 
     queued: list[int] = []
+    published: list[int] = []
     already_emailed = skipped_late = 0
+    now = utcnow()
     for attendance in attendances:
         if not qualifies_for_certificate(event, attendance.checked_in_at):
             skipped_late += 1
@@ -101,6 +109,12 @@ def issue_certificates(
             attendance.certificate = certificate
         if person is not None:
             certificate.recipient_email = person.email  # current registered address
+        if not certificate.is_published:  # publishing releases it to the student
+            certificate.is_published = True
+            certificate.published_at = now
+            certificate.published_by_user_id = user.id
+            db.flush()
+            published.append(certificate.id)
         if certificate.email_status == EmailStatus.SENT:
             already_emailed += 1
             continue
@@ -121,9 +135,10 @@ def issue_certificates(
         queued=len(queued),
         already_emailed=already_emailed,
         skipped_late=skipped_late,
+        published=len(published),
         finalized_at=row.finalized_at,
     )
-    return result, queued
+    return result, queued, published
 
 
 def _email_for(certificate: Certificate) -> OutgoingEmail:
@@ -144,6 +159,25 @@ def _email_for(certificate: Certificate) -> OutgoingEmail:
         body=body,
         attachments=[Attachment(f"certificate-{certificate.certificate_uid}.pdf", pdf)],
     )
+
+
+def notify_published(certificate_ids: list[int]) -> None:
+    """Background task: tell each student that their certificate was published."""
+    with attendance_db.session() as db:
+        items = [
+            {
+                "user_id": c.user_id,
+                "title": f"Your certificate is ready: {c.event_title}",
+                "body": f"{c.club_name} published your certificate of attendance.",
+                "link": "/pages/profile.html#certificates",
+                "club_id": c.attendance.club_id if c.attendance else None,
+            }
+            for c in db.scalars(select(Certificate).where(Certificate.id.in_(certificate_ids)))
+        ]
+    try:
+        get_club_gateway().notify_certificates(items)
+    except AppError:
+        logger.warning("Students were not notified about %d certificates", len(items))
 
 
 def deliver_certificates(certificate_ids: list[int]) -> None:
@@ -207,6 +241,7 @@ def event_certificates(
                 email_status=certificate.email_status if certificate else None,
                 emailed_at=certificate.emailed_at if certificate else None,
                 email_error=certificate.email_error if certificate else None,
+                published=bool(certificate and certificate.is_published),
             )
         )
     finalized = db.get(EventCheckIn, event_id)
@@ -217,5 +252,6 @@ def event_certificates(
         attendees=len(rows),
         emailed=sum(1 for r in rows if r.email_status == EmailStatus.SENT),
         failed=sum(1 for r in rows if r.email_status == EmailStatus.FAILED),
+        published=sum(1 for r in rows if r.published),
         rows=rows,
     )

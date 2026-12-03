@@ -31,6 +31,6 @@ foreach ($name in $services.Keys) {
     Write-Host "[start] $name -> http://localhost:$port/docs"
 }
 
-$frontend = "Set-Location '$root'; & '$activate'; `$Host.UI.RawUI.WindowTitle = 'CEMF frontend :5500'; python -m http.server 5500 --directory frontend"
+$frontend = "Set-Location '$root'; & '$activate'; `$Host.UI.RawUI.WindowTitle = 'CEMF frontend :5500'; python -m scripts.serve_frontend --port 5500"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $frontend
 Write-Host "[start] frontend -> http://localhost:5500"

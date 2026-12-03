@@ -22,6 +22,7 @@ ADMIN, LEADER, OTHER_LEADER = bearer(ADMIN_ID, "admin"), bearer(LEADER_ID), bear
 STUDENT, STUDENT2 = bearer(STUDENT_ID), bearer(STUDENT2_ID)
 
 PUBLISHED, FULL_SOON, DRAFT, CANCELLED, STARTED = 100, 101, 102, 103, 104
+UNLIMITED = 105  # an online event without a seat limit
 
 
 def at(hours: float) -> datetime:
@@ -29,7 +30,7 @@ def at(hours: float) -> datetime:
     return datetime.now(timezone.utc) + timedelta(hours=hours)
 
 
-def _event(event_id: int, status: str = "published", capacity: int = 50, start: float = 48):
+def _event(event_id: int, status: str = "published", capacity: int | None = 50, start: float = 48):
     return EventInfo(
         id=event_id,
         club_id=CLUB_ID,
@@ -51,6 +52,7 @@ class FakeEventGateway:
             DRAFT: _event(DRAFT, status="draft"),
             CANCELLED: _event(CANCELLED, status="cancelled"),
             STARTED: _event(STARTED, start=-1),
+            UNLIMITED: _event(UNLIMITED, capacity=None),
         }
 
     def get_event(self, event_id: int, token: str) -> EventInfo:

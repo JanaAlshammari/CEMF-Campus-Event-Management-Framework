@@ -6,7 +6,7 @@ import pytest
 
 from services.attendance_service.database import db
 from services.attendance_service.main import app
-from services.attendance_service.models import Attendance, CheckInMethod
+from services.attendance_service.models import Attendance, Certificate, CheckInMethod
 from services.attendance_service.services import certificates as certificate_service
 from services.attendance_service.services import issuance
 from services.attendance_service.services.gateways import get_event_gateway
@@ -117,7 +117,9 @@ def test_failed_email_is_recorded_and_retried(client, ended_attendance, outbox, 
 def test_certificate_from_check_in_is_reused(client, outbox):
     open_check_in(client)
     scan(client, "AAAA-AAAA-AAAA")  # RUNNING event: certificate created at check-in
-    uid = client.get("/api/v1/certificates/me", headers=STUDENT).json()[0]["certificate_uid"]
+    with db.session() as session:  # not visible to the student until published
+        uid = session.query(Certificate).one().certificate_uid
+    assert client.get("/api/v1/certificates/me", headers=STUDENT).json() == []
 
     # the event is over now
     gateway = FakeEventGateway()
@@ -128,9 +130,12 @@ def test_certificate_from_check_in_is_reused(client, outbox):
     app.dependency_overrides[get_event_gateway] = lambda: gateway
 
     result = client.post(f"/api/v1/certificates/events/{RUNNING}/issue", headers=LEADER).json()
-    assert result["queued"] == 1
+    assert result["queued"] == 1 and result["published"] == 1
     assert len(outbox) == 1
     assert uid in next(outbox[0].iter_attachments()).get_filename()  # same certificate
+    # publishing released it to the student
+    mine = client.get("/api/v1/certificates/me", headers=STUDENT).json()
+    assert [c["certificate_uid"] for c in mine] == [uid]
 
 
 def test_issue_rules(client, ended_attendance):
