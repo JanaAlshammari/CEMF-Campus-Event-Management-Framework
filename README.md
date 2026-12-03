@@ -8,7 +8,7 @@
 | # | Student Name | GitHub Account |
 |---|--------------|----------------|
 | 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
-| 2 | | [paste your github account link here]() |
+| 2 | Norah Mnahi Alshahrani | [Norah-MN](https://github.com/Norah-MN) |
 | 3 | | [paste your github account link here]() |
 | 4 | | [paste your github account link here]() |
 | 5 | | [paste your github account link here]() |
