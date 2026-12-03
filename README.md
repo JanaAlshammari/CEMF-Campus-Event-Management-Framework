@@ -7,6 +7,20 @@ Built as **six FastAPI services** (one PostgreSQL schema each, REST/JSON only) a
 
 ---
 
+## Team Members
+
+<!-- Add yourself on your own line: | # | Name | [username](https://github.com/username) | -->
+
+| # | Name | GitHub |
+|---|---|---|
+| 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
+| 2 | Norah Mnahi Alshahrani | [Norah-MN](https://github.com/Norah-MN) |
+| 3 | | |
+| 4 | | |
+| 5 | | |
+
+---
+
 ## Demo Users
 
 All demo accounts use the password set as `SEED_DEFAULT_PASSWORD` in your `.env`.
@@ -65,17 +79,3 @@ python -m scripts.seed               # demo accounts + real clubs data (safe to 
 This starts the six services (ports 8001–8006) and the website. Open **http://localhost:5500** and log in with a demo user above. API docs: `http://localhost:8001/docs` … `8006/docs`.
 
 Tests: `pytest` (uses the separate `cemf_test` database, never your data).
-
----
-
-## Team Members
-
-<!-- Add yourself on your own line: | # | Name | [username](https://github.com/username) | -->
-
-| # | Name | GitHub |
-|---|---|---|
-| 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
-| 2 | Norah Mnahi Alshahrani | [Norah-MN](https://github.com/Norah-MN) |
-| 3 | | |
-| 4 | | |
-| 5 | | |
