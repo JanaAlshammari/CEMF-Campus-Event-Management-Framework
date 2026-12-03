@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css?v=21" />
+  <link rel="stylesheet" href="/css/theme.css?v=22" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js?v=21"></script>
+  <script src="/js/theme.js?v=22"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -206,8 +206,16 @@
             <input id="club-name" required minlength="2" maxlength="150" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
           </div>
           <div>
+            <label for="club-name-ar" class="block text-sm font-medium">Arabic name <span class="font-normal text-slate-500">(optional)</span></label>
+            <input id="club-name-ar" maxlength="150" lang="ar" dir="rtl" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
             <label for="club-description" class="block text-sm font-medium">Description</label>
             <textarea id="club-description" rows="4" maxlength="5000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+          </div>
+          <div>
+            <label for="club-description-ar" class="block text-sm font-medium">Arabic description <span class="font-normal text-slate-500">(optional)</span></label>
+            <textarea id="club-description-ar" rows="4" maxlength="5000" lang="ar" dir="rtl" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
           </div>
           <div>
             <label for="club-activities" class="block text-sm font-medium">Activities</label>
@@ -292,9 +300,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js?v=21"></script>
-  <script src="/js/auth.js?v=21"></script>
-  <script src="/js/api.js?v=21"></script>
+  <script src="/js/config.js?v=22"></script>
+  <script src="/js/auth.js?v=22"></script>
+  <script src="/js/api.js?v=22"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const params = new URLSearchParams(location.search);
@@ -680,6 +688,8 @@
       function renderProfile() {
         document.getElementById("club-name").value = club.name;
         document.getElementById("club-description").value = club.description;
+        document.getElementById("club-name-ar").value = club.name_ar || "";
+        document.getElementById("club-description-ar").value = club.description_ar || "";
         document.getElementById("club-activities").value = club.activities;
         document.getElementById("club-founded").value = club.founded_year ?? "";
         fillCollegeSelect();
@@ -730,7 +740,9 @@
         try {
           club = await api.patch("club", `/clubs/${clubId()}`, {
             name,
+            name_ar: document.getElementById("club-name-ar").value.trim(),
             description: document.getElementById("club-description").value.trim(),
+            description_ar: document.getElementById("club-description-ar").value.trim(),
             activities: document.getElementById("club-activities").value.trim(),
             founded_year: founded ? Number(founded) : null,
             ...collegeChoice(),

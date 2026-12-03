@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/theme.css?v=21" />
+  <link rel="stylesheet" href="/css/theme.css?v=22" />
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script src="/js/theme.js?v=21"></script>
+  <script src="/js/theme.js?v=22"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <header id="site-header" class="border-b border-slate-200 bg-surface"></header>
@@ -29,6 +29,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <h1 id="club-name" class="text-2xl font-semibold tracking-tight"></h1>
+                <p id="club-name-ar" class="text-lg font-medium text-slate-700" lang="ar" dir="rtl" hidden></p>
                 <p id="affiliation" class="mt-1 text-slate-600"></p>
                 <p id="affiliation-ar" class="text-sm text-slate-500" lang="ar" dir="auto" hidden></p>
               </div>
@@ -63,7 +64,8 @@
         <div class="space-y-6 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
           <div>
             <h2 class="font-semibold">About the club</h2>
-            <p id="description" class="mt-2 whitespace-pre-line text-slate-700"></p>
+            <p id="description" class="mt-2 whitespace-pre-line text-slate-700" dir="auto"></p>
+            <p id="description-ar" class="mt-3 whitespace-pre-line border-t border-slate-200 pt-3 text-right leading-loose text-slate-700" lang="ar" dir="rtl" hidden></p>
           </div>
           <div>
             <h2 class="font-semibold">Activities</h2>
@@ -184,9 +186,9 @@
     </div>
   </main>
 
-  <script src="/js/config.js?v=21"></script>
-  <script src="/js/auth.js?v=21"></script>
-  <script src="/js/api.js?v=21"></script>
+  <script src="/js/config.js?v=22"></script>
+  <script src="/js/auth.js?v=22"></script>
+  <script src="/js/api.js?v=22"></script>
   <script>
     if (cemfAuth.requireLogin()) {
       const clubId = Number(new URLSearchParams(location.search).get("id"));
@@ -230,6 +232,8 @@
       function renderProfile() {
         document.title = `${club.name} · CEMF`;
         document.getElementById("club-name").textContent = club.name;
+        document.getElementById("club-name-ar").textContent = club.name_ar || "";
+        document.getElementById("club-name-ar").hidden = !club.name_ar;
         document.getElementById("affiliation").textContent =
           [club.college, club.department].filter(Boolean).join(" · ") || "College not specified yet";
         const arabic = document.getElementById("affiliation-ar");
@@ -245,7 +249,11 @@
         document.getElementById("president").innerHTML = club.president
           ? `<a href="${profileHref(club.president.id)}" class="hover:underline">${escapeHtml(club.president.full_name)}</a>` : "Not assigned";
         document.getElementById("achievement-count").textContent = club.achievements.length;
-        document.getElementById("description").textContent = club.description || "No description yet.";
+        document.getElementById("description").textContent = club.description || (club.description_ar ? "" : "No description yet.");
+        document.getElementById("description").hidden = !club.description && !!club.description_ar;
+        document.getElementById("description-ar").textContent = club.description_ar || "";
+        document.getElementById("description-ar").hidden = !club.description_ar;
+        document.getElementById("description-ar").classList.toggle("border-t", !!club.description);
         document.getElementById("activities").textContent = club.activities || "No activities listed yet.";
 
         document.getElementById("achievements").innerHTML = club.achievements.length

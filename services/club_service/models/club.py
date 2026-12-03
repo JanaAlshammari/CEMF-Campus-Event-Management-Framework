@@ -37,7 +37,10 @@ class Club(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(150))
+    # The club's Arabic name and bio, shown next to the English ones ("" when not set).
+    name_ar: Mapped[str] = mapped_column(String(150), default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="")
+    description_ar: Mapped[str] = mapped_column(Text, default="", server_default="")
     activities: Mapped[str] = mapped_column(Text, default="")
     logo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -49,7 +49,9 @@ class ClubCreate(BaseModel):
     """Admin creates a club, optionally naming its president straight away."""
 
     name: ClubName
+    name_ar: ShortText = Field(default="", description="Arabic name, e.g. نادي البرمجة")
     description: LongText = ""
+    description_ar: LongText = Field(default="", description="Arabic bio")
     activities: LongText = ""
     founded_year: FoundedYear | None = None
     college_id: int | None = Field(default=None, description="From GET /colleges")
@@ -77,7 +79,9 @@ class ClubUpdate(BaseModel):
     """
 
     name: ClubName | None = None
+    name_ar: ShortText | None = None
     description: LongText | None = None
+    description_ar: LongText | None = None
     activities: LongText | None = None
     founded_year: FoundedYear | None = None
     college_id: int | None = None
@@ -100,7 +104,9 @@ class ClubOut(BaseModel):
 
     id: int
     name: str
+    name_ar: str = Field(default="", description="Arabic name (empty if not set)")
     description: str
+    description_ar: str = Field(default="", description="Arabic bio (empty if not set)")
     activities: str
     logo_url: str | None = Field(description="Relative URL of the logo image, if any")
     is_active: bool

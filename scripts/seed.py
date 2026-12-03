@@ -1,9 +1,17 @@
-"""Create demo accounts, colleges, clubs, resources, events and a booking. Safe to re-run.
+"""Create the demo accounts and their demo club, then import the real clubs workbook.
+Safe to re-run.
 
 Usage (after `python -m scripts.init_db`):
     python -m scripts.seed
 
-All demo accounts use the password in SEED_DEFAULT_PASSWORD (.env).
+1. Demo data: six demo accounts (admin, president, vice president, committee leader,
+   member, student) around the demo *Computer Science Club*, with events, tickets,
+   certificates, feedback, volunteering and chat, so every feature can be tried at once.
+2. Real data: `scripts/import_workbook.py` imports `data/udksa_clubs_data.xlsx` (the real
+   colleges, clubs and logos, students and roles, venues, equipment, events,
+   announcements and member posts).
+
+All accounts use the password in SEED_DEFAULT_PASSWORD (.env).
 Existing records are left as they are (nothing is duplicated or overwritten).
 """
 
@@ -36,6 +44,7 @@ from services.club_service.models import (
     MembershipStatus,
     User,
 )
+from scripts.import_workbook import COLLEGES, WORKBOOK, import_workbook, utf8_output
 from shared.config import PLACEHOLDER_PREFIX, get_settings
 from shared.database import utcnow
 from shared.security import hash_password
@@ -61,26 +70,13 @@ DEMO_USERS: list[DemoUser] = [
     DemoUser("vp", "vp@example.edu", "Reem Alotaibi", GlobalRole.STUDENT, "2210005"),
 ]
 
-# Placeholder colleges (Clubs page tabs) until the real list is imported.
+# The real colleges (Clubs page tabs), shared with the workbook import:
 # (name, short tab label, Arabic name, tab order)
-DEMO_COLLEGES: list[tuple[str, str, str, int]] = [
-    (
-        "College of Computer Science and Information Technology",
-        "Computer Science",
-        "كلية علوم الحاسب وتقنية المعلومات",
-        1,
-    ),
-    ("College of Engineering", "Engineering", "كلية الهندسة", 2),
-    ("College of Medicine", "Medicine", "كلية الطب", 3),
-    ("College of Business Administration", "Business", "كلية إدارة الأعمال", 4),
-    ("College of Science", "Science", "كلية العلوم", 5),
-    ("College of Architecture and Planning", "Architecture", "كلية العمارة والتخطيط", 6),
-    ("Deanship of Student Affairs", "Student Affairs", "عمادة شؤون الطلاب", 7),
-]
+DEMO_COLLEGES: list[tuple[str, str, str, int]] = COLLEGES
 
-# Demo data only - replace it with the real club data (Manage club -> Profile, or the
-# Clubs admin page). Profile fields: founded_year, college, department,
-# achievements [{year, title, description}], leadership_history [{name, role, term}].
+# The demo accounts' club (the real clubs come from the workbook). Profile fields:
+# founded_year, college, department, achievements [{year, title, description}],
+# leadership_history [{name, role, term}].
 DEMO_CLUBS: list[dict] = [
     {
         "name": "Computer Science Club",
@@ -107,60 +103,6 @@ DEMO_CLUBS: list[dict] = [
             {"name": "Khalid Alotaibi", "role": "President", "term": "2021–2023"},
             {"name": "Huda Almutairi", "role": "Founding President", "term": "2015–2017"},
         ],
-    },
-    {
-        "name": "Photography Club",
-        "description": "Learn photography and share your work with fellow students.",
-        "activities": "Photo walks, editing workshops, campus exhibitions.",
-        "founded_year": 2018,
-        "college": "College of Architecture and Planning",
-        "department": "",
-        "achievements": [
-            {"year": 2024, "title": "Annual campus exhibition: 60 photographs", "description": ""},
-        ],
-        "leadership_history": [{"name": "Lama Alharthi", "role": "President", "term": "2018–2022"}],
-    },
-    {
-        "name": "Debate Club",
-        "description": "Sharpen your public speaking and critical thinking skills.",
-        # Arabic demo content: shows right-to-left text next to the English interface
-        "activities": "مناظرات أسبوعية، بطولات بين الجامعات، وورش عمل في فن الخطابة.",
-        "founded_year": 2012,
-        "college": "Deanship of Student Affairs",
-        "department": "",
-        "achievements": [
-            {
-                "year": 2023,
-                "title": "Semi-finalists, inter-university debate league",
-                "description": "",
-            },
-            {
-                "year": 2024,
-                "title": "المركز الأول في بطولة المناظرات الطلابية",
-                "description": "فاز فريق النادي على ١٢ جامعة في البطولة الوطنية.",
-            },
-        ],
-        "leadership_history": [],
-    },
-    {
-        "name": "Medical Society",
-        "description": "Health awareness campaigns and talks with practising doctors.",
-        "activities": "Awareness days, first-aid training, hospital visits.",
-        "founded_year": 2016,
-        "college": "College of Medicine",
-        "department": "",
-        "achievements": [],
-        "leadership_history": [],
-    },
-    {
-        "name": "Robotics Club",
-        "description": "Design, build and program robots for local and national competitions.",
-        "activities": "Build nights, Arduino workshops, robotics competitions.",
-        "founded_year": 2019,
-        "college": "College of Engineering",
-        "department": "Electrical Engineering",
-        "achievements": [],
-        "leadership_history": [],
     },
 ]
 PROFILE_FIELDS = ("founded_year", "college", "department", "achievements", "leadership_history")
@@ -225,11 +167,12 @@ DEMO_POSTS: list[tuple[str, str, str, int]] = [
     ),
 ]
 
-# Favorite clubs (no membership needed): (user key, club name)
+# Favorite clubs (no membership needed): (user key, club name). These are real clubs
+# from the workbook, so they are added after the import.
 DEMO_FAVORITES: list[tuple[str, str]] = [
-    ("student", "Photography Club"),
-    ("student", "Debate Club"),
-    ("member", "Robotics Club"),
+    ("student", "Environment Club"),
+    ("student", "Sadu Club"),
+    ("member", "AI & Robot Club"),
 ]
 
 # (user key, club name, status, club role)
@@ -243,8 +186,8 @@ DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
 
 
 def demo_national_id(db: Session, email: str) -> str:
-    """A random 10-digit National ID for a demo student (the same one on every run, and
-    not used by another account)."""
+    """A random 10-digit National ID (رقم الهوية) for a seeded student: the same one on
+    every run, and not used by another account."""
     rng = random.Random(f"cemf-national-id:{email}")
     while True:
         candidate = str(rng.choice((1, 2))) + "".join(str(rng.randrange(10)) for _ in range(9))
@@ -252,13 +195,23 @@ def demo_national_id(db: Session, email: str) -> str:
             return candidate
 
 
+def demo_university_id(db: Session, email: str) -> str:
+    """A random 10-digit university ID for an imported student: the same one on every
+    run, and not used by another account."""
+    rng = random.Random(f"cemf-university-id:{email}")
+    while True:
+        candidate = str(rng.randrange(1, 10)) + "".join(str(rng.randrange(10)) for _ in range(9))
+        if db.scalar(select(User.id).where(User.university_id == candidate)) is None:
+            return candidate
+
+
 # Recruitment windows (days from today): the Computer Science Club is recruiting now,
-# the Debate Club opens next week and the Photography Club's window has closed. The other
-# clubs have no window (applications always open).
+# the Tatweer Club opens next week and the Sadu Club's window has closed. The other clubs
+# have no window (applications always open). Tatweer and Sadu come from the workbook.
 DEMO_REGISTRATION_WINDOWS: dict[str, tuple[int, int]] = {
     "Computer Science Club": (-3, 4),
-    "Debate Club": (5, 12),
-    "Photography Club": (-17, -10),
+    "Tatweer Club": (5, 12),
+    "Sadu Club": (-17, -10),
 }
 
 
@@ -507,6 +460,7 @@ def ensure_membership(
 
 def main() -> int:
     """Entry point."""
+    utf8_output()
     settings = get_settings()
     password = settings.seed_default_password
     if password.startswith(PLACEHOLDER_PREFIX):
@@ -530,19 +484,9 @@ def main() -> int:
             clubs[data["name"]], created = get_or_create_club(db, data, colleges)
             print(f"[{'new' if created else 'ok '}] club  {data['name']}")
 
-        for name, (start_days, end_days) in DEMO_REGISTRATION_WINDOWS.items():
-            created = set_registration_window(clubs[name], start_days, end_days)
-            print(f"[{'new' if created else 'ok '}] application window  {name}")
-
         for user_key, data in DEMO_PROFILES.items():
             created = fill_profile(db, users[user_key], data, colleges)
             print(f"[{'new' if created else 'ok '}] profile  {users[user_key].email}")
-
-        for user_key, club_name in DEMO_FAVORITES:
-            created = ensure_favorite(db, users[user_key], clubs[club_name])
-            print(
-                f"[{'new' if created else 'ok '}] favorite  {users[user_key].email} -> {club_name}"
-            )
 
         for user_key, club_name, status, role in DEMO_MEMBERSHIPS:
             created = ensure_membership(db, users[user_key], clubs[club_name], status, role)
@@ -590,8 +534,43 @@ def main() -> int:
         organiser_id,
     )
 
+    if WORKBOOK.is_file():
+        print(f"\nImporting the real clubs workbook ({WORKBOOK.name}) ...")
+        import_workbook(WORKBOOK, password_hash)
+    else:
+        print(f"\n[skip] real clubs workbook not found: {WORKBOOK}")
+    seed_demo_links()
+
     print("\nSeed complete. Log in with any demo email and the SEED_DEFAULT_PASSWORD value.")
     return 0
+
+
+def seed_demo_links() -> None:
+    """Demo favorites and application windows that use real clubs from the workbook."""
+    with club_db.session() as db:
+        users = {
+            spec.key: db.scalar(select(User).where(User.email == spec.email)) for spec in DEMO_USERS
+        }
+        names = {c for _, c in DEMO_FAVORITES} | set(DEMO_REGISTRATION_WINDOWS)
+        clubs = {
+            name: db.scalar(select(Club).where(func.lower(Club.name) == name.lower()))
+            for name in names
+        }
+        for name, (start_days, end_days) in DEMO_REGISTRATION_WINDOWS.items():
+            if clubs[name] is None:
+                print(f"[skip] application window  {name} (club not found)")
+                continue
+            created = set_registration_window(clubs[name], start_days, end_days)
+            print(f"[{'new' if created else 'ok '}] application window  {name}")
+        for user_key, club_name in DEMO_FAVORITES:
+            if clubs[club_name] is None:
+                print(f"[skip] favorite  {club_name} (club not found)")
+                continue
+            created = ensure_favorite(db, users[user_key], clubs[club_name])
+            print(
+                f"[{'new' if created else 'ok '}] favorite  {users[user_key].email} -> {club_name}"
+            )
+        db.commit()
 
 
 # (club, author key, audience, kind, title, body, link the workshop event?, hours ago)
@@ -628,16 +607,6 @@ DEMO_ANNOUNCEMENTS: list[tuple[str, str, str, str, str, str, bool, int]] = [
         "help, members or not. Reply to the club's president to sign up.",
         False,
         6,
-    ),
-    (
-        "Photography Club",
-        "admin",
-        "public",
-        "workshop",
-        "Campus photo walk this weekend",
-        "Join a guided photo walk around campus at sunset. Phones and cameras welcome.",
-        False,
-        3,
     ),
 ]
 

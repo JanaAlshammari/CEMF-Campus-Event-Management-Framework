@@ -99,7 +99,9 @@ def to_club_out(db: Session, clubs: list[Club], viewer_id: int | None = None) ->
         ClubOut(
             id=c.id,
             name=c.name,
+            name_ar=c.name_ar,
             description=c.description,
+            description_ar=c.description_ar,
             activities=c.activities,
             logo_url=f"{API_PREFIX}/clubs/{c.id}/logo" if c.logo_path else None,
             is_active=c.is_active,
@@ -179,7 +181,9 @@ def list_clubs(
         query = query.where(
             or_(
                 Club.name.ilike(pattern, escape="\\"),
+                Club.name_ar.ilike(pattern, escape="\\"),
                 Club.description.ilike(pattern, escape="\\"),
+                Club.description_ar.ilike(pattern, escape="\\"),
                 Club.activities.ilike(pattern, escape="\\"),
             )
         )
@@ -203,7 +207,9 @@ def create_club(db: Session, data: ClubCreate) -> Club:
         ensure_college_exists(db, data.college_id)
     club = Club(
         name=data.name,
+        name_ar=data.name_ar,
         description=data.description,
+        description_ar=data.description_ar,
         activities=data.activities,
         founded_year=data.founded_year,
         college_id=data.college_id,
@@ -239,7 +245,16 @@ def update_club(db: Session, club_id: int, data: ClubUpdate, actor: User) -> Clu
 
     if data.name is not None and data.name.lower() != club.name.lower():
         _ensure_name_free(db, data.name)
-    for field in ("name", "description", "activities", "college", "department", "is_active"):
+    for field in (
+        "name",
+        "name_ar",
+        "description",
+        "description_ar",
+        "activities",
+        "college",
+        "department",
+        "is_active",
+    ):
         value = getattr(data, field)
         if value is not None:
             setattr(club, field, value)

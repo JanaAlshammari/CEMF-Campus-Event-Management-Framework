@@ -163,3 +163,30 @@ def test_admin_cannot_be_club_president(client, make_user, make_club):
         f"{CLUBS}/{club.id}/president", headers=auth(admin), json={"user_id": admin.id}
     )
     assert response.status_code == 400
+
+
+def test_clubs_have_an_arabic_name_and_bio(client, make_user, make_club):
+    admin = make_user(role=GlobalRole.ADMIN)
+    student = make_user()
+    created = client.post(
+        CLUBS,
+        headers=auth(admin),
+        json={
+            "name": "Programming Club",
+            "name_ar": "نادي البرمجة",
+            "description": "Problem solving and workshops.",
+            "description_ar": "يعزز مهارات البرمجة وحل المشكلات.",
+        },
+    ).json()
+    assert created["name_ar"] == "نادي البرمجة"
+    assert created["description_ar"] == "يعزز مهارات البرمجة وحل المشكلات."
+    # either language finds the club
+    found = client.get(CLUBS, params={"q": "البرمجة"}, headers=auth(student)).json()["items"]
+    assert [c["id"] for c in found] == [created["id"]]
+    # only the fields sent change; "" clears the Arabic name
+    updated = client.patch(
+        f"{CLUBS}/{created['id']}", headers=auth(admin), json={"name_ar": ""}
+    ).json()
+    assert updated["name_ar"] == "" and updated["description_ar"].startswith("يعزز")
+    # clubs created without them return empty strings
+    assert client.get(f"{CLUBS}/{make_club().id}", headers=auth(student)).json()["name_ar"] == ""

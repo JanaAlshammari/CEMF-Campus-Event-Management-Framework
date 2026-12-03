@@ -19,6 +19,8 @@ CEMF is a responsive, browser-based web platform for university student clubs an
 
 The backend uses a **Service-Oriented Architecture (SOA)** made of **six independent FastAPI services**, each with its own PostgreSQL schema. They communicate **only through REST/JSON APIs** under `/api/v1/...`. The frontend is plain HTML, JavaScript and Tailwind CSS with no build step.
 
+The database is seeded with **real data** from the university's clubs workbook (`data/udksa_clubs_data.xlsx`: 19 clubs with their logos, 134 students and officers, venues, equipment, events, announcements and member posts) plus a set of **demo accounts** for trying every feature (section 4.4).
+
 This README describes the project exactly as it is on this branch, from a fresh clone to a running, seeded system.
 
 ## Quick Start
@@ -39,13 +41,13 @@ Copy-Item .env.example .env                # macOS / Linux: cp .env.example .env
 # edit .env: replace every CHANGE_ME value (section 4.3)
 
 python -m scripts.init_db                  # schemas and tables
-python -m scripts.seed                     # demo accounts and sample data
+python -m scripts.seed                     # demo accounts + the real clubs workbook
 
 .\scripts\run_all.ps1                      # macOS / Linux: bash scripts/run_all.sh
 python -m scripts.serve_frontend           # in a new terminal; then open http://localhost:5500
 ```
 
-Log in as `admin@example.edu`, `president@example.edu`, `leader@example.edu`, `member@example.edu` or `student@example.edu` with the password you set in `SEED_DEFAULT_PASSWORD` (all demo accounts are listed in section 4.4).
+Log in as `admin@example.edu`, `president@example.edu`, `leader@example.edu`, `member@example.edu` or `student@example.edu` with the password you set in `SEED_DEFAULT_PASSWORD` (all demo accounts are listed in section 4.4). The imported students use the same password, e.g. `hessa@example.edu`, president of the CCSIT Club.
 
 ---
 
@@ -76,7 +78,7 @@ CEMF puts the whole lifecycle of a club event in one place:
 
 | Area | What the application does |
 |---|---|
-| **Clubs & colleges** | Clubs grouped by college (tabs on the Clubs page), club profile pages (description, activities, founded year, achievements, current and past leaders), favorites, one **application form** for every club (bilingual questions, prefilled from the student's profile) with an optional **application window** |
+| **Clubs & colleges** | Clubs grouped by college (tabs on the Clubs page), club profile pages (English and Arabic name and bio, activities, founded year, achievements, current and past leaders), favorites, one **application form** for every club (bilingual questions, prefilled from the student's profile) with an optional **application window** |
 | **Club life** | **Committees** with leaders, **chat groups** (club members, each committee, leadership), official **announcements** (public or members-only) with a campus-wide **Announcements** feed, **member posts**, recorded **club & committee activities** that credit volunteer hours |
 | **Events** | In-person and **online** events (meeting link for registered students only; unlimited seats allowed online), drafts and publishing, **venue & equipment bookings** for exact time slots (setup and clean-up included) approved by an admin, cancellation that cascades to registrations and bookings |
 | **Registration & check-in** | One seat per student with a **QR ticket**, capacity enforced under concurrency; check-in by **camera QR scan** or ticket code, a **check-in team** of club members on their own phones, and a self check-in **entrance kiosk** |
@@ -219,7 +221,7 @@ Feedback & Evaluation   ──► Club & Membership          organiser check and
 | Navigation | The header shows **About Us** (first, for everyone), **Clubs**, **Announcements**, **Events** (with *Browse events* / *My tickets* tabs), **Manage** for club leaders and admins (a menu with *Manage club* and *Manage events*, which also share tabs) and **Admin**; on the right the theme switch, messages, the notification bell, **your name** (opens your profile) and log out. **About Us** (about the platform, vision and mission, in English and Arabic) is also in the footer of every page |
 | Notifications | A **bell** in the header shows the unread count (checked every minute and when the tab is opened again); the **Notifications** page lists them, opens each one's link (marking it read) and has **Mark all as read**. Notifications are sorted into **tabs** with unread counts: **All**, **My clubs & committees** (application decisions, and announcements / volunteer calls of clubs you're a member of), **Followed clubs** (clubs you favorited), **Events & certificates** (new events and published certificates), **Bookings** (venue / equipment decisions; shown to club officers and admins, or when there are some) and **Other** (e.g. answers to suggestions, shown when there are some), each with an **All / Unread** filter; **Mark all as read** applies to the open tab. A user is notified when their **application is accepted or rejected**, and when a club they **joined** or **favorited** posts an **announcement** or **volunteer call** or **publishes an event**. Members-only announcements notify members only; the person who caused a notification never gets it; deactivated users get none. Notifications are saved in the same transaction as the action. Publishing an event is reported by the Event service to the Club service's internal endpoint in the background, so the publish never fails because of notifications |
 | Club posts | Each club has a **Posts** feed that **every logged-in student can read**, members or not (also shown on the author's profile). **Only accepted members can post** in a club (`403 members_only` otherwise); authors edit their own posts (marked *edited*); the author, the president, committee leaders and admins can delete. Posts in inactive clubs are hidden. Official announcements posted as the club are a separate feature |
-| Club profiles | Every club has a profile page: description, activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
+| Club profiles | Every club has a profile page: its name and description in English and, optionally, **Arabic** (`name_ar`, `description_ar`: shown under the English ones, right to left, and searchable), activities, **founded year**, **college / department**, **achievements & milestones** (year, title, details), **current leadership** (president + committee leaders, names only) and **past leaders** (including leaders from before CEMF). Presidents and admins edit it. When an admin replaces a president, the outgoing president is added to the past-leaders list automatically with their term |
 | Club feedback trends | Feedback is also reported **per club** over time: every event in date order, monthly averages and a trend that compares the club's latest 3 events (with feedback) with the 3 before them. A drop of half a star or more is flagged **declining** (a rise of half a star, **improving**). Visible to the club's organisers and admins; admins also see all clubs side by side, declining first |
 | Certificates by email | After an event ends, an organiser clicks **Issue & email certificates**: attendance is finalised and every verified attendee (checked in within the attendance threshold) is emailed their PDF at the address registered on their account. It returns at once and sends in the background; each certificate records `sent` / `failed` (+ error). Running it again only sends what hasn't been sent (failed emails are retried). Certificates created at check-in are reused, not duplicated |
 | Standard certificate template | One layout for every club; only the **student name**, **event title & date** and **club name** change. Long names and titles shrink to fit their line, so the layout never breaks |
@@ -303,12 +305,16 @@ cemf-soa/
 │
 ├── scripts/
 │   ├── init_db.py                ← creates the 6 schemas and all tables
-│   ├── seed.py                   ← demo accounts, clubs, resources, events, feedback
+│   ├── seed.py                   ← demo accounts and their demo club, then the workbook import
+│   ├── import_workbook.py        ← imports data/udksa_clubs_data.xlsx (real clubs data)
 │   ├── run_all.ps1 / run_all.sh  ← start all six services
 │   ├── serve_frontend.py         ← serves frontend/ on port 5500 (no stale caches)
 │   ├── build_postman.py          ← generates (and --check runs) the Postman collection
 │   └── load_test.py              ← 100-concurrent-user load test
 │
+├── data/
+│   ├── udksa_clubs_data.xlsx     ← the real clubs workbook (7 sheets), imported by the seed
+│   └── club_logos/               ← club logos: extracted from the workbook, or its logo URLs
 ├── tests_e2e/                    ← end-to-end test across all six running services
 ├── postman/                      ← Postman collection + environment
 └── storage/                      ← uploaded logos & generated certificates (git-ignored)
@@ -495,17 +501,24 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 > ⚠️ **Never commit `.env`.** It is already in `.gitignore`. Only `.env.example`, which contains placeholders, belongs in Git.
 
-### 4.4 Create the Tables and Seed Test Accounts
+### 4.4 Create the Tables and Seed the Data
 
 With the virtual environment active, from the project root:
 
 ```bash
 python -m scripts.init_db     # creates the 6 schemas, all tables and the btree_gist extension
                               # (safe to re-run: missing tables/columns are added, data is kept)
-python -m scripts.seed        # creates demo accounts and sample data
+python -m scripts.seed        # demo accounts and their demo club, then the real clubs workbook
 ```
 
-Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD`:
+The seed does two things, and both are safe to re-run (nothing is duplicated or overwritten):
+
+1. **Demo data** (below): six demo accounts around the demo *Computer Science Club*, with events, tickets, certificates, feedback, volunteering and chat, so every feature can be tried straight away.
+2. **Real data** (section 4.5): the university's clubs, students, venues, equipment, events, announcements and member posts from `data/udksa_clubs_data.xlsx`.
+
+#### Demo accounts and demo data
+
+All accounts use the password set in `SEED_DEFAULT_PASSWORD`:
 
 | Role | Email | Demo data |
 |---|---|---|
@@ -518,14 +531,13 @@ Seeded demo accounts. All of them use the password set in `SEED_DEFAULT_PASSWORD
 
 Also created:
 
-- **Colleges:** 7 demo colleges with English, short and Arabic names
-- **Clubs:** *Computer Science Club*, *Photography Club*, *Debate Club*, *Medical Society*, *Robotics Club*, each linked to a college with a demo profile (founded year, achievements, past leaders)
-- **Favorites:** Noura (`student@`) has favorited Photography and Debate; Fahad (`member@`) Robotics
+- **The demo club:** *Computer Science Club* (College of Computer Science and Information Technology) with a demo profile (founded year, achievements, past leaders). The colleges and every other club are real (section 4.5)
+- **Favorites:** Noura (`student@`) has favorited the Environment Club and the Sadu Club; Fahad (`member@`) the AI & Robot Club
 - **Profiles & posts:** the demo students have majors, colleges, bios and some LinkedIn / X links; the Computer Science Club feed has 3 posts (one in Arabic)
 - **National IDs:** every demo student gets a random 10-digit National ID (the same one on every run)
 - **Volunteering:** *Campus Clean-up Day* (published, 9 days ahead, 3 h) and two finished volunteering events with check-ins, *Orientation Week Help Desk* (4 h) and *Charity Coding Workshop for Schools* (3 h). Noura (`student@`) has **7 volunteer hours** and Fahad (`member@`) 4 from events (7.5 in total with his club activities below)
-- **Announcements:** the Computer Science Club has a public workshop announcement linked to *Intro to Python Workshop*, a members-only meeting (in Arabic) and a public volunteer call; the Photography Club has a public photo walk. They create the matching notifications (e.g. Noura gets the photo walk because she favorited the Photography Club). Re-seeding doesn't repeat them
-- **Application windows:** the Computer Science Club is recruiting now (closes in 4 days), the Debate Club opens in 5 days and the Photography Club's window closed 10 days ago; the other clubs have no window
+- **Announcements:** the Computer Science Club has a public workshop announcement linked to *Intro to Python Workshop*, a members-only meeting (in Arabic) and a public volunteer call, with the matching notifications. Re-seeding doesn't repeat them
+- **Application windows:** the Computer Science Club is recruiting now (closes in 4 days), the Tatweer Club opens in 5 days and the Sadu Club's window closed 10 days ago; the other clubs have no window
 - **Check-in team:** Fahad (`member@`) is on the workshop's check-in team, so he sees it under *My tickets → Helping with check-in* and can open its check-in page
 - **Committees & chat groups:** the Computer Science Club has a *Media* committee (led by Omar, with Fahad) and an *Events* committee (no leader yet), and a few messages in *Club members* (one in Arabic), *Media* and *Leadership*. Log in as `member@` (Club members + Media), `leader@` (also Leadership) or `president@` (every group) to compare. Re-seeding doesn't repeat them
 - **Application:** new demo applications get application-form answers (one in Arabic), so the president and Omar (committee leader) can review a complete example. Re-seeding doesn't change an existing application
@@ -547,6 +559,40 @@ To start over with an empty database:
 python -m scripts.init_db --reset   # drops and recreates all service schemas (local only!)
 python -m scripts.seed
 ```
+
+### 4.5 The Real Clubs Data (`data/udksa_clubs_data.xlsx`)
+
+`python -m scripts.seed` imports the workbook after the demo data. It can also be imported on its own (again safe to re-run):
+
+```bash
+python -m scripts.import_workbook                  # import every sheet
+python -m scripts.import_workbook --extract-logos  # rewrite data/club_logos/ from the pictures in the club sheet
+```
+
+| Sheet | Rows | Becomes |
+|---|---|---|
+| `club` | 19 | **Colleges** (6: Computer Science and Information Technology, Business Administration, Engineering, Science, Arts, and the Vice Deanship of Student Affairs) and **clubs**: English and Arabic name and bio, college (and department, e.g. *كلية العلوم قسم الأحياء* → College of Science, Biology), founded year (from "established/launched in …" in the bio), **logo**, **committees** (100) and **past presidents** with their term. Clubs that have no president in the `student` sheet get accounts for the presidents named here: `president.<club>@example.edu` (and `vp.<club>@example.edu` for a second name) |
+| `student` | 126 | **Student accounts** with profiles (college, major, bio in Arabic and English), an accepted **membership** in their club with their **role** (president, vice president, committee leader, member), **committee** membership (committee leaders lead the committee they are listed with) and **favorite clubs** |
+| `venues` | 19 | **Venues** (Resource service): hall, room, lab or other (from the name), location, capacity, features as the description |
+| `equipment` | 23 | **Equipment** with its stock (`Total Quantity`) and category |
+| `event` | 27 | **Published events** of each club, 2 hours long, at the given campus time (UTC+3), location and capacity; the matching announcement's text is the description |
+| `announcement` | 39 | **Official announcements** (public or members only; workshop / event, volunteer call or general), posted by the role in *Posted By Role*, linked to the club's event of the same name, with their notifications |
+| `member post` | 59 | **Member posts** on the clubs' feeds, dated from *Posted Ago* |
+
+**Logos.** The club sheet's *Logo / Banner URL* column holds either a link or a picture placed in the cell. Pictures in cells (12 clubs) are extracted from the workbook (`xl/media/…`, found through the cell's rich-value metadata); linked logos (CCSIT Club, Cyber Security Club, GDSC) were downloaded once. All of them are kept in `data/club_logos/<club-name>.png|jpg` and copied into `storage/logos/` on import. The AI & Robot, Programming, AWS Cloud and Tech Entrepreneurship clubs only repeat GDSC's logo link, so they show their initial until a logo is uploaded (Manage club → Profile).
+
+**Accounts.** Imported accounts use `SEED_DEFAULT_PASSWORD`. The workbook has no ID numbers, so every imported student gets a random, unique **10-digit National ID** (رقم الهوية) and a random, unique **10-digit university ID** (the same ones on every run; the demo students get a random National ID too). The demo accounts are never changed by the import.
+
+**Matching and clean-up.** Records are matched by a natural key (email, club name, committee name, resource name, event title, announcement title, post text), so re-running adds only what is missing. Other spellings in the sheets are resolved: club names (*Cybersecurity Club*, *Al-Nourian Club*, *Amazon Web Services Cloud Club* …), college names (*و تقنية* / *وتقنية*, *وكاله* / *وكالة*) and committee names (*Media* → *Media Committee*, *Technical* → the club's technical development committee). The import prints a summary per sheet and a note for everything it had to decide:
+
+- Two different students share an email (`sara@`, `faisal@`): the second one gets `sara2@example.edu` / `faisal2@example.edu`, and their member posts are attributed to the member of that club
+- For the seven CCSIT tracks, the club sheet's *President Name* differs from the president in the `student` sheet: the `student` sheet's account is the club's president
+- Two committees appear only in the `student` sheet (Environment Club: *Events and Initiatives*, *Recycling*): they are added to the club
+- Two events are dated in the past (Nazaha Club 2026-07-08, Engineering College Club 2026-03-09): they are imported as finished events
+- Two venues are both called *قاعة المؤتمرات*: the one in D3 is named *قاعة المؤتمرات (D3)*
+- The `student` sheet's *Year / Level* column has no field in CEMF and isn't imported; the workbook has no profile pictures
+
+To update the real data, edit the workbook (keep the sheet and column names), then run `python -m scripts.import_workbook`. Existing records keep any changes made in the app; only missing ones are added.
 
 ---
 
@@ -887,9 +933,9 @@ The full, interactive reference for each service is its Swagger UI (`/docs`). Su
 | `GET /colleges` | Logged in | Colleges in tab order with `name`, `short_name`, `name_ar`, `sort_order`, `club_count` |
 | `POST /colleges`, `PATCH /colleges/{id}` | Admin | Add / rename / reorder a college |
 | `DELETE /colleges/{id}` | Admin | Remove a college without clubs (`409 college_has_clubs` otherwise) |
-| `POST /clubs` | Admin | Create a club (optional `college_id`, `president_user_id`) |
+| `POST /clubs` | Admin | Create a club (optional `name_ar`, `description_ar`, `college_id`, `president_user_id`) |
 | `GET /clubs/{id}` | Logged in | Full club profile: everything above plus `founded_year`, `college`, `department`, `achievements`, `leadership_history` and the current `leaders` (inactive clubs: admins only) |
-| `PATCH /clubs/{id}` | President / Admin | Edit name, description, activities, `founded_year` (`null` clears it), `college_id` (`null` unlinks it; choosing one replaces any old free-text `college`), `department`, `achievements` `[{year, title, description}]`, `leadership_history` `[{name, role, term}]` (lists replace the stored list; max 50 items), `registration_start` / `registration_end` (the application window; `null` removes an end; `400` if it ends before it starts). `is_active`: admin only |
+| `PATCH /clubs/{id}` | President / Admin | Edit name, `name_ar`, description, `description_ar`, activities, `founded_year` (`null` clears it), `college_id` (`null` unlinks it; choosing one replaces any old free-text `college`), `department`, `achievements` `[{year, title, description}]`, `leadership_history` `[{name, role, term}]` (lists replace the stored list; max 50 items), `registration_start` / `registration_end` (the application window; `null` removes an end; `400` if it ends before it starts). `is_active`: admin only |
 | `PUT /clubs/{id}/logo` | President / Admin | Upload logo (multipart `file`, PNG/JPEG, max 2 MB) |
 | `GET /clubs/{id}/logo` | Public | Logo image (public so `<img>` tags can load it) |
 | `PUT /clubs/{id}/president` | Admin | Assign president (previous president becomes a member) |
@@ -1085,6 +1131,8 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | Logged out unexpectedly | Tokens expire after 8 hours, and a deactivated account is signed out immediately |
 | `relation ... does not exist` or `column ... does not exist` | Run `python -m scripts.init_db`: it creates missing tables **and adds missing columns** while keeping your data. For a clean start use `python -m scripts.init_db --reset` then `python -m scripts.seed` (local data is lost) |
 | Certificate emails don't arrive | Without `SMTP_HOST` nothing is sent: look in `storage/outbox/` for the `.eml` files. With SMTP configured, the event's Certificates card shows the error of each failed email; fix the settings, restart the Attendance service and click **Issue & email certificates** again (only failed/unsent ones are sent) |
+| `[skip] real clubs workbook not found` when seeding | `data/udksa_clubs_data.xlsx` is missing from your checkout; restore it (`git checkout -- data/`) and run `python -m scripts.import_workbook` |
+| The Clubs page still shows clubs or colleges that aren't in the workbook | They were created earlier in your local database (the seed and import only add). Start clean with `python -m scripts.init_db --reset` and `python -m scripts.seed` |
 | `Address already in use` / port busy | Another copy of the service is running. Close it, or find it with `netstat -ano \| findstr :8001` (Windows) / `lsof -i :8001` |
 | Many requests time out at exactly 30 s under heavy load | Database pool exhaustion. Keep `DB_POOL_SIZE + DB_MAX_OVERFLOW` ≥ 40 (the defaults); the session dependency is async so a burst of requests can't deadlock the pool |
 
@@ -1102,11 +1150,12 @@ Attendance service addition (internal): `GET /internal/events/{event_id}/attenda
 | **Feedback & Evaluation** (8005): surveys, event reports, per-club trends, system-wide report | ✅ Implemented |
 | **Resource & Equipment** (8006): venue and equipment inventory, time-slot bookings with setup / clean-up, admin approval, no double-booking | ✅ Implemented |
 | Frontend: every page for students, club leaders and admins, About Us (English and Arabic), light / dark mode, phone layouts | ✅ Implemented |
-| Tooling: `init_db`, `seed`, `run_all`, `serve_frontend`, Postman collection, end-to-end test, load test | ✅ Implemented |
+| Real data: the university's clubs workbook (clubs, logos, students and roles, committees, venues, equipment, events, announcements, member posts) imported by `seed` / `import_workbook` | ✅ Implemented |
+| Tooling: `init_db`, `seed`, `import_workbook`, `run_all`, `serve_frontend`, Postman collection, end-to-end test, load test | ✅ Implemented |
 
 **How this branch is verified** (run these yourself with sections 5.4 to 5.8):
 
-- `pytest`: unit and API tests for every service (478 tests), including concurrency tests for double-booking, overfilling, double check-in and double feedback.
+- `pytest`: unit and API tests for every service (488 tests), including concurrency tests for double-booking, overfilling, double check-in and double feedback.
 - `pytest tests_e2e`: one complete lifecycle across all six running services.
 - `python -m scripts.build_postman --check`: all 134 Postman requests.
 - `python -m scripts.load_test`: 100 concurrent users, all SRS targets met with 0 errors (section 1.7).

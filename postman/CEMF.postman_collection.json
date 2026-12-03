@@ -239,7 +239,7 @@
               }
             ],
             "url": {
-              "raw": "{{club_url}}/api/v1/clubs?q=computer"
+              "raw": "{{club_url}}/api/v1/clubs?q=computer%20science%20club"
             },
             "description": ""
           },
@@ -652,7 +652,7 @@
           ]
         },
         {
-          "name": "Find the Photography Club",
+          "name": "Find the Sadu Club",
           "request": {
             "method": "GET",
             "header": [
@@ -662,9 +662,9 @@
               }
             ],
             "url": {
-              "raw": "{{club_url}}/api/v1/clubs?q=photography"
+              "raw": "{{club_url}}/api/v1/clubs?q=sadu"
             },
-            "description": "Each club has `registration_start` / `registration_end` (its recruitment window), `applications_open` and `applications_status`: `open`, `not_open_yet` or `closed`. The seed closed the Photography Club's window 10 days ago."
+            "description": "Each club has `registration_start` / `registration_end` (its recruitment window), `applications_open` and `applications_status`: `open`, `not_open_yet` or `closed`. The seed closed the Sadu Club's window 10 days ago."
           },
           "event": [
             {
@@ -674,7 +674,7 @@
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.environment.set('photo_club_id', body.items[0].id);"
+                  "pm.environment.set('closed_club_id', body.items[0].id);"
                 ]
               }
             }
@@ -695,7 +695,7 @@
               }
             ],
             "url": {
-              "raw": "{{club_url}}/api/v1/clubs/{{photo_club_id}}/applications"
+              "raw": "{{club_url}}/api/v1/clubs/{{closed_club_id}}/applications"
             },
             "description": "Before the window: `409 applications_not_open`. Presidents, vice presidents and admins set the window with `PATCH /clubs/{id}` (`{\"registration_start\": ..., \"registration_end\": ...}`, `null` removes an end).",
             "body": {

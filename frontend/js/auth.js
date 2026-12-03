@@ -822,7 +822,7 @@ function installAccessibilityHelpers() {
 
 // Raise this together with the ?v= number on the pages' <script> / <link> tags and the
 // version in /js/version.json whenever files in /js, /css or the pages change.
-const CEMF_ASSET_VERSION = "21";
+const CEMF_ASSET_VERSION = "22";
 
 // Every page of the site, plus the shared files under the URLs older pages used.
 const CEMF_CACHED_URLS = [
