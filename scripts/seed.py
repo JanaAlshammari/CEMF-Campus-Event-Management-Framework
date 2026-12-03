@@ -167,13 +167,8 @@ DEMO_POSTS: list[tuple[str, str, str, int]] = [
     ),
 ]
 
-# Favorite clubs (no membership needed): (user key, club name). These are real clubs
-# from the workbook, so they are added after the import.
-DEMO_FAVORITES: list[tuple[str, str]] = [
-    ("student", "Environment Club"),
-    ("student", "Sadu Club"),
-    ("member", "AI & Robot Club"),
-]
+# The demo accounts' favorites, their memberships in real clubs, notifications and chat
+# in real clubs are added after the workbook import by scripts/seed_demo_extras.py.
 
 # (user key, club name, status, club role)
 DEMO_MEMBERSHIPS: list[tuple[str, str, MembershipStatus, ClubRole]] = [
@@ -205,13 +200,10 @@ def demo_university_id(db: Session, email: str) -> str:
             return candidate
 
 
-# Recruitment windows (days from today): the Computer Science Club is recruiting now,
-# the Tatweer Club opens next week and the Sadu Club's window has closed. The other clubs
-# have no window (applications always open). Tatweer and Sadu come from the workbook.
+# Recruitment window (days from today): the Computer Science Club is recruiting now.
+# (Tatweer Club opens next week and Sadu Club's window has closed: seed_demo_extras.py.)
 DEMO_REGISTRATION_WINDOWS: dict[str, tuple[int, int]] = {
     "Computer Science Club": (-3, 4),
-    "Tatweer Club": (5, 12),
-    "Sadu Club": (-17, -10),
 }
 
 
@@ -546,31 +538,18 @@ def main() -> int:
 
 
 def seed_demo_links() -> None:
-    """Demo favorites and application windows that use real clubs from the workbook."""
+    """The demo club's application window, then the presentation extras that use real
+    clubs (memberships, favorites, notifications, chat)."""
+    from scripts.seed_demo_extras import seed_demo_extras
+
     with club_db.session() as db:
-        users = {
-            spec.key: db.scalar(select(User).where(User.email == spec.email)) for spec in DEMO_USERS
-        }
-        names = {c for _, c in DEMO_FAVORITES} | set(DEMO_REGISTRATION_WINDOWS)
-        clubs = {
-            name: db.scalar(select(Club).where(func.lower(Club.name) == name.lower()))
-            for name in names
-        }
         for name, (start_days, end_days) in DEMO_REGISTRATION_WINDOWS.items():
-            if clubs[name] is None:
-                print(f"[skip] application window  {name} (club not found)")
-                continue
-            created = set_registration_window(clubs[name], start_days, end_days)
-            print(f"[{'new' if created else 'ok '}] application window  {name}")
-        for user_key, club_name in DEMO_FAVORITES:
-            if clubs[club_name] is None:
-                print(f"[skip] favorite  {club_name} (club not found)")
-                continue
-            created = ensure_favorite(db, users[user_key], clubs[club_name])
-            print(
-                f"[{'new' if created else 'ok '}] favorite  {users[user_key].email} -> {club_name}"
-            )
+            club = db.scalar(select(Club).where(func.lower(Club.name) == name.lower()))
+            if club is not None:
+                created = set_registration_window(club, start_days, end_days)
+                print(f"[{'new' if created else 'ok '}] application window  {name}")
         db.commit()
+    seed_demo_extras()
 
 
 # (club, author key, audience, kind, title, body, link the workshop event?, hours ago)

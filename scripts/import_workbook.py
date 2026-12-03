@@ -3,7 +3,8 @@
 Usage (after `python -m scripts.init_db`; `python -m scripts.seed` also runs it):
     python -m scripts.import_workbook                  # import everything
     python -m scripts.import_workbook --extract-logos  # (re)write data/club_logos/ from the
-                                                       # pictures embedded in the club sheet
+                                                       # pictures in the club sheet and in
+                                                       # data/ccsit_club_logos.xlsx
 
 Sheets and what they become:
     club          colleges, clubs (English + Arabic name and bio, college, department,
@@ -62,6 +63,9 @@ from shared.storage import resolve_path, save_bytes
 ROOT = Path(__file__).resolve().parents[1]
 WORKBOOK = ROOT / "data" / "udksa_clubs_data.xlsx"
 LOGO_DIR = ROOT / "data" / "club_logos"
+# Logos of the seven CCSIT tracks, one picture per club (club name | Logo)
+CCSIT_LOGOS = ROOT / "data" / "ccsit_club_logos.xlsx"
+LOGO_MAX_PX = 640
 CAMPUS_TZ = timezone(timedelta(hours=3))  # dates in the workbook are Saudi local time
 EVENT_LENGTH = timedelta(hours=2)  # the workbook gives start times only
 
@@ -263,17 +267,48 @@ def embedded_pictures(path: Path, sheet_index: int = 1) -> dict[str, tuple[bytes
         return pictures
 
 
-def extract_logos(path: Path = WORKBOOK) -> list[Path]:
-    """Write the club logos embedded in the club sheet to data/club_logos/<club>.<ext>."""
+def extract_logos(path: Path) -> list[Path]:
+    """Write the club logos placed in cells of a workbook to data/club_logos/<club>.<ext>.
+
+    In every sheet, a column whose header contains "Logo" holds the pictures and the
+    column headed "Club Name ..." names the club on the same row (the clubs workbook's
+    club sheet, and data/ccsit_club_logos.xlsx for the CCSIT tracks). Large pictures are
+    scaled down to at most LOGO_MAX_PX on their longer side.
+    """
+    from io import BytesIO
+
+    from openpyxl.utils import get_column_letter
+    from PIL import Image
+
     wb = openpyxl.load_workbook(path, read_only=True)
-    clubs = read_sheet(wb, "club")
-    by_row = {c["_row"]: c["Club Name (EN)"] for c in clubs}
     LOGO_DIR.mkdir(parents=True, exist_ok=True)
     written = []
-    for cell, (data, ext) in embedded_pictures(path).items():
-        club = by_row.get(re.sub(r"\D", "", cell))
-        if club:
+    for sheet_index, ws in enumerate(wb.worksheets, start=1):
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            continue
+        headers = [clean(h).lower() for h in rows[0]]
+        name_col = next((i for i, h in enumerate(headers) if h.startswith("club name")), None)
+        logo_col = next((i for i, h in enumerate(headers) if "logo" in h), None)
+        if name_col is None or logo_col is None:
+            continue
+        names = {r: clean(row[name_col]) for r, row in enumerate(rows[1:], start=2)}
+        letter = get_column_letter(logo_col + 1)
+        for cell, (data, ext) in embedded_pictures(path, sheet_index).items():
+            column, row = re.match(r"([A-Z]+)(\d+)", cell).groups()
+            club = names.get(int(row))
+            if column != letter or not club:
+                continue
+            image = Image.open(BytesIO(data))
+            if max(image.size) > LOGO_MAX_PX:
+                image.thumbnail((LOGO_MAX_PX, LOGO_MAX_PX))
+                out = BytesIO()
+                image.save(out, format="PNG" if ext == ".png" else "JPEG", optimize=True)
+                data = out.getvalue()
             target = LOGO_DIR / f"{slug(club)}{'.jpg' if ext == '.jpeg' else ext}"
+            for old in LOGO_DIR.glob(f"{slug(club)}.*"):  # one logo file per club
+                if old != target:
+                    old.unlink()
             target.write_bytes(data)
             written.append(target)
     return written
@@ -922,8 +957,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Workbook not found: {args.file}")
         return 1
     if args.extract_logos:
-        for path in extract_logos(args.file):
-            print(f"[new] logo  {path.relative_to(ROOT)}")
+        for source in (args.file, CCSIT_LOGOS):
+            if source.is_file():
+                for path in extract_logos(source):
+                    print(f"[new] logo  {path.relative_to(ROOT)}  (from {source.name})")
         return 0
     import_workbook(args.file)
     return 0

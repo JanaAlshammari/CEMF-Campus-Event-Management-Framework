@@ -31,12 +31,15 @@ def test_pictures_placed_in_cells_are_found_and_every_club_logo_is_saved(wb):
     pictures = iw.embedded_pictures(iw.WORKBOOK)
     assert sorted(pictures, key=lambda c: int(c[1:])) == [f"F{r}" for r in range(9, 21)]
     assert all(data[:3] == b"\xff\xd8\xff" and ext == ".jpeg" for data, ext in pictures.values())
-    # every club with an embedded picture or a usable logo URL has a file in data/club_logos
-    with_logo = {c["Club Name (EN)"] for c in wb.clubs if iw.logo_file(c["Club Name (EN)"])}
-    assert len(with_logo) == 15
-    assert "CBA Club" in with_logo and "CCSIT Club" in with_logo
-    # four CCSIT tracks only repeat the GDG logo's URL, so they have no logo of their own
-    assert {"AI & Robot Club", "Programming Club", "AWS Cloud Club"}.isdisjoint(with_logo)
+    # the CCSIT tracks' logos come from data/ccsit_club_logos.xlsx (club name | Logo)
+    ccsit = iw.embedded_pictures(iw.CCSIT_LOGOS)
+    assert sorted(ccsit) == [f"B{r}" for r in range(2, 9)]
+    assert all(data[1:4] == b"PNG" and ext == ".png" for data, ext in ccsit.values())
+    # so every club now has exactly one logo file
+    for club in wb.clubs:
+        name = club["Club Name (EN)"]
+        assert iw.logo_file(name) is not None, name
+        assert len(list(iw.LOGO_DIR.glob(f"{iw.slug(name)}.*"))) == 1, name
 
 
 def test_every_club_name_used_in_the_sheets_resolves_to_a_club(wb):
@@ -154,3 +157,26 @@ def test_seeded_ids_are_random_ten_digit_numbers_and_stable():
     db.scalar.side_effect = [1, None]
     first_taken = demo_university_id(db, "x@example.edu")
     assert len(first_taken) == 10
+
+
+def test_the_demo_extras_only_use_clubs_committees_and_people_from_the_workbook(wb):
+    from scripts import seed_demo_extras as extras
+
+    clubs = {c["Club Name (EN)"]: c for c in wb.clubs}
+    members = {(s["University Email"].lower(), s["Club Name"]) for s in wb.students}
+    named = [club for _, club, _, _ in extras.DEMO_EXTRA_MEMBERSHIPS]
+    named += [club for names in extras.DEMO_FAVORITES.values() for club in names]
+    named += list(extras.DEMO_REGISTRATION_WINDOWS)
+    assert set(named) <= set(clubs)
+    for _, club, committee, _ in extras.DEMO_EXTRA_MEMBERSHIPS:
+        assert committee in iw.split_names(clubs[club]["Committees"]), (club, committee)
+    for club, channel, author, _, _ in extras.DEMO_CHAT:
+        if club == "Computer Science Club":  # the demo club
+            assert author in extras.DEMO_EMAILS
+            continue
+        assert club in clubs
+        if channel not in ("members", "leadership"):
+            assert channel in iw.split_names(clubs[club]["Committees"]), (club, channel)
+        # authors are demo accounts that joined the club, or the club's real members
+        joined = {who for who, c, _, _ in extras.DEMO_EXTRA_MEMBERSHIPS if c == club}
+        assert author in joined or (author, club) in members, (club, author)

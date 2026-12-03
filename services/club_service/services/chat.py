@@ -169,7 +169,9 @@ def channel_name(channel: ChatChannel) -> tuple[str, str]:
     """Display name and description of a channel."""
     if channel.kind == ChannelKind.COMMITTEE and channel.committee is not None:
         c = channel.committee
-        return f"{c.name} committee", c.description or f"The {c.name} committee"
+        # "Media" -> "Media committee", but "Media Committee" stays as it is
+        name = c.name if c.name.lower().endswith("committee") else f"{c.name} committee"
+        return name, c.description or f"The {name}"
     return CHANNEL_INFO[channel.kind]
 
 
