@@ -3,6 +3,16 @@
 **Course:** CSC 305 — Semester 1, 2026/2027
 **Institution:** Imam Abdulrahman Bin Faisal University — College of Computer Science & Information Technology
 
+## Group Members — ARTI303 - Programming for AI
+
+| # | Student Name | GitHub Account |
+|---|--------------|----------------|
+| 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
+| 2 | | [paste your github account link here]() |
+| 3 | | [paste your github account link here]() |
+| 4 | | [paste your github account link here]() |
+| 5 | | [paste your github account link here]() |
+
 CEMF is a responsive, browser-based web platform for managing university student clubs and their events: club membership, event publishing, seat registration with QR tickets, check-in and PDF certificates, post-event feedback, and booking of campus resources.
 
 The backend uses a **Service-Oriented Architecture (SOA)** made of **six independent FastAPI services**. They communicate **only through REST/JSON APIs** under `/api/v1/...`.
