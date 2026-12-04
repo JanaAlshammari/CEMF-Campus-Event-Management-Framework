@@ -15,7 +15,7 @@ Built as **six FastAPI services** (one PostgreSQL schema each, REST/JSON only) a
 |---|---|---|
 | 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
 | 2 | Norah Mnahi Alshahrani | [Norah-MN](https://github.com/Norah-MN) |
-| 3 |Juri Mohammed Alohali |[Jory1412](https://github.com/Jory1412) |
+| 3 | Juri Mohammed Alohali | [Jory1412](https://github.com/Jory1412) |
 | 4 | Rawan Omar Alghamdi | [rwn3ogh](https://github.com/rwn3ogh) |
 | 5 | | |
 
@@ -79,3 +79,7 @@ python -m scripts.seed               # demo accounts + real clubs data (safe to 
 This starts the six services (ports 8001–8006) and the website. Open **http://localhost:5500** and log in with a demo user above. API docs: `http://localhost:8001/docs` … `8006/docs`.
 
 Tests: `pytest` (uses the separate `cemf_test` database, never your data).
+
+## Entry Points & Structure
+
+There is no single `app.py`. Each service has its own entry point, `services/<name>_service/main.py`, run with `uvicorn` (e.g. `uvicorn services.club_service.main:app --port 8001`); `scripts/run_all.ps1` starts all six services plus the frontend. Shared code (configuration, authentication, database, errors, service clients) lives in `shared/`.
