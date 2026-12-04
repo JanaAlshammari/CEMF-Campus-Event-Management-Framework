@@ -16,7 +16,7 @@ Built as **six FastAPI services** (one PostgreSQL schema each, REST/JSON only) a
 | 1 | Jana Khalid Alshammari | [JanaAlshammari](https://github.com/JanaAlshammari) |
 | 2 | Norah Mnahi Alshahrani | [Norah-MN](https://github.com/Norah-MN) |
 | 3 |Juri Mohammed Alohali |[Jory1412](https://github.com/Jory1412) |
-| 4 | | |
+| 4 | Rawan Omar Alghamdi | [rwn3ogh](https://github.com/rwn3ogh) |
 | 5 | | |
 
 ---
