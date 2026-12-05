@@ -1,0 +1,602 @@
+# Hand-written TRAINING data for CEMF's feedback sentiment model (not real student data): 600 comments, 300 Arabic + 300 English, 100 per label per language. Labels: positive / neutral / negative; neutral = factual remarks, suggestions, questions, 'it was okay', or balanced mixed opinions.
+text,label,lang
+The workshop was amazing and I learned a lot,positive,en
+"Great speaker, very clear explanations",positive,en
+I really enjoyed the hands-on activities,positive,en
+Excellent organisation from start to finish,positive,en
+Loved every minute of it,positive,en
+"Very useful session, thank you to the club",positive,en
+The trainer was friendly and knowledgeable,positive,en
+Best event I have attended this semester,positive,en
+Fantastic atmosphere and great people,positive,en
+"Super helpful, I can't wait for the next one",positive,en
+The content was practical and well explained,positive,en
+Everything was well planned and on time,positive,en
+I enjoyed the competition so much,positive,en
+Really inspiring talk,positive,en
+"Wonderful experience, highly recommend it",positive,en
+The volunteers were very welcoming,positive,en
+Clear slides and an engaging presenter,positive,en
+I learned new skills that I will use in my projects,positive,en
+It was fun and informative,positive,en
+Thank you for a great evening,positive,en
+Perfect length and very interesting topics,positive,en
+The team did an outstanding job,positive,en
+"Awesome event, well done everyone",positive,en
+Very well organised and smooth check-in,positive,en
+The examples were really helpful,positive,en
+I liked the interactive Q&A part,positive,en
+"Brilliant session, exceeded my expectations",positive,en
+The speaker was very motivating,positive,en
+"Good food, good company, great talks",positive,en
+"I am glad I registered, it was worth it",positive,en
+Impressive presentations from the teams,positive,en
+The hall was comfortable and the sound was clear,positive,en
+Such a positive and friendly environment,positive,en
+Learned more in two hours than in a whole week,positive,en
+Loved the networking opportunities,positive,en
+The workshop materials were excellent,positive,en
+Very professional and well prepared,positive,en
+I had a great time with my friends,positive,en
+Really enjoyed the panel discussion,positive,en
+It was exactly what I needed for my career,positive,en
+Great job by the organisers,positive,en
+Very enjoyable and beneficial,positive,en
+The mentors were patient and helpful,positive,en
+Amazing energy in the room,positive,en
+The quiz at the end was so much fun,positive,en
+Highly valuable content,positive,en
+"Thank you, this was really good",positive,en
+"Nice event, I would definitely come again",positive,en
+"Everything went smoothly, great work",positive,en
+I appreciated the effort the club put in,positive,en
+The event was really well done,positive,en
+I found the talk extremely valuable,positive,en
+What a lovely experience,positive,en
+The trainer explained everything patiently,positive,en
+Such an enjoyable workshop,positive,en
+The organisers were kind and attentive,positive,en
+This was a very rewarding experience,positive,en
+I'm so happy I came,positive,en
+The presenters were confident and clear,positive,en
+Well structured and easy to follow,positive,en
+The atmosphere was warm and welcoming,positive,en
+Very creative activities,positive,en
+It was a pleasure to attend,positive,en
+The hackathon was thrilling,positive,en
+"Five stars, keep it up",positive,en
+The coding challenge was a great idea,positive,en
+I gained a lot of confidence from this session,positive,en
+Really appreciated the free snacks and the friendly staff,positive,en
+"The workshop was clear, fun and useful",positive,en
+Loved the guest speakers,positive,en
+It was very well coordinated,positive,en
+Our team had a blast,positive,en
+Absolutely loved it,positive,en
+The session was enlightening,positive,en
+"Very satisfying, I got what I came for",positive,en
+"Big thanks to the volunteers, they were great",positive,en
+The lecturer was brilliant,positive,en
+Incredible effort from the club,positive,en
+The talk opened my eyes to new career paths,positive,en
+Such good vibes all evening,positive,en
+The workshop was worth every minute,positive,en
+Engaging and well paced,positive,en
+I liked how organised everything was,positive,en
+I'm grateful for this opportunity,positive,en
+The games were entertaining,positive,en
+Very insightful discussion,positive,en
+The demonstration was cool,positive,en
+Superb event,positive,en
+The instructors were approachable and kind,positive,en
+"Fun, useful and well organised",positive,en
+The prizes made the competition exciting,positive,en
+"Lovely event, thank you",positive,en
+Learning was easy thanks to the great examples,positive,en
+Top quality session,positive,en
+I feel more motivated after attending,positive,en
+The session was a great success,positive,en
+Amazing teamwork from the organisers,positive,en
+Really pleasant evening,positive,en
+The trip was fun and educational,positive,en
+Keep up the great work,positive,en
+The event was boring and too long,negative,en
+"Terrible organisation, nothing started on time",negative,en
+I did not learn anything new,negative,en
+The speaker was hard to understand,negative,en
+Waste of time,negative,en
+The room was overcrowded and hot,negative,en
+Very disappointing session,negative,en
+The sound system kept failing,negative,en
+Poorly planned and confusing,negative,en
+The registration process was a mess,negative,en
+We waited an hour before it started,negative,en
+The content was too basic and repetitive,negative,en
+I regret attending,negative,en
+The presenter just read from the slides,negative,en
+No one answered our questions,negative,en
+It was chaotic and noisy,negative,en
+Not worth it at all,negative,en
+The workshop was badly organised,negative,en
+The projector did not work for most of the time,negative,en
+Too many people and not enough seats,negative,en
+Really bad experience,negative,en
+The instructions were unclear,negative,en
+The event was cancelled at the last minute without notice,negative,en
+The volunteers were rude,negative,en
+I was very bored the whole time,negative,en
+The topic was not what was advertised,negative,en
+"Awful timing, it clashed with exams",negative,en
+The check-in line was extremely slow,negative,en
+Nothing was prepared properly,negative,en
+The speaker was late and unprepared,negative,en
+I could not hear anything from the back,negative,en
+The activities were pointless,negative,en
+Very frustrating experience,negative,en
+The food ran out quickly,negative,en
+It felt like a waste of my evening,negative,en
+The session was rushed and messy,negative,en
+The online link did not work,negative,en
+Worst workshop I have attended,negative,en
+The organisers ignored our complaints,negative,en
+Too much talking and no practice,negative,en
+I didn't enjoy it,negative,en
+The hall was dirty and uncomfortable,negative,en
+The schedule changed many times without telling us,negative,en
+The presentation was dull,negative,en
+They did not provide the promised certificates on time,negative,en
+Bad internet made the demo impossible,negative,en
+I was not satisfied with the event,negative,en
+The trainer seemed uninterested,negative,en
+Long and tiring with no breaks,negative,en
+Poor quality content,negative,en
+The event was a total disappointment,negative,en
+Nobody explained what we were supposed to do,negative,en
+I left early because it was so dull,negative,en
+The speaker was rude to the audience,negative,en
+It was too noisy to concentrate,negative,en
+The workshop was unorganised,negative,en
+Terrible sound quality,negative,en
+The session was a mess from the start,negative,en
+I hated the long waiting,negative,en
+Very poor time management,negative,en
+The content was outdated,negative,en
+Nothing worked as planned,negative,en
+The room was freezing cold,negative,en
+The hosts were unprofessional,negative,en
+Not enough materials for everyone,negative,en
+It was frustrating and confusing,negative,en
+The trainer ignored beginners,negative,en
+A boring lecture with no practical part,negative,en
+They started forty minutes late,negative,en
+I felt it was a waste of money and time,negative,en
+The seats were broken and uncomfortable,negative,en
+The event was badly advertised,negative,en
+The examples made no sense,negative,en
+Awful experience overall,negative,en
+I was annoyed by the constant interruptions,negative,en
+The coding environment was not ready,negative,en
+The hackathon rules were unfair,negative,en
+The organisers were disorganised and stressed,negative,en
+The talk was way too long,negative,en
+The Wi-Fi was useless,negative,en
+Very low quality presentation,negative,en
+The volunteers did not know anything,negative,en
+The event felt pointless,negative,en
+I did not like the format at all,negative,en
+"Too much theory, very tiring",negative,en
+The audio was terrible online,negative,en
+The judges were biased,negative,en
+The venue was hard to find and nobody helped,negative,en
+I was disappointed with the prizes,negative,en
+The session was cut short without explanation,negative,en
+The speaker kept going off topic,negative,en
+Horrible planning,negative,en
+Not useful for students at all,negative,en
+The queue was a nightmare,negative,en
+They forgot to send the certificates,negative,en
+It was stressful and unpleasant,negative,en
+The workshop failed to deliver what it promised,negative,en
+The workshop materials were full of mistakes,negative,en
+Very unprofessional event,negative,en
+The trip was badly organised,negative,en
+The event was held in building 61,neutral,en
+It started at 6 pm and ended at 8 pm,neutral,en
+I attended the first half only,neutral,en
+The workshop covered Python basics,neutral,en
+It was okay,neutral,en
+There were around fifty students,neutral,en
+Please share the slides by email,neutral,en
+Could you hold the next session on Thursday?,neutral,en
+The topic was data visualisation,neutral,en
+It was an average event,neutral,en
+I came with two classmates,neutral,en
+The session was in English,neutral,en
+Some parts were good and some were not,neutral,en
+Next time maybe add a short break,neutral,en
+The speaker was from a local company,neutral,en
+The event was online through Zoom,neutral,en
+"Nothing special, nothing bad",neutral,en
+I registered through the website,neutral,en
+The competition had three rounds,neutral,en
+It was fine,neutral,en
+We worked in groups of four,neutral,en
+Will there be a second part?,neutral,en
+The certificates are sent by email,neutral,en
+The hall was on the second floor,neutral,en
+I think a longer Q&A would help,neutral,en
+It was similar to last year's event,neutral,en
+The workshop lasted two hours,neutral,en
+Please announce the date earlier next time,neutral,en
+It was neither great nor terrible,neutral,en
+I have no comments,neutral,en
+The event included a short quiz,neutral,en
+The club president gave the opening talk,neutral,en
+I heard about it from Instagram,neutral,en
+The material was mostly theoretical,neutral,en
+The talk was about cybersecurity careers,neutral,en
+"It was alright, as expected",neutral,en
+Attendance was taken with QR codes,neutral,en
+Can you record the session next time?,neutral,en
+The presentation used many charts,neutral,en
+I attended as a volunteer,neutral,en
+The event was free for students,neutral,en
+Seats were assigned on arrival,neutral,en
+It ran a little over time,neutral,en
+The speaker answered a few questions at the end,neutral,en
+Maybe offer it in Arabic too,neutral,en
+There was a break in the middle,neutral,en
+The agenda was sent the day before,neutral,en
+It was a standard introductory workshop,neutral,en
+The good parts balanced the weak parts,neutral,en
+I would like more information about the next event,neutral,en
+The session was recorded,neutral,en
+I joined online from home,neutral,en
+The event took place on Tuesday,neutral,en
+The workshop focused on web development,neutral,en
+It was so-so,neutral,en
+The speaker used a whiteboard,neutral,en
+Is there a certificate for this event?,neutral,en
+The competition was for teams of three,neutral,en
+I attended with my study group,neutral,en
+The event was part of the career week,neutral,en
+We received a handout at the start,neutral,en
+The talk was around one hour long,neutral,en
+The club announced it on Twitter,neutral,en
+The workshop required a laptop,neutral,en
+It was decent,neutral,en
+The second speaker talked about startups,neutral,en
+Please consider a bigger room next time,neutral,en
+I was there for the closing ceremony only,neutral,en
+The agenda had four sessions,neutral,en
+It was a mix of good and bad,neutral,en
+The event was organised by two clubs,neutral,en
+There was a registration desk at the entrance,neutral,en
+The slides were in English,neutral,en
+I would like a follow-up session,neutral,en
+We had to install software beforehand,neutral,en
+The quiz had ten questions,neutral,en
+The lecture covered the basics of design,neutral,en
+"It was what I expected, nothing more",neutral,en
+The event had a dress code,neutral,en
+They served coffee during the break,neutral,en
+Could you share the reading list?,neutral,en
+The session was held in the library,neutral,en
+Most attendees were first-year students,neutral,en
+I arrived a few minutes late,neutral,en
+The workshop was in hybrid format,neutral,en
+The event finished on time,neutral,en
+The topic was public speaking,neutral,en
+There were two parallel tracks,neutral,en
+It was an ordinary session,neutral,en
+Will there be more workshops this term?,neutral,en
+The speaker shared her email,neutral,en
+The hall had about two hundred seats,neutral,en
+The first part was a lecture and the second a workshop,neutral,en
+I came to support my friend's team,neutral,en
+Please add Arabic subtitles to the recording,neutral,en
+The event was announced a week before,neutral,en
+Questions were collected through a form,neutral,en
+It was neither boring nor exciting,neutral,en
+The club gave a short introduction about itself,neutral,en
+We were divided into teams randomly,neutral,en
+الفعالية كانت رائعة واستفدت كثيرا,positive,ar
+المحاضر ممتاز وشرحه واضح,positive,ar
+استمتعت جدا بالورشة,positive,ar
+تنظيم ممتاز من البداية للنهاية,positive,ar
+شكرا للنادي على هذا المجهود الجميل,positive,ar
+مرة حلوة الفعالية وأتمنى تتكرر,positive,ar
+تجربة مفيدة جدا,positive,ar
+أفضل فعالية حضرتها هذا الفصل,positive,ar
+الأجواء كانت جميلة والناس لطيفين,positive,ar
+المحتوى عملي ومفيد,positive,ar
+كل شيء كان منظم وفي وقته,positive,ar
+يعطيكم العافية على التنظيم الرائع,positive,ar
+استفدت معلومات جديدة راح أطبقها,positive,ar
+الورشة تجنن,positive,ar
+المدربة متمكنة وأسلوبها رائع,positive,ar
+فعالية ملهمة جدا,positive,ar
+أنصح الجميع بحضورها,positive,ar
+المتطوعين كانوا متعاونين جدا,positive,ar
+العرض كان ممتع وشيق,positive,ar
+شكرا على الأمسية الجميلة,positive,ar
+المسابقة كانت ممتعة وحماسية,positive,ar
+الشرح كان مبسط وسهل الفهم,positive,ar
+الله يعطيكم العافية فعالية مميزة,positive,ar
+التسجيل كان سهل وسريع,positive,ar
+الأمثلة كانت مفيدة جدا,positive,ar
+أعجبني جزء الأسئلة والنقاش,positive,ar
+فاقت توقعاتي,positive,ar
+المتحدث كان محفز جدا,positive,ar
+سعيدة إني سجلت، كانت تستاهل,positive,ar
+عروض الفرق كانت مبهرة,positive,ar
+القاعة مريحة والصوت واضح,positive,ar
+بيئة إيجابية وودية,positive,ar
+تعلمت في ساعتين أكثر من أسبوع كامل,positive,ar
+فرصة رائعة للتعارف,positive,ar
+المواد المقدمة كانت ممتازة,positive,ar
+احترافية عالية في التقديم,positive,ar
+قضيت وقت ممتع مع صديقاتي,positive,ar
+النقاش كان ثري ومفيد,positive,ar
+بالضبط اللي كنت أحتاجه لمستقبلي المهني,positive,ar
+شغل جميل من المنظمين,positive,ar
+ممتعة ونافعة,positive,ar
+المرشدين كانوا صبورين ومساعدين,positive,ar
+طاقة رائعة في القاعة,positive,ar
+المسابقة في النهاية كانت ممتعة مرة,positive,ar
+محتوى قيم جدا,positive,ar
+شكرا لكم كانت فعالية جميلة,positive,ar
+أكيد راح أحضر المرة الجاية,positive,ar
+كل شيء مشى بسلاسة، عمل رائع,positive,ar
+أقدر جهد النادي الكبير,positive,ar
+أبدعتوا ما شاء الله,positive,ar
+الفعالية كانت ناجحة جدا,positive,ar
+المحاضرة كانت قيمة جدا,positive,ar
+تجربة لطيفة وجميلة,positive,ar
+المدرب شرح كل شيء بصبر,positive,ar
+ورشة ممتعة مرة,positive,ar
+المنظمات كانوا لطيفين ومهتمين,positive,ar
+تجربة مثمرة جدا,positive,ar
+مبسوطة إني جيت,positive,ar
+المقدمين واثقين وكلامهم واضح,positive,ar
+مرتبة وسهلة المتابعة,positive,ar
+الجو كان دافي ومرحب,positive,ar
+أنشطة إبداعية,positive,ar
+كان شرف لي الحضور,positive,ar
+الهاكاثون كان حماسي,positive,ar
+خمس نجوم استمروا,positive,ar
+فكرة تحدي البرمجة رائعة,positive,ar
+زادت ثقتي بنفسي بعد الجلسة,positive,ar
+شكرا على الضيافة والطاقم اللطيف,positive,ar
+الورشة واضحة وممتعة ومفيدة,positive,ar
+حبيت المتحدثين الضيوف,positive,ar
+التنسيق كان ممتاز,positive,ar
+فريقنا استمتع مرة,positive,ar
+عجبتني جدا,positive,ar
+الجلسة كانت تنويرية,positive,ar
+مرضية جدا وحصلت اللي أبيه,positive,ar
+شكرا للمتطوعين كانوا رائعين,positive,ar
+المحاضرة كانت عبقرية,positive,ar
+مجهود جبار من النادي,positive,ar
+المحاضرة فتحت عيني على مجالات وظيفية جديدة,positive,ar
+جو حلو طول الأمسية,positive,ar
+الورشة تستاهل كل دقيقة,positive,ar
+شيقة والوقت مناسب,positive,ar
+عجبني تنظيم كل شيء,positive,ar
+ممتنة لهذي الفرصة,positive,ar
+الألعاب كانت مسلية,positive,ar
+نقاش عميق ومفيد,positive,ar
+العرض التوضيحي كان رهيب,positive,ar
+فعالية رهيبة,positive,ar
+المدربين متعاونين ولطيفين,positive,ar
+ممتعة ومفيدة ومنظمة,positive,ar
+الجوائز خلت المسابقة حماسية,positive,ar
+فعالية حلوة شكرا لكم,positive,ar
+التعلم كان سهل بفضل الأمثلة الحلوة,positive,ar
+جلسة عالية الجودة,positive,ar
+صرت متحمسة أكثر بعد الحضور,positive,ar
+الفعالية حققت نجاح كبير,positive,ar
+عمل جماعي رائع من المنظمين,positive,ar
+أمسية لطيفة جدا,positive,ar
+الرحلة كانت ممتعة وتعليمية,positive,ar
+استمروا على هذا المستوى الرائع,positive,ar
+الفعالية كانت مملة وطويلة,negative,ar
+تنظيم سيء ولا شيء بدأ في وقته,negative,ar
+ما استفدت أي شيء,negative,ar
+المحاضر كلامه غير واضح,negative,ar
+مضيعة للوقت,negative,ar
+القاعة زحمة وحارة,negative,ar
+فعالية مخيبة للآمال,negative,ar
+الصوت كان يقطع طول الوقت,negative,ar
+تخطيط ضعيف ومربك,negative,ar
+التسجيل كان فوضى,negative,ar
+انتظرنا ساعة قبل ما تبدأ,negative,ar
+المحتوى سطحي ومكرر,negative,ar
+ندمت إني حضرت,negative,ar
+المقدم كان يقرأ من الشرائح فقط,negative,ar
+ما أحد جاوب على أسئلتنا,negative,ar
+كانت فوضوية وصاخبة,negative,ar
+ما تستاهل أبدا,negative,ar
+الورشة كانت سيئة التنظيم,negative,ar
+جهاز العرض ما اشتغل أغلب الوقت,negative,ar
+عدد كبير وما فيه كراسي كافية,negative,ar
+تجربة سيئة جدا,negative,ar
+التعليمات غير واضحة,negative,ar
+ألغوا الفعالية في آخر لحظة بدون إشعار,negative,ar
+المتطوعين تعاملهم سيء,negative,ar
+طفشت طول الوقت,negative,ar
+الموضوع ما كان مثل الإعلان,negative,ar
+التوقيت سيء جدا وقت الاختبارات,negative,ar
+طابور الدخول بطيء جدا,negative,ar
+ولا شيء كان مجهز,negative,ar
+المتحدث تأخر وما كان مستعد,negative,ar
+ما كنت أسمع شيء من الخلف,negative,ar
+الأنشطة كانت بلا فائدة,negative,ar
+تجربة محبطة,negative,ar
+الأكل خلص بسرعة,negative,ar
+حسيت إني ضيعت مسائي,negative,ar
+الجلسة مستعجلة ومرتبكة,negative,ar
+رابط الاجتماع ما اشتغل,negative,ar
+أسوأ ورشة حضرتها,negative,ar
+المنظمين تجاهلوا ملاحظاتنا,negative,ar
+كلام كثير وبدون تطبيق,negative,ar
+ما استمتعت فيها,negative,ar
+القاعة غير نظيفة وغير مريحة,negative,ar
+تغير الجدول أكثر من مرة بدون ما يبلغونا,negative,ar
+العرض كان ممل,negative,ar
+الشهادات ما وصلت في الوقت الموعود,negative,ar
+الإنترنت ضعيف وما قدرنا نطبق,negative,ar
+لم أكن راضية عن الفعالية,negative,ar
+المدرب كان غير مهتم,negative,ar
+طويلة ومتعبة بدون استراحة,negative,ar
+جودة المحتوى ضعيفة,negative,ar
+الفعالية كانت خيبة أمل كاملة,negative,ar
+ما أحد شرح لنا وش المطلوب,negative,ar
+طلعت بدري لأنها مملة,negative,ar
+المتحدث كان وقح مع الحضور,negative,ar
+الإزعاج كان كثير وما قدرت أركز,negative,ar
+الورشة غير منظمة,negative,ar
+جودة الصوت فظيعة,negative,ar
+الجلسة فوضى من البداية,negative,ar
+كرهت الانتظار الطويل,negative,ar
+إدارة الوقت سيئة جدا,negative,ar
+المحتوى قديم,negative,ar
+ولا شيء مشى حسب الخطة,negative,ar
+القاعة باردة مرة,negative,ar
+المنظمين غير محترفين,negative,ar
+الأدوات ما كفت الجميع,negative,ar
+كانت محبطة ومربكة,negative,ar
+المدرب تجاهل المبتدئين,negative,ar
+محاضرة مملة بدون جانب عملي,negative,ar
+بدأوا متأخرين أربعين دقيقة,negative,ar
+حسيتها مضيعة فلوس ووقت,negative,ar
+الكراسي مكسورة وغير مريحة,negative,ar
+الإعلان عن الفعالية كان سيء,negative,ar
+الأمثلة ما لها معنى,negative,ar
+تجربة سيئة بشكل عام,negative,ar
+انزعجت من المقاطعات المستمرة,negative,ar
+بيئة البرمجة ما كانت جاهزة,negative,ar
+قوانين الهاكاثون غير عادلة,negative,ar
+المنظمين متوترين وغير مرتبين,negative,ar
+المحاضرة طويلة بزيادة,negative,ar
+الواي فاي ما ينفع,negative,ar
+عرض ضعيف الجودة,negative,ar
+المتطوعين ما يعرفون شيء,negative,ar
+حسيت الفعالية بلا هدف,negative,ar
+ما حبيت الطريقة أبدا,negative,ar
+نظري بزيادة ومتعب,negative,ar
+الصوت في البث كان سيء,negative,ar
+الحكام كانوا متحيزين,negative,ar
+المكان صعب الوصول له وما أحد ساعدنا,negative,ar
+انصدمت من الجوائز,negative,ar
+الجلسة انقطعت فجأة بدون توضيح,negative,ar
+المتحدث يطلع عن الموضوع كثير,negative,ar
+تخطيط فاشل,negative,ar
+ما تفيد الطلاب أبدا,negative,ar
+الطابور كان كابوس,negative,ar
+نسوا يرسلون الشهادات,negative,ar
+كانت متعبة ومزعجة,negative,ar
+الورشة ما قدمت اللي وعدت فيه,negative,ar
+المواد كانت مليانة أخطاء,negative,ar
+فعالية غير احترافية,negative,ar
+الرحلة كانت سيئة التنظيم,negative,ar
+الفعالية كانت في مبنى 61,neutral,ar
+بدأت الساعة 6 وانتهت الساعة 8,neutral,ar
+حضرت النصف الأول فقط,neutral,ar
+الورشة عن أساسيات بايثون,neutral,ar
+كانت عادية,neutral,ar
+كان فيه تقريبا خمسين طالبة,neutral,ar
+ياليت ترسلون الشرائح على الإيميل,neutral,ar
+ممكن تكون الجلسة الجاية يوم الخميس؟,neutral,ar
+الموضوع كان عن تحليل البيانات,neutral,ar
+فعالية متوسطة,neutral,ar
+حضرت مع اثنين من زميلاتي,neutral,ar
+الجلسة كانت باللغة الإنجليزية,neutral,ar
+فيه أجزاء حلوة وأجزاء لا,neutral,ar
+المرة الجاية يمكن تضيفون استراحة قصيرة,neutral,ar
+المتحدث من شركة محلية,neutral,ar
+الفعالية كانت أونلاين عن طريق زوم,neutral,ar
+لا شيء مميز ولا شيء سيء,neutral,ar
+سجلت عن طريق الموقع,neutral,ar
+المسابقة فيها ثلاث جولات,neutral,ar
+كانت مقبولة,neutral,ar
+اشتغلنا في مجموعات من أربعة,neutral,ar
+هل فيه جزء ثاني؟,neutral,ar
+الشهادات ترسل على الإيميل,neutral,ar
+القاعة في الدور الثاني,neutral,ar
+أعتقد وقت أطول للأسئلة يكون أفضل,neutral,ar
+مشابهة لفعالية السنة الماضية,neutral,ar
+الورشة مدتها ساعتين,neutral,ar
+ياليت تعلنون عن الموعد بوقت أبكر,neutral,ar
+لا ممتازة ولا سيئة,neutral,ar
+ما عندي ملاحظات,neutral,ar
+الفعالية فيها اختبار قصير,neutral,ar
+رئيسة النادي قدمت الكلمة الافتتاحية,neutral,ar
+عرفت عنها من الانستقرام,neutral,ar
+المادة أغلبها نظرية,neutral,ar
+المحاضرة عن الوظائف في الأمن السيبراني,neutral,ar
+كانت مثل ما توقعت,neutral,ar
+تم تسجيل الحضور بالباركود,neutral,ar
+ممكن تسجلون الجلسة المرة الجاية؟,neutral,ar
+العرض فيه رسوم بيانية كثيرة,neutral,ar
+حضرت كمتطوعة,neutral,ar
+الفعالية مجانية للطلاب,neutral,ar
+تم توزيع المقاعد عند الوصول,neutral,ar
+تأخرت شوي عن الوقت المحدد,neutral,ar
+المتحدث جاوب على بعض الأسئلة في النهاية,neutral,ar
+يمكن تقدمونها بالعربي بعد,neutral,ar
+كان فيه استراحة في النص,neutral,ar
+وصل جدول الأعمال قبلها بيوم,neutral,ar
+ورشة تعريفية عادية,neutral,ar
+الإيجابيات والسلبيات متساوية تقريبا,neutral,ar
+أبي معلومات أكثر عن الفعالية الجاية,neutral,ar
+الجلسة كانت مسجلة,neutral,ar
+حضرت أونلاين من البيت,neutral,ar
+الفعالية كانت يوم الثلاثاء,neutral,ar
+الورشة عن تطوير المواقع,neutral,ar
+كانت نص نص,neutral,ar
+المتحدث استخدم السبورة,neutral,ar
+هل فيه شهادة لهذي الفعالية؟,neutral,ar
+المسابقة لفرق من ثلاثة أشخاص,neutral,ar
+حضرت مع مجموعة المذاكرة,neutral,ar
+الفعالية جزء من أسبوع المهنة,neutral,ar
+استلمنا ورقة في البداية,neutral,ar
+المحاضرة حوالي ساعة,neutral,ar
+النادي أعلن عنها في تويتر,neutral,ar
+الورشة تحتاج لابتوب,neutral,ar
+كانت لا بأس فيها,neutral,ar
+المتحدثة الثانية تكلمت عن الشركات الناشئة,neutral,ar
+ياليت تختارون قاعة أكبر المرة الجاية,neutral,ar
+حضرت الحفل الختامي بس,neutral,ar
+جدول الأعمال فيه أربع جلسات,neutral,ar
+خليط بين الحلو والسيء,neutral,ar
+الفعالية من تنظيم ناديين,neutral,ar
+كان فيه مكتب تسجيل عند المدخل,neutral,ar
+الشرائح بالإنجليزي,neutral,ar
+أتمنى تكون فيه جلسة متابعة,neutral,ar
+كان لازم ننزل برامج قبلها,neutral,ar
+الاختبار فيه عشر أسئلة,neutral,ar
+المحاضرة غطت أساسيات التصميم,neutral,ar
+مثل ما توقعت لا أكثر ولا أقل,neutral,ar
+كان فيه لبس رسمي مطلوب,neutral,ar
+قدموا قهوة في الاستراحة,neutral,ar
+ممكن ترسلون قائمة القراءة؟,neutral,ar
+الجلسة كانت في المكتبة,neutral,ar
+أغلب الحضور طالبات سنة أولى,neutral,ar
+وصلت متأخرة كم دقيقة,neutral,ar
+الورشة كانت حضوري وعن بعد,neutral,ar
+الفعالية خلصت في وقتها,neutral,ar
+الموضوع عن مهارات الإلقاء,neutral,ar
+كان فيه مسارين بنفس الوقت,neutral,ar
+جلسة عادية,neutral,ar
+هل فيه ورش ثانية هذا الترم؟,neutral,ar
+المتحدثة شاركت إيميلها,neutral,ar
+القاعة فيها حوالي مئتين مقعد,neutral,ar
+الجزء الأول محاضرة والثاني ورشة,neutral,ar
+جيت أشجع فريق صديقتي,neutral,ar
+ياليت تضيفون ترجمة عربية للتسجيل,neutral,ar
+أعلنوا عن الفعالية قبلها بأسبوع,neutral,ar
+جمعوا الأسئلة عن طريق نموذج,neutral,ar
+لا مملة ولا ممتعة,neutral,ar
+النادي عطانا نبذة قصيرة عنه,neutral,ar
+قسمونا فرق بشكل عشوائي,neutral,ar

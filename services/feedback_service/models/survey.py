@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -61,10 +62,18 @@ class SurveyResponse(TimestampMixin, Base):
     rating: Mapped[int] = mapped_column(Integer)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Sentiment of `comment` (services/sentiment.py); both NULL when there is no comment
+    # or it has not been analysed yet. Added to existing tables by scripts.init_db.
+    sentiment_label: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    sentiment_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     survey: Mapped[Survey] = relationship(back_populates="responses")
 
     __table_args__ = (
         UniqueConstraint("survey_id", "user_id", name="uq_survey_responses_once_per_student"),
         CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        CheckConstraint(
+            "sentiment_label IS NULL OR sentiment_label IN ('positive', 'neutral', 'negative')",
+            name="sentiment_label_values",
+        ),
     )

@@ -14,7 +14,8 @@ app = create_service_app(
     title="CEMF Feedback & Evaluation Service",
     description=(
         "Post-event surveys: one response per attending student after the event, and "
-        "reports with average rating, response count and rating distribution."
+        "reports with average rating, response count and rating distribution, plus "
+        "Arabic/English sentiment analysis of the comments."
     ),
     routers=ROUTERS,
 )
