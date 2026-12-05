@@ -5,9 +5,16 @@ A student may submit feedback only if all of these hold (checked in this order):
   survey open · event has ended · student attended (Attendance service).
 The "once per student" rule is also a unique constraint in PostgreSQL, so
 simultaneous double submissions can't both be saved.
+
+Each comment's sentiment (positive / neutral / negative, see services/sentiment.py) is
+stored with the response when it is submitted. Comments without one (submitted before
+this feature existed, or while the model could not run) are analysed when a report is
+built, or all at once by `python -m scripts.init_db`.
 """
 
+import logging
 from collections import Counter
+from collections.abc import Sequence
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +26,7 @@ from services.feedback_service.schemas.surveys import (
     ClubFeedbackReport,
     ClubFeedbackSummary,
     ClubTrend,
+    CommentOut,
     EligibilityOut,
     EventFeedbackSummary,
     MonthPoint,
@@ -27,12 +35,14 @@ from services.feedback_service.schemas.surveys import (
     RatingStats,
     ResponseCreate,
     ResponseOut,
+    SentimentStats,
     SurveyCreate,
     SurveyOut,
     SurveyReport,
     SurveyUpdate,
     SystemReport,
 )
+from services.feedback_service.services import sentiment
 from services.feedback_service.services.gateways import (
     AttendanceGateway,
     ClubGateway,
@@ -52,6 +62,9 @@ from shared.schemas import ClubAccessInfo
 
 STARS = ("1", "2", "3", "4", "5")
 MAX_TEXT_ANSWER = 2000
+BACKFILL_BATCH = 200
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- helpers
@@ -137,6 +150,79 @@ def rating_stats(values: list[int]) -> RatingStats:
     )
 
 
+# ---------------------------------------------------------------- sentiment
+
+
+def sentiment_stats(labels: Sequence[str | None]) -> SentimentStats:
+    """Counts and percentages of positive / neutral / negative (None = no comment)."""
+    counts = Counter(label for label in labels if label is not None)
+    total = sum(counts.values())
+    return SentimentStats(
+        analysed=total,
+        counts={label: counts.get(label, 0) for label in sentiment.LABELS},
+        percent={
+            label: round(100 * counts.get(label, 0) / total, 1) if total else 0.0
+            for label in sentiment.LABELS
+        },
+    )
+
+
+def _analyse_safely(comments: list[str | None]) -> list[tuple[str | None, float | None]]:
+    """Run the model, but never let it break a submission or a report: on any error the
+    comments stay unanalysed (and are retried by the next report)."""
+    try:
+        return sentiment.analyse_many(comments)
+    except Exception:  # noqa: BLE001 - the model is optional for the rest of the flow
+        logger.exception("Sentiment analysis failed; the comments stay unanalysed for now")
+        return [(None, None)] * len(comments)
+
+
+def _needs_sentiment(response: SurveyResponse) -> bool:
+    return bool(response.comment and response.comment.strip()) and response.sentiment_label is None
+
+
+def analyse_missing(db: Session, responses: Sequence[SurveyResponse]) -> int:
+    """Give a sentiment to the non-empty comments among `responses` that have none yet.
+
+    Returns how many were analysed (and saved).
+    """
+    pending = [r for r in responses if _needs_sentiment(r)]
+    if not pending:
+        return 0
+    analysed = 0
+    for response, (label, confidence) in zip(
+        pending, _analyse_safely([r.comment for r in pending])
+    ):
+        if label is not None:
+            response.sentiment_label, response.sentiment_confidence = label, confidence
+            analysed += 1
+    if analysed:
+        db.commit()
+    return analysed
+
+
+def backfill_sentiment(db: Session) -> int:
+    """Analyse every stored comment that has no sentiment yet (safe to re-run: comments
+    that already have one are skipped). Returns how many were analysed."""
+    total = 0
+    last_id = 0
+    while True:
+        batch = db.scalars(
+            select(SurveyResponse)
+            .where(
+                SurveyResponse.id > last_id,
+                SurveyResponse.comment.is_not(None),
+                SurveyResponse.sentiment_label.is_(None),
+            )
+            .order_by(SurveyResponse.id)
+            .limit(BACKFILL_BATCH)
+        ).all()
+        if not batch:
+            return total
+        last_id = batch[-1].id
+        total += analyse_missing(db, batch)
+
+
 # ---------------------------------------------------------------- organisers
 
 
@@ -213,7 +299,8 @@ def report(
     user: CurrentUser,
     event_id: int,
 ) -> SurveyReport:
-    """Average rating, response count and distribution, per question too.
+    """Average rating, response count and distribution, per question too, and the
+    sentiment of the comments.
 
     Comments and text answers are anonymous: no names are attached.
     """
@@ -224,6 +311,8 @@ def report(
         .where(SurveyResponse.survey_id == survey.id)
         .order_by(SurveyResponse.created_at.desc())
     ).all()
+    analyse_missing(db, responses)
+    commented = [r for r in responses if r.comment]
 
     questions = []
     for q in survey.questions:
@@ -254,12 +343,22 @@ def report(
         response_rate_percent=rate,
         overall=rating_stats([r.rating for r in responses]),
         questions=questions,
-        comments=[r.comment for r in responses if r.comment],
+        comments=[r.comment for r in commented],
+        sentiment=sentiment_stats([r.sentiment_label for r in commented]),
+        comment_sentiments=[
+            CommentOut(
+                text=r.comment,
+                sentiment_label=r.sentiment_label,
+                sentiment_confidence=r.sentiment_confidence,
+            )
+            for r in commented
+        ],
     )
 
 
 def system_report(db: Session) -> SystemReport:
-    """Admin: feedback across every event that has a survey."""
+    """Admin: feedback across every event that has a survey, with comment sentiment."""
+    backfill_sentiment(db)
     rows = db.execute(
         select(Survey, func.count(SurveyResponse.id), func.avg(SurveyResponse.rating))
         .outerjoin(SurveyResponse, SurveyResponse.survey_id == Survey.id)
@@ -268,11 +367,19 @@ def system_report(db: Session) -> SystemReport:
     ).all()
     ratings = db.scalars(select(SurveyResponse.rating)).all()
     stats = rating_stats(list(ratings))
+    labels_by_survey: dict[int, list[str]] = {}
+    for survey_id, label, count in db.execute(
+        select(SurveyResponse.survey_id, SurveyResponse.sentiment_label, func.count())
+        .where(SurveyResponse.sentiment_label.is_not(None))
+        .group_by(SurveyResponse.survey_id, SurveyResponse.sentiment_label)
+    ).all():
+        labels_by_survey.setdefault(survey_id, []).extend([label] * count)
     return SystemReport(
         survey_count=len(rows),
         response_count=stats.count,
         average_rating=stats.average,
         distribution=stats.distribution,
+        sentiment=sentiment_stats([x for labels in labels_by_survey.values() for x in labels]),
         events=[
             EventFeedbackSummary(
                 event_id=survey.event_id,
@@ -282,6 +389,7 @@ def system_report(db: Session) -> SystemReport:
                 event_end=survey.event_end,
                 response_count=count,
                 average_rating=round(float(avg), 2) if avg is not None else None,
+                sentiment=sentiment_stats(labels_by_survey.get(survey.id, [])),
             )
             for survey, count, avg in rows
         ],
@@ -403,13 +511,17 @@ def submit(
         error_cls, message = _ERRORS[reason]
         raise error_cls(message, reason=reason)
 
+    answers = _validate_answers(survey, data.answers)
+    label, confidence = _analyse_safely([data.comment])[0]
     response = SurveyResponse(
         survey_id=survey.id,
         event_id=event_id,
         user_id=user.id,
         rating=data.rating,
         comment=data.comment,
-        answers=_validate_answers(survey, data.answers),
+        answers=answers,
+        sentiment_label=label,
+        sentiment_confidence=confidence,
     )
     db.add(response)
     try:

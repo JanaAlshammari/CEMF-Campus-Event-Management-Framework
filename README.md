@@ -83,3 +83,11 @@ Tests: `pytest` (uses the separate `cemf_test` database, never your data).
 ## Entry Points & Structure
 
 There is no single `app.py`. Each service has its own entry point, `services/<name>_service/main.py`, run with `uvicorn` (e.g. `uvicorn services.club_service.main:app --port 8001`); `scripts/run_all.ps1` starts all six services plus the frontend. Shared code (configuration, authentication, database, errors, service clients) lives in `shared/`.
+
+## AI Feature: Feedback Sentiment Analysis
+
+Every feedback comment (Arabic or English) is classified as **positive**, **neutral** or **negative** when it is submitted. Organisers see the breakdown next to the rating distribution on the event's feedback page; the per-event report (`GET /events/{id}/survey/report`) and the admin report (`GET /reports/feedback`) return the counts and percentages.
+
+- **Method:** TF-IDF character + word n-grams → Logistic Regression (scikit-learn), trained in memory at first use from `data/sentiment_train.csv` (600 hand-written comments). Code: `services/feedback_service/services/sentiment.py`.
+- **Evaluation:** `python -m scripts.evaluate_sentiment` on the separate test set `data/sentiment_test_set.csv` (90 comments); results in `docs/sentiment_results.md`.
+- **Existing databases:** `python -m scripts.init_db` adds the two sentiment columns and analyses comments saved before this feature.

@@ -111,6 +111,25 @@ class RatingStats(BaseModel):
     distribution_percent: dict[str, float]
 
 
+SentimentLabel = Literal["positive", "neutral", "negative"]
+
+
+class SentimentStats(BaseModel):
+    """Sentiment of the comments (blank comments are not counted)."""
+
+    analysed: int = Field(description="Non-empty comments that have a sentiment")
+    counts: dict[str, int] = Field(description='Keys "positive", "neutral", "negative"')
+    percent: dict[str, float] = Field(description="Share of `analysed`, 0-100")
+
+
+class CommentOut(BaseModel):
+    """An anonymous comment with its sentiment."""
+
+    text: str
+    sentiment_label: SentimentLabel | None
+    sentiment_confidence: float | None = Field(description="Model probability, 0.0-1.0")
+
+
 class QuestionReport(BaseModel):
     """Results for one extra question."""
 
@@ -134,6 +153,10 @@ class SurveyReport(BaseModel):
     overall: RatingStats
     questions: list[QuestionReport]
     comments: list[str]
+    sentiment: SentimentStats
+    comment_sentiments: list[CommentOut] = Field(
+        description="The same comments as `comments` (same order), with their sentiment"
+    )
 
 
 class EventFeedbackSummary(BaseModel):
@@ -146,6 +169,7 @@ class EventFeedbackSummary(BaseModel):
     event_end: datetime
     response_count: int
     average_rating: float | None
+    sentiment: SentimentStats
 
 
 class SystemReport(BaseModel):
@@ -155,6 +179,7 @@ class SystemReport(BaseModel):
     response_count: int
     average_rating: float | None
     distribution: dict[str, int]
+    sentiment: SentimentStats
     events: list[EventFeedbackSummary]
 
 

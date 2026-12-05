@@ -1,0 +1,92 @@
+# Hand-written EVALUATION data for CEMF's feedback sentiment model: manually authored for evaluation only, never used for training (not real student data). 90 comments: 45 Arabic + 45 English, 15 per label per language.
+text,label,lang
+Honestly one of the most useful workshops I've been to,positive,en
+The instructor made a hard topic feel easy,positive,en
+"Really well run event, thanks to everyone involved",positive,en
+I loved the practical exercises,positive,en
+Great vibes and a very engaging host,positive,en
+"Super informative, I took lots of notes",positive,en
+The organisers were helpful and the timing was perfect,positive,en
+"Such a fun night, I enjoyed it a lot",positive,en
+The robotics demo was incredible,positive,en
+"Very good session, clear and to the point",positive,en
+"Thanks a lot, I learned something valuable today",positive,en
+The guest speaker was inspiring and funny,positive,en
+Everything was smooth and well prepared,positive,en
+"I'd happily attend again, it was excellent",positive,en
+Helpful mentors and a friendly atmosphere,positive,en
+It dragged on forever and I lost interest,negative,en
+The organisation was really poor,negative,en
+I couldn't follow the speaker at all,negative,en
+Nothing started when it was supposed to,negative,en
+The workshop was a complete waste of time,negative,en
+"Too crowded, I had to stand the whole time",negative,en
+"The microphone kept cutting out, very annoying",negative,en
+"Disappointing content, way too basic",negative,en
+The staff were unhelpful when we asked questions,negative,en
+The online session kept crashing,negative,en
+Boring slides and no interaction,negative,en
+I didn't get anything useful out of it,negative,en
+The venue was too hot and noisy,negative,en
+"Bad planning, the schedule kept changing",negative,en
+I was really unhappy with how it was run,negative,en
+The session took place in the main hall,neutral,en
+I only stayed for the first hour,neutral,en
+The workshop was about machine learning,neutral,en
+"It was ok, I guess",neutral,en
+Please upload the recording if possible,neutral,en
+There were maybe forty people there,neutral,en
+Will the slides be shared later?,neutral,en
+The talk was given in Arabic and English,neutral,en
+It was an introductory level session,neutral,en
+"Some sessions were interesting, others less so",neutral,en
+I found out about it from a friend,neutral,en
+The event ended around 9 pm,neutral,en
+Maybe schedule it on a weekend next time,neutral,en
+We had a short break after the first talk,neutral,en
+No particular comments,neutral,en
+بصراحة من أفضل الورش اللي حضرتها,positive,ar
+المدربة خلت الموضوع الصعب سهل,positive,ar
+فعالية منظمة جدا شكرا لكل القائمين عليها,positive,ar
+حبيت التمارين العملية,positive,ar
+الأجواء حلوة والمقدمة متفاعلة,positive,ar
+معلومات قيمة وكتبت ملاحظات كثيرة,positive,ar
+المنظمين متعاونين والوقت كان مضبوط,positive,ar
+ليلة ممتعة استانست كثير,positive,ar
+عرض الروبوتات كان مذهل,positive,ar
+جلسة ممتازة وواضحة ومباشرة,positive,ar
+شكرا جزيلا تعلمت شيء مفيد اليوم,positive,ar
+الضيف كان ملهم وخفيف دم,positive,ar
+كل شيء كان سلس ومرتب,positive,ar
+أكيد أحضر مرة ثانية كانت ممتازة,positive,ar
+مرشدين متعاونين وجو ودي,positive,ar
+طولت مرة وفقدت الاهتمام,negative,ar
+التنظيم كان ضعيف جدا,negative,ar
+ما قدرت أفهم المتحدث أبدا,negative,ar
+ولا شيء بدأ في موعده,negative,ar
+الورشة كانت مضيعة وقت بالكامل,negative,ar
+زحمة مرة واضطريت أوقف طول الوقت,negative,ar
+المايك يقطع باستمرار شيء مزعج,negative,ar
+محتوى مخيب وبسيط جدا,negative,ar
+الطاقم ما ساعدونا لما سألنا,negative,ar
+الجلسة الأونلاين كانت تطفي كل شوي,negative,ar
+شرائح مملة وبدون أي تفاعل,negative,ar
+ما طلعت بأي فائدة,negative,ar
+المكان حار ومزعج,negative,ar
+تخطيط سيء والجدول يتغير كل شوي,negative,ar
+ما كنت مبسوطة أبدا من طريقة التنظيم,negative,ar
+الجلسة كانت في القاعة الرئيسية,neutral,ar
+جلست أول ساعة بس,neutral,ar
+الورشة كانت عن تعلم الآلة,neutral,ar
+كانت أوكي تقريبا,neutral,ar
+ياليت ترفعون التسجيل إذا ممكن,neutral,ar
+كان فيه حوالي أربعين شخص,neutral,ar
+هل راح تنشرون الشرائح بعدين؟,neutral,ar
+المحاضرة كانت بالعربي والإنجليزي,neutral,ar
+كانت جلسة للمبتدئين,neutral,ar
+بعض الجلسات ممتعة وبعضها أقل,neutral,ar
+عرفت عن الفعالية من صديقتي,neutral,ar
+الفعالية خلصت تقريبا الساعة 9,neutral,ar
+يمكن تكون المرة الجاية في نهاية الأسبوع,neutral,ar
+كان فيه استراحة قصيرة بعد أول محاضرة,neutral,ar
+ما عندي تعليق معين,neutral,ar

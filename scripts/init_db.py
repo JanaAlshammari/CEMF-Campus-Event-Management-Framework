@@ -10,6 +10,7 @@ Services that have no models yet just get an empty schema.
 Re-running also adds columns that were added to a model after its table was
 created (existing rows keep their data). Renamed or removed columns are not
 handled; for those, use --reset during development (local data is lost).
+It also analyses the sentiment of stored feedback comments that have none yet.
 """
 
 import argparse
@@ -35,6 +36,16 @@ def load_service_database(service: str) -> ServiceDatabase | None:
         raise
     importlib.import_module(f"services.{service}.models")  # registers all tables
     return module.db
+
+
+def backfill_feedback_sentiment(service_db: ServiceDatabase) -> None:
+    """Give a sentiment to stored feedback comments that have none yet (safe to re-run)."""
+    from services.feedback_service.services.surveys import backfill_sentiment
+
+    with service_db.session() as session:
+        analysed = backfill_sentiment(session)
+    if analysed:
+        print(f"     + analysed the sentiment of {analysed} existing feedback comment(s)")
 
 
 def confirm_reset() -> bool:
@@ -85,6 +96,8 @@ def main() -> int:
         print(f"[ok] {schema:<17} {tables}")
         for column in added:
             print(f"     + added column {column} (existing rows keep their data)")
+        if service == "feedback_service":
+            backfill_feedback_sentiment(service_db)
 
     print("Database is ready.")
     return 0

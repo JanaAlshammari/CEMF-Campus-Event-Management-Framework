@@ -116,7 +116,8 @@ def survey_report(
     db: Session = Depends(get_db),
 ) -> SurveyReport:
     """**Organisers / Admin:** average rating, response count, distribution, per-question
-    results and anonymous comments."""
+    results and anonymous comments, with the comments' sentiment (positive / neutral /
+    negative counts and percentages over the non-empty comments)."""
     return survey_service.report(db, event_gw, club_gw, attendance_gw, user, event_id)
 
 
@@ -124,7 +125,7 @@ def survey_report(
 def system_report(
     _: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
 ) -> SystemReport:
-    """**Admin:** feedback across all events."""
+    """**Admin:** feedback across all events, with comment sentiment overall and per event."""
     return survey_service.system_report(db)
 
 

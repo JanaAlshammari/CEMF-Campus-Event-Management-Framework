@@ -35,6 +35,9 @@ python-bidi>=0.4.2,<1.0          # right-to-left ordering for Arabic names
 # --- Reports ---
 openpyxl>=3.1,<4.0               # Excel (.xlsx) volunteer export
 
+# --- AI: feedback sentiment analysis (TF-IDF + Logistic Regression) ---
+scikit-learn>=1.4,<2.0           # also installs numpy and scipy
+
 # --- Testing ---
 pytest>=8.0,<9.0
 
